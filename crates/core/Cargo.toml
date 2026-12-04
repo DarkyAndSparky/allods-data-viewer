@@ -13,6 +13,8 @@ lzma-rust2.workspace = true
 sevenz-rust2.workspace = true
 zip.workspace = true
 rusty_mp3.workspace = true
+symphonia-core.workspace = true
+symphonia-bundle-mp3.workspace = true
 theora-rs.workspace = true
 
 [dev-dependencies]

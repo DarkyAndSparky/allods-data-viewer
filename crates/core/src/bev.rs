@@ -30,6 +30,41 @@ pub struct Bev {
     pub strings: Vec<String>,
     /// Every chunk of the project list with its size, in order.
     pub chunks: Vec<(String, u32)>,
+    /// Wave bank names (`FEV1` files of client 1.1; empty for the RIFF variant).
+    pub banks: Vec<String>,
+    /// Category paths (`FEV1` only).
+    pub categories: Vec<String>,
+    /// Wave file names (`FEV1` only).
+    pub waves: Vec<String>,
+    /// Events as `group/sub/event [category]` (`FEV1` only, when the event tree was read).
+    pub events: Vec<String>,
+    /// Sound definitions with their playlists (`FEV1` only; empty when not found).
+    pub sound_defs: Vec<crate::fev1::SoundDef>,
+}
+
+/// The sound definitions as text lines for a listing: `name  (mode N, M entries)`, then one
+/// indented line per playlist entry: `file  [bank #index, length ms]` or `(pause, weight)`.
+#[must_use]
+pub fn sound_def_lines(defs: &[crate::fev1::SoundDef]) -> Vec<String> {
+    use crate::fev1::PlaylistEntry;
+    let mut out = Vec::new();
+    for d in defs {
+        out.push(format!(
+            "{}  (mode {}, {} entries)",
+            d.name,
+            d.mode,
+            d.entries.len()
+        ));
+        for e in &d.entries {
+            out.push(match e {
+                PlaylistEntry::Wave(w) => {
+                    format!("  {}  [{} #{}, {} ms]", w.file, w.bank, w.index, w.length)
+                }
+                PlaylistEntry::Silence { weight } => format!("  (pause, weight {weight})"),
+            });
+        }
+    }
+    out
 }
 
 fn u32_at(d: &[u8], o: usize) -> Option<u32> {
@@ -42,12 +77,58 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(&b[..end]).into_owned()
 }
 
+/// The file inside a `.bev`: its inflated form when it is a zlib stream, else the data itself.
+///
+/// # Errors
+/// Fails when the zlib stream is damaged or inflates beyond the limit.
+pub fn unpack(data: &[u8], limits: &Limits) -> Result<Vec<u8>> {
+    if !looks_like_zlib(data) {
+        return Ok(data.to_vec());
+    }
+    let cap = limits.max_inflated_size;
+    let mut out = Vec::new();
+    ZlibDecoder::new(data)
+        .take(cap + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| Error::format(format!("bev: {e}")))?;
+    if out.len() as u64 > cap {
+        return Err(Error::limit("bev inflates beyond the limit"));
+    }
+    Ok(out)
+}
+
 /// Reads a `.bev` (zlib-compressed) or an already inflated one.
 ///
 /// # Errors
 /// Fails when the data is not a FEV container, or is damaged in a way that makes a chunk
 /// run past the end. Chunks that are not understood are only listed.
 pub fn parse(data: &[u8], limits: &Limits) -> Result<Bev> {
+    if crate::fev1::is_fev1(data, limits) {
+        let f = crate::fev1::parse(data, limits)?;
+        let events: Vec<String> = f
+            .groups
+            .iter()
+            .flat_map(crate::fev1::EventGroup::events_with_paths)
+            .map(|(path, e)| format!("{path} [{}]", e.category))
+            .collect();
+        return Ok(Bev {
+            version: f.version,
+            project: f.project,
+            languages: Vec::new(),
+            chunks: vec![
+                ("wave banks".to_owned(), f.wave_banks.len() as u32),
+                ("categories".to_owned(), f.categories.len() as u32),
+                ("names".to_owned(), f.names.len() as u32),
+                ("wave files".to_owned(), f.waves.len() as u32),
+            ],
+            strings: f.names,
+            banks: f.wave_banks.into_iter().map(|b| b.name).collect(),
+            categories: f.categories,
+            waves: f.waves,
+            events,
+            sound_defs: f.sound_defs,
+        });
+    }
     let inflated;
     let d: &[u8] = if looks_like_zlib(data) {
         let cap = limits.max_inflated_size;
@@ -326,5 +407,33 @@ mod tests {
             ..Limits::default()
         };
         assert!(parse(&z, &limits).is_err());
+    }
+
+    #[test]
+    fn sound_definitions_make_listing_lines() {
+        use crate::fev1::{PlaylistEntry, SoundDef, WaveEntry};
+        let defs = [SoundDef {
+            name: "/A/B".to_owned(),
+            mode: 1,
+            entries: vec![
+                PlaylistEntry::Wave(WaveEntry {
+                    weight: 100,
+                    file: "x/y.wav".to_owned(),
+                    bank: "Bank".to_owned(),
+                    index: 4,
+                    length: 250,
+                }),
+                PlaylistEntry::Silence { weight: 100 },
+            ],
+        }];
+        assert_eq!(
+            sound_def_lines(&defs),
+            [
+                "/A/B  (mode 1, 2 entries)",
+                "  x/y.wav  [Bank #4, 250 ms]",
+                "  (pause, weight 100)"
+            ]
+        );
+        assert!(sound_def_lines(&[]).is_empty());
     }
 }

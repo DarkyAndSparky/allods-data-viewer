@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectLang, keys, resources, t, type Lang } from "./i18n";
+import { detectLang, gameStatusKey, keys, resources, t, tf, type Lang } from "./i18n";
 
 const SUFFIX = /_(zero|one|two|few|many|other)$/;
 const hasCyrillic = (s: string) => /[а-яё]/i.test(s);
@@ -71,5 +71,20 @@ describe("translations", () => {
     expect(detectLang(["ru-RU", "en"])).toBe("ru");
     expect(detectLang(["de", "en-US"])).toBe("en");
     expect(detectLang([])).toBe("en");
+  });
+});
+
+describe("gameStatusKey", () => {
+  it("tells a server from game data, with or without a revision", () => {
+    expect(gameStatusKey({ head: "Server", revision: "168362" })).toBe("statusServerRev");
+    expect(gameStatusKey({ head: "Server", revision: "" })).toBe("statusServer");
+    expect(gameStatusKey({ head: "ver5", revision: "7" })).toBe("statusGameRev");
+    expect(gameStatusKey({ head: "", revision: "" })).toBe("statusGame");
+  });
+
+  it("has the server texts in both languages", () => {
+    const vars = { version: "1.1.02.0", revision: "168362", date: "2010-06-03" };
+    expect(tf("en", "statusServerRev", vars)).toBe("Server data: 1.1.02.0 (r168362, 2010-06-03)");
+    expect(tf("ru", "statusServerRev", vars)).toBe("Данные сервера: 1.1.02.0 (r168362, 2010-06-03)");
   });
 });

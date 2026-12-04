@@ -555,6 +555,84 @@ mod db_commands {
         assert_eq!(bad.status.code(), Some(1));
     }
 
+    /// A tiny FEV1 file: project `Demo`, one wave bank `Bank`, a category `master`, one name and
+    /// one wave file after the category tree.
+    fn tiny_fev1() -> Vec<u8> {
+        let s = |t: &str| {
+            let mut v = ((t.len() + 1) as u32).to_le_bytes().to_vec();
+            v.extend(t.as_bytes());
+            v.push(0);
+            v
+        };
+        let mut body = b"FEV1".to_vec();
+        body.extend(0x003D_0000u32.to_le_bytes());
+        body.extend([0u8; 8]);
+        body.extend(s("Demo"));
+        body.extend(1u32.to_le_bytes());
+        body.extend(0x100u32.to_le_bytes());
+        body.extend(32u32.to_le_bytes());
+        body.extend([9u8; 8]);
+        body.extend(s("Bank"));
+        body.extend(s("master"));
+        body.extend([0u8; 16]);
+        body.extend(0u32.to_le_bytes());
+        body.extend(s("Event_1"));
+        body.extend(s("hit.wav"));
+        let mut f = (body.len() as u32).to_le_bytes().to_vec();
+        f.extend(body);
+        f
+    }
+
+    #[test]
+    fn bev_command_reads_a_fev1_project_and_unpacks_it() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().expect("tmp");
+        let plain = tiny_fev1();
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        z.write_all(&plain).expect("write");
+        let packed = z.finish().expect("finish");
+        let file = dir.path().join("Demo.bev");
+        std::fs::write(&file, &packed).expect("write");
+        let out = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["bev", "--json"])
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
+        assert_eq!(doc["project"], "Demo");
+        assert_eq!(doc["waveBanks"][0], "Bank");
+        assert_eq!(doc["categories"][0], "master");
+        assert_eq!(doc["names"][0], "Event_1");
+        assert_eq!(doc["waves"][0], "hit.wav");
+        // Unpacking gives the inflated file and never overwrites.
+        let unpacked = dir.path().join("Demo.fev");
+        let ok = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["bev", "--unpack"])
+            .arg(&unpacked)
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert!(
+            ok.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ok.stderr)
+        );
+        assert_eq!(std::fs::read(&unpacked).expect("read"), plain);
+        let again = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["bev", "--unpack"])
+            .arg(&unpacked)
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert_eq!(again.status.code(), Some(1));
+        assert_eq!(std::fs::read(&unpacked).expect("read"), plain);
+    }
+
     #[test]
     fn info_and_errors() {
         let dir = tempfile::tempdir().expect("tmp");

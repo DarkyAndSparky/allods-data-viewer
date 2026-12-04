@@ -58,7 +58,7 @@
 
 ## 4. Приложение Tauri (веха M5): предложение
 
-- **CSP** в `tauri.conf.json`: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src ipc: http://ipc.localhost`. Без `unsafe-inline` и `unsafe-eval`. Точный текст сверить с документацией Tauri 2.12 на вехе M5 (сейчас не проверено).
+- **CSP** в `tauri.conf.json`: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src ipc: http://ipc.localhost blob:` (`blob:` в `connect-src` нужен: three.js читает встроенные картинки glTF через `fetch` на `blob:`-адрес; без него модели белые, с 0.1.88). Без `unsafe-inline` и `unsafe-eval`. Точный текст сверить с документацией Tauri 2.12 на вехе M5 (сейчас не проверено).
 - **Capabilities:** только нужные команды наших плагинов и диалог выбора файла; никакого доступа к `fs` из интерфейса, никакого `shell`, `http`.
 - **Сеть:** окно не загружает внешние адреса; навигация на внешние ссылки запрещена (ссылка на GitHub в «О проекте» открывается в системном браузере по списку разрешённых).
 - **Данные в интерфейсе:** ключи и тексты из игры показываются только через `textContent`; в `about.ts` уже есть `escapeHtml` с тестом.

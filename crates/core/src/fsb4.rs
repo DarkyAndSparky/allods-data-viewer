@@ -14,6 +14,8 @@ const MIN_SAMPLE_HEADER: usize = 64;
 const MODE_8BIT: u32 = 0x8;
 const MODE_16BIT: u32 = 0x10;
 const MODE_UNSIGNED: u32 = 0x80;
+/// `FSOUND_DELTA`; FMOD 4 sets it on MPEG streams (checked against the data, see [`mpeg_frames`]).
+const MODE_MPEG: u32 = 0x200;
 const MODE_IMA_ADPCM: u32 = 0x0040_0000;
 /// Mode bits that select a compressed or console codec (IMA ADPCM is handled separately).
 const MODE_OTHER_CODEC: u32 = 0xFFA0_0000;
@@ -82,16 +84,25 @@ pub fn parse(d: &[u8], limits: &Limits) -> Result<Bank> {
         let mode = u32_at(h, 48).ok_or_else(bad)?;
         let freq = u32_at(h, 52).ok_or_else(bad)?;
         let channels = u32::from(u16_at(h, 62).ok_or_else(bad)?).max(1);
-        let next = data_pos
-            .checked_add(data_len)
-            .filter(|&e| e <= d.len())
-            .ok_or_else(|| Error::format(format!("data of stream {i} runs past end of file")))?;
+        // Streams follow one another. A placeholder bank (client 1.0 `Placeholder/Bank.bsb`:
+        // three headers that each claim all 4096 data bytes of the bank) has no room for the
+        // later streams; a stream that fits the data area on its own then shares the data from
+        // its start, and a stream longer than the whole area is damaged.
+        let (offset, next) = match data_pos.checked_add(data_len).filter(|&e| e <= d.len()) {
+            Some(end) => (data_pos, end),
+            None if data_len > 0 && data_len <= d.len() - data_start => (data_start, data_pos),
+            None => {
+                return Err(Error::format(format!(
+                    "data of stream {i} runs past end of file"
+                )));
+            }
+        };
         streams.push(Stream {
             name: String::from_utf8_lossy(&name_bytes[..end]).into_owned(),
             frequency: Some(freq).filter(|&f| f > 0),
             channels,
             samples,
-            data_offset: data_pos,
+            data_offset: offset,
             data_len,
             vorbis_crc: None,
             mode,
@@ -134,6 +145,94 @@ impl ImaChannel {
     }
 }
 
+/// One MPEG audio frame header (Layer III only).
+struct MpegFrame {
+    /// Length of the frame in bytes, header included.
+    len: usize,
+}
+
+/// Reads the header at `pos`: MPEG 1, 2 or 2.5, Layer III, a legal bitrate and sample rate.
+fn mpeg_header(d: &[u8], pos: usize) -> Option<MpegFrame> {
+    let h = d.get(pos..pos.checked_add(4)?)?;
+    if h[0] != 0xFF || h[1] & 0xE0 != 0xE0 {
+        return None;
+    }
+    let version = (h[1] >> 3) & 3; // 3 = MPEG 1, 2 = MPEG 2, 0 = MPEG 2.5
+    let layer = (h[1] >> 1) & 3; // 1 = Layer III
+    let bitrate = usize::from(h[2] >> 4);
+    let rate_index = usize::from((h[2] >> 2) & 3);
+    let padding = usize::from((h[2] >> 1) & 1);
+    if version == 1 || layer != 1 || bitrate == 0 || bitrate == 15 || rate_index == 3 {
+        return None;
+    }
+    const KBPS_V1: [usize; 15] = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+    ];
+    const KBPS_V2: [usize; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+    const RATES: [[usize; 3]; 3] = [
+        [44100, 48000, 32000],
+        [22050, 24000, 16000],
+        [11025, 12000, 8000],
+    ];
+    let (kbps, rate, per_frame) = match version {
+        3 => (KBPS_V1[bitrate], RATES[0][rate_index], 144_000),
+        2 => (KBPS_V2[bitrate], RATES[1][rate_index], 72_000),
+        _ => (KBPS_V2[bitrate], RATES[2][rate_index], 72_000),
+    };
+    Some(MpegFrame {
+        len: per_frame * kbps / rate + padding,
+    })
+}
+
+/// True when the stream data begins with an MPEG Layer III frame.
+fn starts_with_mpeg(data: &[u8]) -> bool {
+    mpeg_header(data, 0).is_some_and(|f| {
+        // A second frame must follow right after (FMOD pads frames to an even size at most).
+        (0..4).any(|gap| mpeg_header(data, f.len + gap).is_some())
+    })
+}
+
+/// True when the stream is MPEG audio stored as it is (MP3 frames).
+#[must_use]
+pub fn is_mpeg(bank_bytes: &[u8], s: &Stream) -> bool {
+    s.mode & MODE_MPEG != 0
+        && s.mode & (MODE_IMA_ADPCM | MODE_8BIT | MODE_16BIT) == 0
+        && bank_bytes
+            .get(s.data_offset..s.data_offset.saturating_add(s.data_len))
+            .is_some_and(starts_with_mpeg)
+}
+
+/// The MP3 frames of an MPEG stream, joined without the padding FMOD puts between them. The
+/// result is an ordinary `.mp3` file and is the stream as stored, not a re-encode.
+///
+/// A frame is followed by 0 to 3 padding bytes; the next frame is the first header found there.
+/// The scan ends at the first place without a frame (trailing padding of the stream).
+///
+/// # Errors
+/// [`Error::Format`] when the data is outside the bank or holds no MPEG frame at all.
+pub fn mpeg_frames(bank_bytes: &[u8], s: &Stream) -> Result<Vec<u8>> {
+    let data = bank_bytes
+        .get(s.data_offset..s.data_offset.saturating_add(s.data_len))
+        .ok_or_else(|| Error::format("stream data is outside the bank"))?;
+    let mut out = Vec::with_capacity(data.len());
+    let mut pos = 0;
+    while let Some(f) = mpeg_header(data, pos) {
+        let end = pos + f.len;
+        let Some(frame) = data.get(pos..end) else {
+            break;
+        };
+        out.extend_from_slice(frame);
+        match (0..4).find(|gap| mpeg_header(data, end + gap).is_some()) {
+            Some(gap) => pos = end + gap,
+            None => break,
+        }
+    }
+    if out.is_empty() {
+        return Err(Error::format("no MPEG frame in the stream"));
+    }
+    Ok(out)
+}
+
 /// Decodes one stream of an FSB4 bank to PCM.
 ///
 /// # Errors
@@ -151,6 +250,15 @@ pub fn decode(bank_bytes: &[u8], s: &Stream) -> Result<Pcm> {
         decode_ima(data, channels, s.samples)
     } else if s.mode & MODE_OTHER_CODEC == 0 && s.mode & (MODE_8BIT | MODE_16BIT) != 0 {
         decode_pcm(data, channels, s.samples, s.mode)
+    } else if is_mpeg(bank_bytes, s) {
+        // At most one frame per 4 data bytes can exist, and the header says how many samples.
+        let by_size = s.data_len / 4 + 1;
+        let wanted = usize::try_from(s.samples).unwrap_or(usize::MAX);
+        let pcm = crate::mp3dec::decode(
+            &mpeg_frames(bank_bytes, s)?,
+            wanted.min(by_size.saturating_mul(1152)),
+        )?;
+        return Ok(pcm);
     } else {
         return Err(Error::unsupported(format!(
             "FSB4 stream mode {:#010x} cannot be decoded here",
@@ -164,29 +272,50 @@ pub fn decode(bank_bytes: &[u8], s: &Stream) -> Result<Pcm> {
     })
 }
 
-/// Blocks of every channel follow each other (channel 0, channel 1, ... per 64 frames).
-/// Mono is verified on a real bank; the stereo order is an assumption.
-fn decode_ima(data: &[u8], channels: usize, frames: u64) -> Vec<i16> {
+/// IMA ADPCM as FMOD 4 stores it (the Microsoft multi-channel layout). A group of `36 * channels`
+/// bytes holds 64 frames: first the 4 byte header of every channel (predictor `i16`, step index,
+/// one reserved byte), then 8 rounds of 4 data bytes per channel, channel after channel. Each
+/// channel's 32 data bytes are 64 nibbles; a channel gives 64 samples per group: the header
+/// predictor, then the first 63 nibbles (the last nibble is not used).
+///
+/// Checked on real banks: mono (`World_ZE1_3D.bsb`) and stereo (`Interface.bsb`). Same-channel
+/// blocks chain (the predictor after 63 nibbles is within one step of the next header) in 83 to
+/// 85 % of the stereo blocks with this layout; with the channel blocks one after another, as it
+/// was read until 0.1.89, it was 22 to 25 %.
+pub(crate) fn decode_ima(data: &[u8], channels: usize, frames: u64) -> Vec<i16> {
     let group = IMA_BLOCK.saturating_mul(channels);
     let groups = data.len().checked_div(group).unwrap_or(0);
     let wanted = usize::try_from(frames).unwrap_or(usize::MAX);
     let total = groups.saturating_mul(IMA_SAMPLES).min(wanted);
     let mut out = vec![0i16; total.saturating_mul(channels)];
     for g in 0..groups {
+        let base = g * group;
         for c in 0..channels {
-            let Some(block) =
-                data.get(g * group + c * IMA_BLOCK..(g * group + (c + 1) * IMA_BLOCK))
-            else {
+            let Some(header) = data.get(base + 4 * c..base + 4 * c + 4) else {
                 return out;
             };
             let mut st = ImaChannel {
-                predictor: i32::from(i16::from_le_bytes([block[0], block[1]])),
-                index: i32::from(block[2]).min(88),
+                predictor: i32::from(i16::from_le_bytes([header[0], header[1]])),
+                index: i32::from(header[2]).min(88),
             };
             for k in 0..IMA_SAMPLES {
-                let byte = block[4 + k / 2];
-                let nibble = if k % 2 == 0 { byte & 15 } else { byte >> 4 };
-                let v = st.step(nibble);
+                // The header predictor is the first sample of the block; the next 63 samples
+                // come from the first 63 nibbles (the last nibble is not used).
+                let v = if k == 0 {
+                    st.predictor as i16
+                } else {
+                    let j = k - 1;
+                    let byte_index = j / 2;
+                    let at = base
+                        + 4 * channels
+                        + (byte_index / 4) * 4 * channels
+                        + 4 * c
+                        + byte_index % 4;
+                    let Some(&byte) = data.get(at) else {
+                        return out;
+                    };
+                    st.step(if j % 2 == 0 { byte & 15 } else { byte >> 4 })
+                };
                 let frame = g * IMA_SAMPLES + k;
                 if frame < total {
                     out[frame * channels + c] = v;
@@ -195,6 +324,11 @@ fn decode_ima(data: &[u8], channels: usize, frames: u64) -> Vec<i16> {
         }
     }
     out
+}
+
+/// Raw interleaved 16-bit little endian PCM (FSB5 mode 2).
+pub(crate) fn decode_pcm16(data: &[u8], channels: usize, frames: u64) -> Vec<i16> {
+    decode_pcm(data, channels, frames, MODE_16BIT)
 }
 
 /// Raw interleaved PCM, 16-bit little endian or 8-bit (unsigned when flagged).
@@ -285,9 +419,140 @@ mod tests {
         assert_eq!(b.streams[0].name, "a");
         let pcm = decode(&d, &b.streams[0]).expect("decode");
         assert_eq!((pcm.rate, pcm.channels, pcm.samples.len()), (44_100, 1, 64));
-        assert_eq!(pcm.samples[0], 111);
+        // The header predictor is the first sample of the block.
+        assert_eq!(pcm.samples[0], 100);
+        assert_eq!(pcm.samples[1], 111);
         // Index is 8 now (step 16): diff = 2 + 4 + 8 + 16 = 30.
-        assert_eq!(pcm.samples[1], 141);
+        assert_eq!(pcm.samples[2], 141);
+    }
+
+    #[test]
+    fn a_block_starts_with_its_header_and_uses_63_nibbles() {
+        // Two blocks of silence nibbles (0): each block gives its predictor, then 63 samples that
+        // only wander by the smallest step, so the second block's first sample is its own header.
+        let mut data = ima_block(500, 0, 0x00);
+        data.extend(ima_block(-300, 0, 0x00));
+        let d = build(&[("a", MODE_IMA_ADPCM, 44_100, 1, 128, data)]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        let pcm = decode(&d, &b.streams[0]).expect("decode");
+        assert_eq!(pcm.samples.len(), 128);
+        assert_eq!((pcm.samples[0], pcm.samples[64]), (500, -300));
+        // Nibble 0 at step 7 adds nothing (7 >> 3 is 0): a block stays at its predictor.
+        assert!(pcm.samples[..64].iter().all(|&v| v == 500));
+        assert!(pcm.samples[64..].iter().all(|&v| v == -300));
+    }
+
+    /// MPEG-1 Layer III, 128 kbps, 44.1 kHz frame (417 bytes, 418 with the padding bit).
+    fn mp3_frame(padding: bool) -> Vec<u8> {
+        let mut f = vec![0xFF, 0xFB, 0x90 | if padding { 2 } else { 0 }, 0x00];
+        f.resize(if padding { 418 } else { 417 }, 0x5A);
+        f
+    }
+
+    #[test]
+    fn mpeg_stream_is_recognised_and_its_frames_are_joined_without_padding() {
+        let mut data = mp3_frame(false);
+        data.push(0); // FMOD pads to an even size
+        data.extend(mp3_frame(true));
+        data.extend(mp3_frame(false));
+        data.extend([0u8; 3]); // trailing padding
+        let d = build(&[("m", 0x1000_2240, 44_100, 2, 3 * 1152, data.clone())]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        assert!(is_mpeg(&d, &b.streams[0]));
+        let mp3 = mpeg_frames(&d, &b.streams[0]).expect("frames");
+        let mut want = mp3_frame(false);
+        want.extend(mp3_frame(true));
+        want.extend(mp3_frame(false));
+        assert_eq!(mp3, want);
+        let e = decode(&d, &b.streams[0]).expect_err("not PCM");
+        assert!(e.to_string().contains("MP3"), "{e}");
+    }
+
+    /// Energy of `samples` (one channel of interleaved stereo) at `freq` Hz (Goertzel).
+    fn tone_energy(samples: &[i16], channels: usize, ch: usize, rate: f64, freq: f64) -> f64 {
+        let w = 2.0 * std::f64::consts::PI * freq / rate;
+        let coeff = 2.0 * w.cos();
+        let (mut s1, mut s2) = (0.0f64, 0.0f64);
+        for f in samples.chunks(channels) {
+            let s0 = f64::from(f[ch]) + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        s1 * s1 + s2 * s2 - coeff * s1 * s2
+    }
+
+    #[test]
+    fn an_mpeg_stream_decodes_to_the_tone_that_was_encoded() {
+        // One second of a 1 kHz tone, stereo, through the MP3 encoder of this crate.
+        let rate = 44_100u32;
+        let mut samples = Vec::new();
+        for n in 0..rate {
+            let v = ((f64::from(n) * 2.0 * std::f64::consts::PI * 1000.0 / f64::from(rate)).sin()
+                * 12_000.0) as i16;
+            samples.push(v);
+            samples.push(v);
+        }
+        let mp3 = crate::fsb::Pcm {
+            rate,
+            channels: 2,
+            samples,
+        }
+        .to_mp3()
+        .expect("encode");
+        let frames = 38usize;
+        let d = build(&[("tone", 0x1000_2240, rate, 2, (frames * 1152) as u32, mp3)]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        assert!(is_mpeg(&d, &b.streams[0]));
+        let pcm = decode(&d, &b.streams[0]).expect("decode");
+        assert_eq!((pcm.rate, pcm.channels), (rate, 2));
+        assert_eq!(pcm.samples.len(), frames * 1152 * 2);
+        for ch in 0..2 {
+            let at_tone = tone_energy(&pcm.samples, 2, ch, f64::from(rate), 1000.0);
+            let elsewhere = tone_energy(&pcm.samples, 2, ch, f64::from(rate), 5000.0);
+            assert!(
+                at_tone > 200.0 * elsewhere,
+                "channel {ch}: {at_tone} against {elsewhere}"
+            );
+        }
+        // The WAV file of the stream has a header and the same samples.
+        assert_eq!(pcm.to_wav().len(), 44 + pcm.samples.len() * 2);
+    }
+
+    #[test]
+    fn a_wrong_sample_count_in_the_header_cannot_make_the_output_grow() {
+        let mut data = mp3_frame(false);
+        for _ in 0..4 {
+            data.extend(mp3_frame(false));
+        }
+        // The header claims 4 billion samples; the data holds 5 frames at most.
+        let d = build(&[("m", 0x1000_2240, 44_100, 2, u32::MAX, data)]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        if let Ok(pcm) = decode(&d, &b.streams[0]) {
+            assert!(pcm.samples.len() <= 5 * 1152 * 2 * 2);
+        }
+    }
+
+    #[test]
+    fn a_mode_with_the_mpeg_bit_but_other_data_is_not_mpeg() {
+        let d = build(&[("x", 0x1000_2240, 44_100, 2, 100, vec![0x11; 900])]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        assert!(!is_mpeg(&d, &b.streams[0]));
+        assert!(mpeg_frames(&d, &b.streams[0]).is_err());
+        let e = decode(&d, &b.streams[0]).expect_err("unsupported");
+        assert!(e.to_string().contains("0x10002240"), "{e}");
+    }
+
+    #[test]
+    fn truncated_mpeg_data_never_panics() {
+        let mut data = mp3_frame(false);
+        data.extend(mp3_frame(false));
+        for cut in 0..data.len() {
+            let d = build(&[("m", 0x1000_2240, 44_100, 2, 2304, data[..cut].to_vec())]);
+            if let Ok(b) = parse(&d, &Limits::default()) {
+                let _ = is_mpeg(&d, &b.streams[0]);
+                let _ = mpeg_frames(&d, &b.streams[0]);
+            }
+        }
     }
 
     #[test]
@@ -297,15 +562,49 @@ mod tests {
         assert_eq!(decode(&d, &b.streams[0]).expect("decode").samples.len(), 10);
     }
 
+    /// A stereo group: both headers, then 8 rounds of 4 bytes per channel.
+    fn ima_stereo_group(left: (i16, u8, u8), right: (i16, u8, u8)) -> Vec<u8> {
+        let mut g = Vec::new();
+        for (p, i, _) in [left, right] {
+            g.extend(p.to_le_bytes());
+            g.extend([i, 0]);
+        }
+        for _ in 0..8 {
+            g.extend([left.2; 4]);
+            g.extend([right.2; 4]);
+        }
+        g
+    }
+
     #[test]
-    fn stereo_blocks_interleave_per_frame() {
-        let mut data = ima_block(1000, 0, 0x99);
-        data.extend(ima_block(-1000, 0, 0x11));
+    fn stereo_group_has_both_headers_first_and_data_in_chunks_of_four_bytes() {
+        // Left: predictor 1000, nibbles 0x99 (negative); right: predictor -1000, nibbles 0x11
+        // (positive, the same size). The two channels must not mix.
+        let data = ima_stereo_group((1000, 0, 0x99), (-1000, 0, 0x11));
+        assert_eq!(data.len(), 72);
         let d = build(&[("s", MODE_IMA_ADPCM, 44_100, 2, 64, data)]);
         let b = parse(&d, &Limits::default()).expect("parse");
         let pcm = decode(&d, &b.streams[0]).expect("decode");
         assert_eq!(pcm.samples.len(), 128);
-        assert_eq!((pcm.samples[0], pcm.samples[1]), (999, -999));
+        // The header predictors are the first frame.
+        assert_eq!((pcm.samples[0], pcm.samples[1]), (1000, -1000));
+        // The first nibble moves the channels by the same amount in opposite directions.
+        assert_eq!(pcm.samples[2] - 1000, -(pcm.samples[3] + 1000));
+    }
+
+    #[test]
+    fn stereo_channels_follow_their_own_data_chunks() {
+        // Distinct data for the two channels in every one of the 8 rounds: the left channel
+        // uses nibble 0xF (large step up), the right one nibble 0x0 (no change): their sample
+        // paths must be different from the first sample after the header on.
+        let data = ima_stereo_group((0, 0, 0x77), (0, 0, 0x00));
+        let d = build(&[("s", MODE_IMA_ADPCM, 44_100, 2, 64, data)]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        let pcm = decode(&d, &b.streams[0]).expect("decode");
+        let left: Vec<i16> = pcm.samples.iter().step_by(2).copied().collect();
+        let right: Vec<i16> = pcm.samples.iter().skip(1).step_by(2).copied().collect();
+        assert!(left[63] > 100, "left rises: {}", left[63]);
+        assert!(right.iter().all(|&v| v == 0), "right stays silent");
     }
 
     #[test]
@@ -317,6 +616,37 @@ mod tests {
             decode(&d, &b.streams[0]).expect("decode").samples,
             [1, -2, 3]
         );
+    }
+
+    #[test]
+    fn headers_that_all_claim_the_whole_data_share_it() {
+        // Client 1.0 `Placeholder/Bank.bsb`: three headers, each with the length of all the
+        // data in the bank. Streams after the first cannot follow it; they share its data.
+        let pcm: Vec<u8> = [1i16, -2, 3, 4]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let mode = 0x0008_0130;
+        let mut d = build(&[
+            ("a", mode, 22_050, 1, 4, pcm.clone()),
+            ("b", mode, 22_050, 1, 4, pcm.clone()),
+            ("c", mode, 22_050, 1, 4, pcm.clone()),
+        ]);
+        let data_start = 48 + 3 * 80;
+        d.truncate(data_start + pcm.len());
+        let b = parse(&d, &Limits::default()).expect("parse");
+        assert_eq!(b.streams.len(), 3);
+        for s in &b.streams {
+            assert_eq!(decode(&d, s).expect("decode").samples, [1, -2, 3, 4]);
+        }
+        assert_eq!(b.streams[2].data_offset, data_start);
+    }
+
+    #[test]
+    fn a_stream_longer_than_all_the_data_is_still_an_error() {
+        let mut d = build(&[("a", 0x0008_0130, 22_050, 1, 4, vec![0; 8])]);
+        d[48 + 36..48 + 40].copy_from_slice(&9u32.to_le_bytes());
+        assert!(parse(&d, &Limits::default()).is_err());
     }
 
     #[test]

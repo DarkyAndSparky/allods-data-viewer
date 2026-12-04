@@ -20,9 +20,17 @@ describe("paths", () => {
   });
 
   it("formats durations", () => {
-    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(0)).toBe("0:00.00");
     expect(formatDuration(65.4)).toBe("1:05");
-    expect(formatDuration(-3)).toBe("0:00");
+    expect(formatDuration(-3)).toBe("0:00.00");
+    // Short sounds keep their hundredths.
+    expect(formatDuration(0.3)).toBe("0:00.30");
+    expect(formatDuration(0.099)).toBe("0:00.10");
+    expect(formatDuration(1.0)).toBe("0:01.00");
+    expect(formatDuration(9.99)).toBe("0:09.99");
+    // From ten seconds on, whole seconds.
+    expect(formatDuration(9.996)).toBe("0:10");
+    expect(formatDuration(12.4)).toBe("0:12");
   });
 });
 

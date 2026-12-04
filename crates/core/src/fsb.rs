@@ -184,6 +184,22 @@ impl Pcm {
 }
 
 impl Bank {
+    /// The MP3 file of stream `index` when the stream is MPEG audio kept as MP3 frames (FSB4);
+    /// `None` for every other stream. The bytes are the stream as stored, not a re-encode.
+    ///
+    /// # Errors
+    /// Fails when the index is out of range or the frames run past the bank.
+    pub fn mpeg(&self, bank_bytes: &[u8], index: usize) -> Result<Option<Vec<u8>>> {
+        let s = self
+            .streams
+            .get(index)
+            .ok_or_else(|| Error::format("no such stream"))?;
+        if self.fsb4 && crate::fsb4::is_mpeg(bank_bytes, s) {
+            return crate::fsb4::mpeg_frames(bank_bytes, s).map(Some);
+        }
+        Ok(None)
+    }
+
     /// Decodes stream `index` of this bank (`bank_bytes` is the unwrapped FSB5).
     ///
     /// # Errors
@@ -196,14 +212,22 @@ impl Bank {
         if self.fsb4 {
             return crate::fsb4::decode(bank_bytes, s);
         }
-        if self.mode == 12 {
+        if matches!(self.mode, 2 | 7 | 12) {
             let data = bank_bytes
                 .get(s.data_offset..s.data_offset.saturating_add(s.data_len))
                 .ok_or_else(|| Error::format("stream data is outside the bank"))?;
             let rate = s
                 .frequency
                 .ok_or_else(|| Error::unsupported("unknown sample rate"))?;
-            let samples = decode_celt(data, rate, s.channels as usize, s.samples)?;
+            let channels = s.channels as usize;
+            let samples = match self.mode {
+                // Raw PCM 16-bit (checked on a real client 5.0 bank).
+                2 => crate::fsb4::decode_pcm16(data, channels, s.samples),
+                // IMA ADPCM: the same block layout as in FSB4 (checked against the Vorbis
+                // version of the same sounds in client 7.0).
+                7 => crate::fsb4::decode_ima(data, channels, s.samples),
+                _ => decode_celt(data, rate, channels, s.samples)?,
+            };
             return Ok(Pcm {
                 rate,
                 channels: s.channels,
@@ -264,24 +288,59 @@ fn celt_packets(data: &[u8]) -> Result<Vec<&[u8]>> {
     Ok(packets)
 }
 
+/// Channels of each CELT decoder of a stream. FMOD codes more than two channels as stereo pairs
+/// (and one mono decoder for an odd channel): 6 channels are three stereo decoders.
+fn celt_layout(channels: usize) -> Vec<usize> {
+    let mut v = vec![2; channels / 2];
+    if channels % 2 == 1 {
+        v.push(1);
+    }
+    v
+}
+
 /// Decodes an FSB5 CELT stream. The frame size is not stored in the bank, so it is picked
-/// from the usual sizes as the one that explains the number of packets and samples.
+/// from the usual sizes as the one that explains the number of packets and samples. With more
+/// than two channels every frame is one packet per decoder, one after another, and the decoded
+/// channels follow each other in the output (pair 1 left, pair 1 right, pair 2 left, ...).
 fn decode_celt(data: &[u8], rate: u32, channels: usize, samples: u64) -> Result<Vec<i16>> {
     let packets = celt_packets(data)?;
-    let count = packets.len() as u64;
+    let layout = celt_layout(channels.max(1));
+    let per_frame = layout.len() as u64;
+    let frames = (packets.len() as u64).div_ceil(per_frame);
     let frame = [512u64, 1024, 256, 2048, 128]
         .into_iter()
-        .find(|f| samples.div_ceil(*f) == count)
+        .find(|f| samples.div_ceil(*f) == frames)
         .unwrap_or(512);
     let rate = i32::try_from(rate).map_err(|_| Error::unsupported("sample rate is too high"))?;
-    let mut dec = crate::celt::Decoder::new(rate, frame as i32, channels)?;
+    let mut decoders = layout
+        .iter()
+        .map(|&c| crate::celt::Decoder::new(rate, frame as i32, c))
+        .collect::<Result<Vec<_>>>()?;
     let want = usize::try_from(samples)
         .ok()
         .and_then(|n| n.checked_mul(channels))
         .ok_or_else(|| Error::limit("sound is too long"))?;
     let mut out: Vec<i16> = Vec::with_capacity(want.min(1 << 26));
-    for packet in packets {
-        dec.decode(packet, &mut out)?;
+    let mut parts: Vec<Vec<i16>> = vec![Vec::new(); layout.len()];
+    for group in packets.chunks(layout.len()) {
+        if group.len() < layout.len() {
+            break;
+        }
+        for ((dec, part), packet) in decoders.iter_mut().zip(parts.iter_mut()).zip(group) {
+            part.clear();
+            dec.decode(packet, part)?;
+        }
+        let len = parts
+            .iter()
+            .zip(&layout)
+            .map(|(p, &c)| p.len() / c)
+            .min()
+            .unwrap_or(0);
+        for i in 0..len {
+            for (part, &c) in parts.iter().zip(&layout) {
+                out.extend_from_slice(&part[i * c..(i + 1) * c]);
+            }
+        }
         if out.len() >= want {
             break;
         }
@@ -549,6 +608,70 @@ mod tests {
         assert!(decode_celt(&d[..d.len() - 5], 44_100, 2, 1024).is_err());
         assert!(decode_celt(&[0u8; 64], 44_100, 2, 1024).is_err());
         assert!(decode_celt(&[], 44_100, 2, 1024).is_err());
+    }
+
+    /// A mono FSB5 of codec `mode` with `data` after the tables.
+    fn bank_with_data(mode: u32, channels_stereo: bool, samples: u64, data: &[u8]) -> Vec<u8> {
+        let mut d = build(&[("s", 8, channels_stereo, samples)]);
+        d[24..28].copy_from_slice(&mode.to_le_bytes());
+        d.extend_from_slice(data);
+        d
+    }
+
+    #[test]
+    fn pcm16_stream_is_copied() {
+        let bytes: Vec<u8> = [1i16, -2, 3].iter().flat_map(|v| v.to_le_bytes()).collect();
+        let d = bank_with_data(2, false, 3, &bytes);
+        let b = parse_bank(&d, &Limits::default()).expect("parse");
+        let pcm = b.decode(&d, 0).expect("decode");
+        assert_eq!(
+            (pcm.rate, pcm.channels, pcm.samples),
+            (44_100, 1, vec![1, -2, 3])
+        );
+        // data shorter than the header says: only what is there
+        let short = bank_with_data(2, true, 100, &bytes[..4]);
+        let b = parse_bank(&short, &Limits::default()).expect("parse");
+        assert_eq!(b.decode(&short, 0).expect("decode").samples, [1, -2]);
+    }
+
+    #[test]
+    fn ima_adpcm_stream_uses_the_block_layout_of_fsb4() {
+        let mut block = 100i16.to_le_bytes().to_vec();
+        block.extend([0, 0]);
+        block.extend([0x77; 32]);
+        let d = bank_with_data(7, false, 64, &block);
+        let b = parse_bank(&d, &Limits::default()).expect("parse");
+        let pcm = b.decode(&d, 0).expect("decode");
+        assert_eq!(pcm.samples.len(), 64);
+        assert_eq!((pcm.samples[0], pcm.samples[1]), (100, 111));
+        // a half block is not decoded and nothing panics
+        let d = bank_with_data(7, false, 64, &block[..20]);
+        let b = parse_bank(&d, &Limits::default()).expect("parse");
+        assert!(b.decode(&d, 0).expect("decode").samples.is_empty());
+    }
+
+    #[test]
+    fn other_fsb5_codecs_are_refused_by_name() {
+        let d = bank_with_data(6, false, 64, &[0; 16]);
+        let b = parse_bank(&d, &Limits::default()).expect("parse");
+        let e = b.decode(&d, 0).expect_err("unsupported");
+        assert!(e.to_string().contains("GC ADPCM"), "{e}");
+    }
+
+    #[test]
+    fn celt_channels_beyond_two_are_stereo_decoders_taking_turns() {
+        assert_eq!(celt_layout(1), [1]);
+        assert_eq!(celt_layout(2), [2]);
+        assert_eq!(celt_layout(6), [2, 2, 2]);
+        assert_eq!(celt_layout(5), [2, 2, 1]);
+        // two frames of three packets each: 6 channels, 1024 samples
+        let d = celt_stream(6, 40);
+        let pcm = decode_celt(&d, 44_100, 6, 1024).expect("decode");
+        assert_eq!(pcm.len(), 1024 * 6);
+        // a last frame that lacks packets is dropped, not an error
+        let d = celt_stream(5, 40);
+        let pcm = decode_celt(&d, 44_100, 6, 1024).expect("decode");
+        assert_eq!(pcm.len(), 512 * 6);
     }
 
     #[test]

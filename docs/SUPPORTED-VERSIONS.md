@@ -12,6 +12,8 @@ Nothing here is guessed: an empty or `unknown` cell means nobody has tested it.
 | Generation | Where it comes from | Pack database layout |
 |---|---|---|
 | 7.0 | Cloud Pirates 1.5 / 1.7, `Bin/pack.bin` | 32-bit (`Bits32`), file names present |
+| 1.0.02 | client 1.0 (`Profiles/game.version`: `ver3`, version `1.0.02.8`) | not checked |
+| 5.0.02.55.4 | client 5.0 (`Profiles/client.version`) | not checked |
 | 1.1.00.41 | client 1.1, `Bin.pak` holds `Bin/pack.bin` and 78 `Bin/Maps_*.bin` | 32-bit, same container as 7.0; signature `2419FD3C1B6C738A`; texture records, sound records and model elements (texture per element) read |
 | 1.1.02.0 | older clients (the Python exporter targets it) | not read by this project yet |
 | 11.0.12 | Steam depot, `BaseLoceng_eu.pak` | unknown |
@@ -49,6 +51,18 @@ Nothing here is guessed: an empty or `unknown` cell means nobody has tested it.
 | `material.params` of elements | no | the record layout of 1.1 was not checked, the field is left empty |
 
 Client 1.1.02.0 (signature `5847DB469364493C`) is recognised by signature only; no file of it was read here.
+
+## Clients 1.0.02 and 5.0.02.55.4 (checked 2026-12-02 on files and screenshots from the maintainer)
+
+| Feature | Status | Note |
+|---|---|---|
+| Version of client 1.0.02 | verified | `game.version` has the tag `ver3` (a header of three numbers, no compression); the reader gives `1.0.02.8` and the whole manifest (4 directories, 160 files, 130 of them in `/data/Packs/`). Before 0.1.93 the status bar said "version unknown". See [game-version.md](formats/game-version.md) |
+| `Profiles/client.version` of client 5.0 | verified (records, packed size, MD5), header not understood | 1 735 files of the client, 8 662 262 248 bytes packed; the 16 bytes per record are the MD5 of the file (17 files checked); shown as a list. The 29 header bytes are not interpreted |
+| FSB5 sounds of client 5.0 | verified by comparison with client 7.0 | IMA ADPCM (`AirElemental`, `Naira`: correlation 0.96 to 0.998 with the Vorbis version of the same sounds in 7.0), CELT music with 6 channels (`Music_StartZones.fsb`, `Music_Ingame.fsb`), PCM 16-bit (`Bank.bsb`). `Music_Zone.fsb` was not decoded (the file received was damaged). Not listened to |
+| Vorbis sound banks of client 7.0 | reported working | by the maintainer (`Naira`, `AirElemental` of 7.0); same sounds as above |
+| `Bank.bsb` of client 1.0.02 (FSB4) | draft | three headers claim all the data of the bank; the three streams read the same data (see [fsb4.md](formats/fsb4.md)) |
+| Resource databases, textures, models of 1.0 and 5.0 | unknown | not tried |
+| Server 1.1.02.0 (`Allods_Server`) | version verified | the status bar shows `Server data: 1.1.02.0 (r168362, 2010-06-03)` from `server/Version.txt`; the rest of the package (336 176 files, 2.6 GB by the status bar) is shown as plain files and not read. See [server-version.md](formats/server-version.md) |
 
 ## How to test a new client
 

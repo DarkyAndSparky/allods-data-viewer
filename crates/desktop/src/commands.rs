@@ -157,6 +157,11 @@ pub enum PreviewDto {
         chunks: Vec<(String, u32)>,
         names: Vec<String>,
         paths: Vec<String>,
+        banks: Vec<String>,
+        categories: Vec<String>,
+        waves: Vec<String>,
+        events: Vec<String>,
+        sounds: Vec<String>,
     },
     /// An SVG picture, already sanitised by the core; `source` is the original text.
     Svg {
@@ -182,6 +187,11 @@ impl From<Preview> for PreviewDto {
                 chunks,
                 names,
                 paths,
+                banks,
+                categories,
+                waves,
+                events,
+                sounds,
             } => Self::Bev {
                 version,
                 project,
@@ -189,6 +199,11 @@ impl From<Preview> for PreviewDto {
                 chunks,
                 names,
                 paths,
+                banks,
+                categories,
+                waves,
+                events,
+                sounds,
             },
             Preview::Svg {
                 svg,
@@ -376,7 +391,14 @@ async fn game_version(state: State<'_, AppState>) -> Result<Option<GameVersionDt
         if v.is_none() && b.version.is_empty() {
             return Ok(None);
         }
-        let (head, version) = v.map_or((String::new(), b.version), |v| (v.head, v.version));
+        // A game server has no `game.version`: its `Version.txt` is the source, marked by the head.
+        let server_head = if v.is_none() && b.server {
+            "Server"
+        } else {
+            ""
+        };
+        let (head, version) =
+            v.map_or((server_head.to_owned(), b.version), |v| (v.head, v.version));
         Ok(Some(GameVersionDto {
             head,
             version,
@@ -579,7 +601,8 @@ async fn get_textured_glb(
     Ok(Response::new(bytes))
 }
 
-/// One decoded sound stream as a WAV file.
+/// One sound stream ready to play: a WAV file, or an MP3 file for streams that the bank keeps as
+/// MP3 frames (the front end tells them apart by the first bytes).
 #[tauri::command]
 async fn get_audio(
     state: State<'_, AppState>,
@@ -587,8 +610,8 @@ async fn get_audio(
     index: usize,
 ) -> Result<Response, AppError> {
     let s = state.session()?;
-    let wav = blocking(move || s.audio_wav(&path, index).map_err(AppError::from)).await?;
-    Ok(Response::new(wav))
+    let sound = blocking(move || s.audio_play(&path, index).map_err(AppError::from)).await?;
+    Ok(Response::new(sound))
 }
 
 /// Opens a video for the player.

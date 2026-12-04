@@ -5,6 +5,182 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.96
+
+### Added
+- **Event groups and events of `.bev` (`FEV1` version `0x3D0000`)**, taken from a build of the same project made in a parallel chat (it numbered its version 0.1.93; nothing else of that build was needed) and put together with the table below: the tree of groups with their user properties and, for every event, its name, category, id and fixed part (volume, pitch, priority, maximum playbacks, mode word, minimum and maximum distance, number of layers). The end of an event is found by its last item, a word 1 followed by the name of a category. New: `Fev1::groups`, `events_read`, `structured`, `EventGroup`, `FevEvent`, `EventDetails`, `Bev::events` and the field `events` of `Preview::Bev` (also in the desktop copy and the web part); `adv bev` prints `Events` and `adv bev --json` has `events` with the numbers. Version `0x390000` (`Voice.bev`) gives names and categories, no numbers. Its tests are in the suite.
+
+### Changed
+- `docs/formats/fev1.md` holds both descriptions: the events (fixed part, the rule for the end of an event) and the table of sound definitions; `docs/GAPS.md` has the six bugs of 2026-12-02 with what was done for each; `docs/VERSIONING.md` lists 0.1.93 to 0.1.95.
+
+### Verified
+- By the maintainer on Windows, the 0.1.93 build of this project: client 5.0 music reads (all streams), client 1.0 reads and shows (`game.version` as a listing, the status bar version).
+- Events of `.bev`, here, on the four files of this session: the tree is read to its end, 10, 28, 38 and 652 events (`AmbientsIndoor`, `AmbientsOutdoor`, `Music`, `Voice`), the same numbers as a separate scan for event headers gave for the first three; the fixed part is read for all 10, 28 and 38 events of the version `0x3D` files with sane values (priority 128, distances 1.0 and 10 000). In the other chat it was checked on `Placeholder.bev`, `CharactersFoley.bev` (1 007 events) and `Voice.bev`; those files were not at hand here, the numbers are quoted from its notes.
+- Event and sound definition: by name (`/<group path>/<event>`) only 7 of the 10 events of `AmbientsIndoor`, none of `AmbientsOutdoor` and `Music` and half of `Voice` meet their definition; the rest is in the layers.
+- Whole workspace on Linux with Rust 1.100.0: `fmt`, `clippy -D warnings`, all tests, web `typecheck`, tests and build, `check-repo`, `third-party check`, `version check`.
+
+### Not verified
+- That the end of an event found by its category marker is right for every event (a search, not a length field; a category name inside an event would end it early).
+- The two lists of a `.bev` in the window (events, sound definitions): type check and tests only.
+
+## 0.1.95
+
+### Added
+- **Sound definitions of `.bev` (`FEV1`)**: the table of playlists that events play is read (`Fev1::sound_defs`, `SoundDef`, `PlaylistEntry`, `WaveEntry`): name, mode number, and per entry the wave file, its bank, the index in the bank and the length in milliseconds, or a pause. The app shows them under "Sound definitions" in the preview of a `.bev` (a new field `sounds` of `Preview::Bev`); `adv bev` prints them and `adv bev --json` has `soundDefs`.
+- Tests: the table (waves, a pause, modes), a cut table, an unknown entry type, a name without a slash, a table that is not at the end of the file, huge counts; the listing lines.
+
+### Changed
+- **`client.version` fields**: `ClientFile::size` is now `packed_size` and `hash` is `md5`, with what they are (see Verified); the app's listing has three columns (`path`, packed size, MD5). `docs/formats/game-version.md`, `SUPPORTED-VERSIONS.md`, the format index and `ROADMAP.md` say "files of the client", not "paks": the list also holds `Mods\*.dll`, `Profiles\*.cfg`, mod `.txt` files and the profiles. (The 0.1.93 entry below says "paks": that was wrong.)
+
+### Verified
+- `client.version`: the 16 bytes of a record are the **MD5 of the file** (17 of 17 files of the maintainer's client 5.0 that the list names), and the `u64` is the **length of the file packed with zlib level 6** (12 of 12 files tried; a few bytes off at level 9). The 29 header bytes still match no hash, CRC or length of the available data.
+- `.bev` sound definitions parse to the end of four files (`AmbientsIndoor`, `AmbientsOutdoor`, `Music`, `Voice`): 13, 76, 39 and 652 definitions with 38, 103, 68 and 1 957 waves (and 11, 0, 1, 84 pauses); the length is milliseconds (33 waves of `Music.bev` against the durations of a `Music_Zone.fsb`, within 30 ms).
+- Release build of the CLI reads all four files; the workspace checks are in the list of the next entry.
+
+### Not verified
+- The new list in the window (type check and tests only); the meaning of the mode numbers 1 to 3 and of the pause entries; that the bank index is the stream position (the `Music_Zone.fsb` available is from another client, and only partly extracted); the group tree and the events, the layers and parameters of `.bev` (only observed on three events, see `fev1.md`); the clients the four `.bev` files come from were not named.
+
+## 0.1.94
+
+### Added
+- **Game server version**: opening a server folder (`Allods_Server`, client 1.1 server) showed "version unknown". `server/Version.txt` is read and the status bar says `Server data: 1.1.02.0 (r168362, 2010-06-03)` (`Данные сервера: ...`). The folder that holds the server, the server folder and the folder with `Version.txt` all work; a `.rev` file keeps the priority; a `Version.txt` without a `Server Version` line is ignored. New: `Session::server_version`, `BuildInfo::server`, `gameStatusKey` in the web part. Format note: `docs/formats/server-version.md`.
+- Tests: the file with CRLF and cp1251 bytes, the places it is searched in (also the one too deep), a `Version.txt` that is not a server's, binary and too big files, `.rev` priority; the status bar key and both texts.
+
+### Checked, nothing changed
+- **Decoding speed after 0.1.93** (the maintainer felt it slower): the same release build of `adv-core`, 0.1.92 against 0.1.93, one stereo CELT stream of 5:21 decodes in 1.63 s and 1.46 s, all Vorbis streams of `Naira` (55) in 183 ms and 183 ms. The 6-channel stream of 5:21 (not decodable before 0.1.93) takes 4.6 s: three decoders and a 170 MB WAV. The first Play of a stream decodes it whole.
+
+### Not verified
+- The status bar in the window (checked by the type check and tests only); servers other than 1.1.02.0.
+
+## 0.1.93
+
+### Added
+- **FSB5 IMA ADPCM (codec 7)** is decoded: client 5.0 sound banks (`AirElemental`, `Naira`, `WormUnderground`, `MountHorseMechanic`) played with the error "the IMA ADPCM codec is not supported yet". The block layout is the one of FSB4 (`fsb4::decode_ima` is reused).
+- **FSB5 PCM 16-bit (codec 2)** is decoded (`Bank.bsb` of client 5.0).
+- **CELT with more than two channels**: 6-channel adaptive music (`Conquer_adaptive` in `Music_StartZones.fsb`, the streams of `Music_Ingame.fsb`) failed with "celt: only mono and stereo are supported". Channels are coded as stereo pairs, a frame is one packet per pair.
+- **`Profiles/client.version` of client 5.0** is read and shown as a list of paks with sizes (`adv_core::gamever::parse_client_version`); it was shown as binary text noise.
+- **`game.version` `ver3` (client 1.0)** is read (version `1.0.02.8`, 4 directories, 160 files): the status bar shows the version and the file shows as a listing. `ManifestFile::hashes` is now a `Vec<u8>` (32 bytes in `ver5`, 4 in `ver3`).
+- Tests: PCM16 and IMA in FSB5 (also short data, half block), the refusal of another codec by name, CELT layout and 6 channels (also a last frame without all its packets), shared-data FSB4 bank and its failure path, `ver3` (also cut files), `client.version` (also damaged), the two previews in the session.
+
+### Fixed
+- **Client 1.0 `Placeholder/Bank.bsb` opened as hex**: three FSB4 headers each claim all the data of the bank, the reader refused the second one ("data of stream 1 runs past end of file"). A stream that does not fit after the previous one now shares the data from the start of the data area (when it fits there); a stream longer than all the data is still an error.
+
+### Docs
+- First pass of the doc refresh (A-08), facts checked against the code, the changelog and the files of this session: `README.md` and `README.ru.md` (version, milestones, the layout table now lists `session`, `desktop`, `scripts`, `tools`), `ARCHITECTURE.md` (the two missing crates, Tauri 2, tests on real files), `ROADMAP.md` (status date and version, rows M3 and M8, the stale encoding item, block A), `GAPS.md` (G-10, G-15), `SUPPORTED-VERSIONS.md` (new section for clients 1.0.02 and 5.0.02.55.4), `formats/README.md` (new rows, the `.bev` row was outside the table), `media.md` (a note on the codecs seen since), `CLI-AND-APP.md` (new section 0 with every command of `adv`, made from its help; the old tables stay as proposals and the section names what is not implemented). The text of `adv audio export` in the help now names all four decoders.
+- Not touched (not checked yet): `FORMATS-PLAN.md`, `CORE-DESIGN.md`, `ROADMAP-DETAILED.md`, `PORTING-PLAN.md`, `SPEC-audit-and-modding.md`, `SECURITY-AND-QUALITY.md`, `TOOLS-STUDY.md`, `INSTALL.md`, `docs/formats/*` other than the ones above.
+
+### Verified
+- IMA against Vorbis: the same sounds exist in client 5.0 (IMA) and 7.0 (Vorbis). Correlation of the decoded streams: `AirElemental` 0.957 to 0.998 (mono), `Naira` 0.962 to 0.993 (stereo, both channels), same lengths up to the last 64 frame block.
+- 6-channel CELT: the third pair of `Conquer_adaptive` correlates 0.98 with the stereo stream `Conquer_high` of the same bank (equal level); all 14 streams of `Music_StartZones.fsb` and 11 of `Music_Ingame.fsb` decode (release build, 13.5 s for the first bank).
+- `game.version` (1.0.02) and `client.version` (5.0.02.55.4) parse to the last byte (160 files in 4 directories; 1 735 paks, 8 662 262 248 bytes).
+- `Bank.bsb` of 1.0.02 gives three streams of 2028 samples, `Bank.bsb` of 5.0 one stream of 2028 samples.
+- Whole workspace on Linux with Rust 1.100.0: `cargo fmt --check`, `clippy --workspace --all-targets -D warnings` (including `adv-desktop`, after `npm run build` of the web part), `cargo test` of `adv-core` (280), `adv-session` (37), `adv-cli` and `adv-desktop` (2); web: `typecheck` and 53 tests; `check-repo` ok.
+
+### Not verified
+- Listening: nothing was played; IMA and CELT were checked by correlation only. The channel order of the 6-channel output (pair 1 left and right, pair 2, pair 3) against 5.1.
+- `Music_Zone.fsb`: the uploaded split archive is damaged (about 66 MB of 165 MB could be extracted); its header lists 59 streams, the 6-channel stream was not decoded.
+- The shared-data rule for the placeholder bank is a guess from one file; how FMOD reads those headers is not known. The 29 header bytes of `client.version` and the 16 bytes per record are not interpreted.
+- The Windows build and the window itself (not run here); the web part only by type check, unit tests and a build.
+
+## 0.1.92
+
+### Added
+- **The client version is recognised from `Version.pak`** when there is no `game.version` (status bar "Game data: ..."): new module `adv-core::clientid`, table made from the six samples sent by the maintainer (Allods Online 7.0, 11.0, 17.0, 18.0, Cloud Pirates 1.5, 1.7). Recognition is by the `GameCenterInfo` number and the pak count (a patch with a few paks more or less is accepted); unknown numbers are shown as numbers, never guessed. `Session::version_pak_info`.
+- `GameCenterInfo.bin` and `DataPacksInfo.bin` are shown as **text** in the viewer: the first as it is, the second as a table (a header line with the pak and file counts, then name, file count and size of every pak). Before, both were shown as binary hex (the second is a text list of 27 to 35 MB).
+- Tests: `clientid` (number, all samples, patch tolerance, no guessing, the 7.0 stub), the two previews, `game_version` in a client folder inside the opened folder and the `Version.pak` fallback (known, unknown, 7.0 stub, none).
+
+### Fixed
+- **"Game data: version unknown" when the opened folder holds the client folder** (as in `allods 1.1/Allods Online/Profiles/game.version`): the search went only up from the opened folder. It now also looks one level down.
+
+### Verified
+- All six `Version.pak` samples: the status bar gives `Allods Online 7.0`, `11.0`, `17.0`, `18.0`, `Cloud Pirates 1.5` and `1.7`; `packsinfo::parse` reads the five lists (935, 711, 719, 93 and 222 paks; every declared file count equals the lines listed). The 35 MB list is read and counted in 0.18 to 0.32 s in a release build.
+- Whole workspace including `adv-desktop`: `clippy -D warnings`, `fmt`, all tests.
+
+### Not verified
+- That a patch of the same version keeps the same `GameCenterInfo` number (one sample per version); what the numbers mean.
+- `game.version` of client 1.1 (tag `ver4`): not available here; the reader accepts any tag, whether the layout is the same is not known.
+- The Windows build and the window.
+
+## 0.1.91
+
+### Fixed
+- **0.1.90 did not build** (`adv-desktop`: `error[E0027]: pattern does not mention fields banks, categories, waves`). 0.1.90 added the lists `banks`, `categories` and `waves` to `Preview::Bev` in the core, and the desktop crate, which has its own copy of that type (`PreviewDto::Bev`) and the conversion from it, was not updated. My mistake: I searched the core, the session and the CLI for users of `Preview::Bev` but not the desktop crate, and the desktop crate could not be compiled in my sandbox. The two places are fixed (`crates/desktop/src/commands.rs`).
+
+### Changed
+- **Process:** the sandbox now has the Linux GUI libraries (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`), so the whole workspace is checked before a delivery: `cargo clippy --locked --workspace --all-targets -- -D warnings` and `cargo test` for every crate, including `adv-desktop`. Until 0.1.90 `adv-desktop` was never compiled by me.
+
+### Verified
+- `cargo check -p adv-desktop` finishes (3 min 28 s from scratch on Linux), `clippy -D warnings` is clean for the whole workspace, `fmt` clean; 322 tests of `adv-core`, `adv-cli`, `adv-session` and 2 of `adv-desktop` pass; 53 web tests pass.
+
+### Not verified
+- The Windows build itself (the failure came from Windows; the same code now type-checks on Linux), and the window.
+
+## 0.1.90
+
+### Added
+- **`.bev` of client 1.1 (FMOD event project `FEV1`)**: new module `adv-core::fev1`, new command `adv bev FILE [--json] [--unpack OUT]`, and the viewer shows them (project, format version, wave banks, categories, names, wave files). Large `.bev` files are zlib streams of the project; "unpacking" is the inflate (`--unpack`, never overwrites). Read exactly: project name, wave banks (with the 8 byte id of version `0x3D`), category tree. **Not decoded**: event groups, events, parameters, sound definitions. They are listed as an *outline* of names in file order, with the wave file names separately. Version `0x39` (`Voice.bev`) is read too. See `docs/formats/fev1.md`.
+- Tests: `fev1` (project, banks, categories and tail names; old version without bank id and zlib; a broken file keeps the project and the names; other data and truncation never panic), `adv bev` (JSON, unpack, no overwrite).
+
+### Fixed
+- **Stereo IMA ADPCM** (client 1.1 interface sounds, `Interface.bsb`): the channels were read as two blocks one after another; the real layout is the Microsoft one (headers of both channels first, then rounds of 4 bytes per channel). Checked by how well the blocks of one channel follow each other: 83 to 85 % with the right layout, 22 to 25 % with the old one. The decoder gives the same samples as an independent Python decoder on 4 streams.
+- **Short sounds showed `0:00`**: footsteps and clicks last 0.1 to 0.5 s. Under ten seconds the duration now has hundredths (`0:00.30`). The footstep banks themselves were decoded correctly (mono PCM 16 bit, all 24 streams, none silent).
+
+### Changed
+- `docs/formats/fsb4.md` (stereo IMA), `docs/formats/README.md`, `docs/REFERENCES.md` (xoreos-tools format reference, the PDF named glTF 2.1 is 2.0.1), `docs/SUPPORTED-VERSIONS.md`.
+- `Preview::Bev` has the new lists `banks`, `categories`, `waves`; `adv-cli` has `flate2` as a test dependency (already in the project).
+
+### Verified
+- `Placeholder.bev`, `CharactersFoley.bev` (34 banks, 6 categories, 2 235 names, 3 125 wave files) and `Voice.bev` (version `0x39`, 40 banks): all read; the unpacked file of `CharactersFoley.bev` is byte-identical to a Python zlib inflate.
+- The four banks sent on 2026-11-29: `SmallMud`, `SmallWood`, `SmiallWater` (24 PCM streams) and `Interface` (60 streams, mono and stereo IMA) decode without an error and none is silent.
+- Rust and web tests pass, `clippy -D warnings` and `fmt` clean (rustc 1.100.0, Linux).
+
+### Not verified
+- The layout of events, layers, parameters, sound definitions of `FEV1` version `0x3D` (the reader does not claim it); which name is an event and which a group.
+- That `.bev` of other `SFX_*` archives (`Music.bev`, `World.bev`, `Weapon.bev`) read the same way: only the three files above were read; they have the same header and version.
+- The stereo channel order of left and right (which of the two is left); the app window and the Windows build.
+
+## 0.1.89
+
+### Added
+- **Save WAV for the MP3 music of FSB4 banks.** New dependency (approved by the maintainer 2026-11-28): `symphonia-core` and `symphonia-bundle-mp3` 0.6.1, pinned (MPL-2.0, published 2026-08-13; only these two crates, not the whole `symphonia`; they bring `lazy_static` and `log`). New module `adv-core::mp3dec`. **Play** and **Save MP3** are unchanged: they give the stream as stored.
+- Tests: a 1 kHz stereo tone through the encoder of this crate and back (the energy at 1 kHz is over 200 times the energy at 5 kHz in both channels, the length is exact, the WAV has the right size), and a header with a wrong sample count cannot make the output grow.
+
+### Changed
+- `docs/DEPENDENCIES.md`, `scripts/third-party-purpose.json`, `docs/THIRD-PARTY.md` and `web/src/third-party.json` (regenerated: the list also corrects older versions).
+
+### Verified
+- `Music_Astral.fsb`, streams 2 and 3: our WAV has the same length as the one from `mpg123` (3 398 400 and 4 081 536 frames), the same rate and channels, offset 0, difference RMS 0.70 and 0.71 against signal RMS 7 739 and 8 800 (81 dB below the signal). About 0.1 s per stream.
+- Rust and web tests pass, `clippy -D warnings` and `fmt` clean (rustc 1.100.0, Linux).
+
+### Not verified
+- `cargo deny` (not installed in the sandbox): the licence MPL-2.0 is already on the allow list of `deny.toml`.
+- Windows build and the app window; MPEG-2 and MPEG-2.5 streams inside banks (none seen; the decoder supports them).
+- Still open from 0.1.88: the FSB4 `.bev` (`FEV1`) reader, stereo IMA ADPCM channel order, models that have several textures (for example the brown and the white bear), the "two pairs of legs" variants.
+
+## 0.1.88
+
+### Fixed
+- **Models of client 1.1 were still white in the Windows app after 0.1.87.** The model file was right (the exported glTF has its pictures; the first texture is a real skin atlas), the viewer lost them: three.js 0.187 loads embedded pictures with `fetch()` on a `blob:` address in Chromium (WebView2), the app's content security policy allowed `blob:` only for images and media, not for `connect-src`, and the glTF loader quietly gives a plain white material when a picture fails. `connect-src` now allows `blob:`. If the pictures still cannot be loaded, the viewer now reports it ("the pictures could not be loaded into the viewer") instead of showing a white model.
+- **Sounds in FSB4 banks with IMA ADPCM were rough** ("as if read wrongly"): every block of 64 samples left out its first sample and used one nibble too many. Fixed (see `docs/formats/fsb4.md`).
+- **Music banks of client 1.1** (`Music_Astral.fsb`, `Music_Zone.fsb`, mode `0x10002240`) gave "FSB4 stream mode 0x10002240 cannot be decoded here". These streams are MP3 frames. They are recognised now: **Play** plays them, **Save MP3** saves the stream as it is stored (no re-encode, no loss). **Save WAV** for such a stream says that the stream is MP3 inside the bank and to save it as MP3.
+
+### Added
+- `fsb4::is_mpeg`, `fsb4::mpeg_frames`, `Bank::mpeg`, `preview::audio_play`, `Session::audio_play`; the front end picks the MIME type of the sound from its first bytes (`web/src/audiomime.ts`). `web/src/gltfcheck.ts` (count of textured materials, lost textures).
+- Tests: IMA block starts with its header and uses 63 nibbles; MPEG recognition, joining frames without padding, a mode with the MPEG bit but other data, truncated data; `soundMime`; `texturedMaterialCount`, `texturesLost`.
+
+### Verified
+- `World_ZE1_3D.bsb`: the jump at block joins is 0.98 to 1.05 of the jump elsewhere with the new rule (1.69 to 2.14 with the old one).
+- `Music_Astral.fsb`: all 6 streams give a clean MP3 (frames x 1152 equals the sample count), `mpg123 -t` decodes all of them without a message.
+- Client 1.1: the exported textured glTF of `ElfFemale` has 20 real pictures and 20 texture references (checked in the sandbox, not in the app window).
+- Rust and web tests pass, `clippy -D warnings` and `fmt` clean (rustc 1.100.0, Linux).
+
+### Not verified
+- **The pictures on the Windows screen after the `connect-src` change**: the cause was found by reading the three.js source and the app's policy and by checking the model file, but the app window itself could not be run here. If the models are still white, the message from the viewer now says so.
+- Playback of the MP3 streams in the app window (the bytes are valid; the dock plays them as `audio/mpeg`).
+- **Save WAV of MP3-in-bank streams** (needs an MP3 decoder; `symphonia`, MPL-2.0, is a candidate in `docs/DEPENDENCIES.md`: waiting for the maintainer's approval).
+- Stereo IMA ADPCM channel order; the FSB4 `.bev` (`FEV1`) reader (not written yet).
+- "Two pairs of legs" on `ElfFemale`: not investigated. Probable cause: the geometry holds several variants (legs, hair, hands) that the game shows one at a time (`hiddenGeosets` of the visual item) and the viewer draws all of them.
+
 ## 0.1.87
 
 ### Fixed

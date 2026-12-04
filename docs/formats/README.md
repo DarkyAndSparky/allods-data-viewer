@@ -13,8 +13,11 @@ notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 | Textures `.bin` | draft (container verified) | [texture-bin.md](texture-bin.md) |
 | Community texture list `textures_database.bin` (TDB2) | decoded, see texture-heuristics | [texture-list-tdb2.md](texture-list-tdb2.md) |
 | Size and format guessing for textures without `.xdb` | verified on 438 textures | [texture-heuristics.md](texture-heuristics.md) |
-| Game version file `Profiles/game.version` | verified on four real files (version and install manifest) | [game-version.md](game-version.md) |
+| Game version file `Profiles/game.version` | `ver5` verified on four real files, `ver3` (client 1.0) on one (version and install manifest) | [game-version.md](game-version.md) |
+| `server/Version.txt` of a game server (version and revision) | verified on one file (server 1.1.02.0) | [server-version.md](server-version.md) |
+| `Profiles/client.version` (client 5.0): files of the client with packed size and MD5 | verified on one file, MD5 on 17 files; header not interpreted | [game-version.md](game-version.md) |
 | FMOD Vorbis streams in FSB5 (codec 15) | verified against vgmstream | [vorbis-fsb.md](vorbis-fsb.md) |
+| FSB5 CELT (codec 12, up to 6 channels), IMA ADPCM (7), PCM 16-bit (2) | verified by comparison (IMA against Vorbis of client 7.0, 6-channel CELT against the stereo mix); not listened to | [vorbis-fsb.md](vorbis-fsb.md) |
 | FSB4 sound banks and `.bev` projects | partly verified | [fsb4.md](fsb4.md) |
 | Audio `.fsb` / `.bsb` (FSB5, Vorbis), video `.ogv` (Theora) | partly verified | [media.md](media.md) |
 | MP3 export | verified in core on real and synthetic streams | [mp3-export.md](mp3-export.md) |
@@ -33,3 +36,4 @@ notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 | SVG sanitization | verified in core; browser rendering separate | [svg.md](svg.md) |
 | Materials (model to texture binding) | draft for 7.0 (element ranges and `diffuseTexture` verified on two models); 18.0 not read | [model-binding.md](model-binding.md) |
 | Sound to object binding | draft: record types found in 7.0 and 18.0, layouts unknown | [sound-binding.md](sound-binding.md) |
+| `.bev` of client 1.1 (FMOD event project `FEV1`) | header, wave banks, categories and the sound definitions with their waves: verified on four files; groups and events not decoded | [fev1.md](fev1.md) |

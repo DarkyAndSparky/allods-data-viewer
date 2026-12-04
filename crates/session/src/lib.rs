@@ -86,13 +86,21 @@ pub struct GameVersion {
 /// version text. Returns `None` for anything shorter or not text.
 #[must_use]
 pub fn parse_game_version(data: &[u8]) -> Option<GameVersion> {
-    let head = std::str::from_utf8(data.get(4..8)?).ok()?;
-    let len = usize::try_from(u32::from_le_bytes(data.get(8..12)?.try_into().ok()?)).ok()?;
-    let text = std::str::from_utf8(data.get(12..12usize.checked_add(len)?)?).ok()?;
-    Some(GameVersion {
-        head: head.trim_matches('\0').to_string(),
-        version: text.trim_matches('\0').trim().to_string(),
-    })
+    let plain = (|| {
+        let head = std::str::from_utf8(data.get(4..8)?).ok()?;
+        let len = usize::try_from(u32::from_le_bytes(data.get(8..12)?.try_into().ok()?)).ok()?;
+        let text = std::str::from_utf8(data.get(12..12usize.checked_add(len)?)?).ok()?;
+        Some(GameVersion {
+            head: head.trim_matches('\0').to_string(),
+            version: text.trim_matches('\0').trim().to_string(),
+        })
+    })();
+    if plain.is_some() {
+        return plain;
+    }
+    // `ver3` (client 1.0) has three numbers before the tag.
+    let (head, version) = adv_core::gamever::read_version_text(data).ok()?;
+    Some(GameVersion { head, version })
 }
 
 /// Plain listing of a parsed `game.version`: the version line, then every directory with its
@@ -105,6 +113,19 @@ fn game_version_text(v: &adv_core::gamever::GameVersion) -> String {
         for f in &dir.files {
             let _ = writeln!(out, "  {}\t{}", f.name, f.size);
         }
+    }
+    out
+}
+
+/// Plain listing of a parsed `client.version`: the number of files and their total packed size,
+/// then one `path<TAB>packed size<TAB>MD5` line per file.
+fn client_version_text(v: &adv_core::gamever::ClientVersion) -> String {
+    use std::fmt::Write;
+    let total: u64 = v.files.iter().map(|f| f.packed_size).sum();
+    let mut out = format!("{}\t{total}\n", v.files.len());
+    for f in &v.files {
+        let md5: String = f.md5.iter().map(|b| format!("{b:02x}")).collect();
+        let _ = writeln!(out, "\n{}\t{}\t{md5}", f.path, f.packed_size);
     }
     out
 }
@@ -229,9 +250,12 @@ fn excerpt(text: &str, needle: &str) -> Option<String> {
     Some(out)
 }
 
-/// Build information from a `<revision>.rev` text file shipped next to the game data.
+/// Build information from a `<revision>.rev` text file shipped next to the game data, or from the
+/// `Version.txt` of a game server (`Server Version = ...`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BuildInfo {
+    /// The version came from a server `Version.txt` (the key was `Server Version`).
+    pub server: bool,
     /// `Version = 1.1.02.0`.
     pub version: String,
     /// `Revision: 168362`.
@@ -252,7 +276,10 @@ pub fn parse_build_info(data: &[u8]) -> Option<BuildInfo> {
         };
         let value = value.trim();
         match key.trim().to_ascii_lowercase().as_str() {
-            "version" if info.version.is_empty() => info.version = value.to_string(),
+            "version" | "server version" if info.version.is_empty() => {
+                info.server = key.trim().eq_ignore_ascii_case("server version");
+                info.version = value.to_string();
+            }
             "revision" if info.revision.is_empty() => info.revision = value.to_string(),
             "last changed date" if info.date.is_empty() => {
                 info.date = value.split_whitespace().next().unwrap_or("").to_string();
@@ -296,6 +323,8 @@ pub struct Session {
     /// texture may lie in another archive than the model (client 1.1 keeps the default skins in
     /// `BaseLoc*.pak`).
     tex_index: std::sync::OnceLock<TextureIndex>,
+    /// What `Version.pak` says about the client, read on first use.
+    version_pak: std::sync::OnceLock<Option<adv_core::clientid::VersionPakInfo>>,
     /// The video the player is reading (virtual path and decoder), so frames come in order.
     video: Mutex<Option<(String, adv_core::video::VideoStream)>>,
 }
@@ -405,6 +434,7 @@ impl Session {
             texdbs: Mutex::new(HashMap::new()),
             bindings: Mutex::new(None),
             tex_index: std::sync::OnceLock::new(),
+            version_pak: std::sync::OnceLock::new(),
         };
         if let Some(name) = &session.only {
             if !is_pak(name) {
@@ -609,14 +639,32 @@ impl Session {
     }
 
     /// The game version from the first `game.version` found in the opened folder, one or two
-    /// folders above it, or the `Profiles` folder of any of them. Names are matched
+    /// folders above it, one folder below any of them (the client root `Allods Online` inside
+    /// the opened folder), or the `Profiles` folder of any of them. When there is none, the
+    /// client recognised from `Version.pak` (see [`adv_core::clientid`]). Names are matched
     /// case-insensitively.
     #[must_use]
     pub fn game_version(&self) -> Option<GameVersion> {
         // The opened folder and up to two levels above it (opening `Packs`, `data` or the
-        // client root all work).
-        for dir in self.root.ancestors().take(3) {
-            let dir = dir.to_path_buf();
+        // client root all work), and the folders directly inside each of them (opening the
+        // folder that holds the client folder).
+        let mut dirs: Vec<PathBuf> = self
+            .root
+            .ancestors()
+            .take(3)
+            .map(Path::to_path_buf)
+            .collect();
+        if let Ok(rd) = std::fs::read_dir(&self.root) {
+            let mut inner: Vec<PathBuf> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .take(64)
+                .collect();
+            inner.sort();
+            dirs.extend(inner);
+        }
+        for dir in dirs {
             let profiles = child_ci(&dir, "Profiles");
             for place in profiles.into_iter().chain(std::iter::once(dir)) {
                 if let Some(file) = child_ci(&place, "game.version")
@@ -628,11 +676,57 @@ impl Session {
                 }
             }
         }
-        None
+        self.version_pak_info().map(|i| GameVersion {
+            head: "Version.pak".to_owned(),
+            version: adv_core::clientid::describe(i),
+        })
+    }
+
+    /// What `Version.pak` says about the client: the number of `GameCenterInfo.bin`, the pak and
+    /// file counts of `DataPacksInfo.bin`, or the stub of client 7.0. `None` without a
+    /// `Version.pak` in the opened folder or below it.
+    #[must_use]
+    pub fn version_pak_info(&self) -> Option<&adv_core::clientid::VersionPakInfo> {
+        self.version_pak
+            .get_or_init(|| {
+                let mut files = Vec::new();
+                match &self.only {
+                    Some(name) => files.push(self.root.join(name)),
+                    None => collect_all_paks(&self.root, 0, &mut files),
+                }
+                let file = files.into_iter().find(|f| {
+                    f.file_name()
+                        .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Version.pak"))
+                })?;
+                let rel: Vec<String> = file
+                    .strip_prefix(&self.root)
+                    .unwrap_or(&file)
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                let at = |inner: &str| self.read(&format!("{}/{inner}", rel.join("/"))).ok();
+                let game_center = at("Version/GameCenterInfo.bin")
+                    .and_then(|d| adv_core::clientid::parse_game_center(&d));
+                let counts = at("Version/DataPacksInfo.bin")
+                    .and_then(|list| adv_core::packsinfo::parse(&list).ok())
+                    .map(|packs| (packs.len(), packs.iter().map(|p| p.files.len()).sum()));
+                let cork_stub = game_center.is_none()
+                    && counts.is_none()
+                    && at("Version/cork").is_some_and(|d| d == adv_core::clientid::CORK);
+                let info = adv_core::clientid::VersionPakInfo {
+                    game_center,
+                    packs: counts.map(|c: (usize, usize)| c.0),
+                    files: counts.map(|c| c.1),
+                    cork_stub,
+                };
+                Some(info)
+            })
+            .as_ref()
     }
 
     /// Build information from the first `*.rev` file (up to 64 KiB) in the opened folder or its
-    /// parent, when readable.
+    /// parent, when readable; failing that the `Version.txt` of a game server (see
+    /// [`Session::server_version`]).
     #[must_use]
     pub fn build_info(&self) -> Option<BuildInfo> {
         let dirs = [Some(self.root.as_path()), self.root.parent()];
@@ -652,6 +746,50 @@ impl Session {
                         .ok()
                         .as_deref()
                         .and_then(parse_build_info)
+                {
+                    return Some(i);
+                }
+            }
+        }
+        self.server_version()
+    }
+
+    /// The version of a game server: `Version.txt` (up to 64 KiB, with the line `Server Version`)
+    /// in the opened folder, in its `server` folder, in the same places one or two folders above
+    /// it, or one folder below it (opening the folder that holds the server folder). Names are
+    /// matched case-insensitively. A `Version.txt` without that line is not taken for a server's.
+    #[must_use]
+    pub fn server_version(&self) -> Option<BuildInfo> {
+        let mut dirs: Vec<PathBuf> = self
+            .root
+            .ancestors()
+            .take(3)
+            .map(Path::to_path_buf)
+            .collect();
+        if let Ok(rd) = std::fs::read_dir(&self.root) {
+            let mut inner: Vec<PathBuf> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .take(64)
+                .collect();
+            inner.sort();
+            dirs.extend(inner);
+        }
+        for dir in dirs {
+            for place in child_ci(&dir, "server")
+                .into_iter()
+                .chain(std::iter::once(dir))
+            {
+                let Some(file) = child_ci(&place, "Version.txt") else {
+                    continue;
+                };
+                if std::fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= 65_536)
+                    && let Some(i) = std::fs::read(&file)
+                        .ok()
+                        .as_deref()
+                        .and_then(parse_build_info)
+                    && i.server
                 {
                     return Some(i);
                 }
@@ -1133,6 +1271,14 @@ impl Session {
                 truncated: false,
             });
         }
+        if name.eq_ignore_ascii_case("client.version")
+            && let Ok(v) = adv_core::gamever::parse_client_version(&data, &self.limits)
+        {
+            return Ok(Preview::Text {
+                text: client_version_text(&v),
+                truncated: false,
+            });
+        }
         let known = if name.to_ascii_lowercase().ends_with(".(texture).bin") {
             self.texture_db_size(vpath)
         } else {
@@ -1574,6 +1720,18 @@ impl Session {
             .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))
     }
 
+    /// Stream `index` of a sound bank ready to play: WAV, or the stream's own MP3 file when the
+    /// bank keeps it as MP3 frames (FSB4 music).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read or the stream cannot be decoded.
+    pub fn audio_play(&self, vpath: &str, index: usize) -> Result<Vec<u8>, SessionError> {
+        let data = self.read(vpath)?;
+        preview::audio_play(&data, index, &self.limits)
+            .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))
+    }
+
     /// Decodes stream `index` of a sound bank to WAV.
     ///
     /// # Errors
@@ -1675,6 +1833,81 @@ mod tests {
             }
             _ => panic!("expected text"),
         }
+    }
+
+    #[test]
+    fn ver3_game_version_file_is_read_and_previews_as_a_listing() {
+        let mut rec = lp("/Profiles/");
+        rec.extend(1u32.to_le_bytes());
+        rec.extend(lp("releaseClient.cfg"));
+        rec.extend(81u32.to_le_bytes());
+        rec.extend([1, 2, 3, 4, 1]);
+        let mut f = 0x1511u32.to_le_bytes().to_vec();
+        f.extend(0x952c_20b0u32.to_le_bytes());
+        f.extend(5u32.to_le_bytes());
+        f.extend(b"ver3");
+        f.extend(lp("1.0.02.8"));
+        f.extend((u32::try_from(rec.len()).expect("len") + 4).to_le_bytes());
+        f.extend(rec);
+        assert_eq!(
+            parse_game_version(&f),
+            Some(GameVersion {
+                head: "ver3".to_owned(),
+                version: "1.0.02.8".to_owned()
+            })
+        );
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("game.version"), &f).expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        assert_eq!(s.game_version().expect("version").version, "1.0.02.8");
+        match s
+            .preview("game.version", Options::default())
+            .expect("preview")
+        {
+            Preview::Text { text, .. } => {
+                assert!(text.starts_with("1.0.02.8 (ver3)\n"), "{text}");
+                assert!(
+                    text.contains("/Profiles/\n  releaseClient.cfg\t81"),
+                    "{text}"
+                );
+            }
+            _ => panic!("expected text"),
+        }
+    }
+
+    #[test]
+    fn client_version_file_previews_as_a_list_of_paks() {
+        let mut m = Vec::new();
+        for (path, size) in [("data\\Packs\\A.pak", 3u64), ("data\\Packs\\B.pak", 4)] {
+            m.push(u8::try_from(path.len()).expect("len"));
+            m.extend(path.as_bytes());
+            m.extend(size.to_le_bytes());
+            m.extend([0x5a; 16]);
+        }
+        let mut f = vec![0x4f, 0x70, 0xdd, 0x3b];
+        f.resize(29, 0);
+        f.extend(stored_zlib(&m));
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("client.version"), &f).expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        match s
+            .preview("client.version", Options::default())
+            .expect("preview")
+        {
+            Preview::Text { text, .. } => {
+                assert!(text.starts_with("2\t7\n"), "{text}");
+                let md5 = "5a".repeat(16);
+                assert!(
+                    text.contains(&format!("data\\Packs\\B.pak\t4\t{md5}")),
+                    "{text}"
+                );
+            }
+            _ => panic!("expected text"),
+        }
+        // A damaged file still previews (as it did before).
+        std::fs::write(dir.path().join("client.version"), &f[..40]).expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        assert!(s.preview("client.version", Options::default()).is_ok());
     }
 
     #[test]
@@ -1854,6 +2087,92 @@ mod tests {
         assert_eq!(i.date, "2010-06-03");
         assert_eq!(parse_build_info(b""), None);
         assert_eq!(parse_build_info(b"nothing here\n\xff\xfe"), None);
+    }
+
+    const SERVER_TXT: &[u8] = b"Version Info File \r\nServer Version = 1.1.02.0 \r\nRevision = 168362 \r\n\
+        Path: .\r\nRevision: 168362\r\nLast Changed Date: 2010-06-03 22:54:08 +0400 (\xd7\xf2, 03 \xe8\xfe\xed 2010)\r\n";
+
+    #[test]
+    fn server_version_txt_is_parsed() {
+        let i = parse_build_info(SERVER_TXT).expect("info");
+        assert!(i.server);
+        assert_eq!(i.version, "1.1.02.0");
+        assert_eq!(i.revision, "168362");
+        assert_eq!(i.date, "2010-06-03");
+        // A client `.rev` file is not a server's.
+        let rev = parse_build_info(b"Version = 1.1.02.0\nRevision: 5\n").expect("rev");
+        assert!(!rev.server);
+    }
+
+    #[test]
+    fn server_version_is_found_around_the_opened_folder() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let server = dir.path().join("Allods_Server/server");
+        std::fs::create_dir_all(server.join("game")).expect("mkdir");
+        std::fs::write(server.join("Version.txt"), SERVER_TXT).expect("write");
+        for open in [
+            "Allods_Server",             // the folder that holds `server`
+            "Allods_Server/server",      // `Version.txt` right in it
+            "Allods_Server/server/game", // two levels below the file
+        ] {
+            let s = Session::open(&dir.path().join(open)).expect("open");
+            let i = s
+                .build_info()
+                .unwrap_or_else(|| panic!("no version for {open}"));
+            assert!(i.server, "{open}");
+            assert_eq!(
+                (i.version.as_str(), i.revision.as_str()),
+                ("1.1.02.0", "168362")
+            );
+        }
+        // The folder that holds `Allods_Server` finds it as well (one folder below)...
+        let s = Session::open(dir.path()).expect("open");
+        assert!(s.build_info().is_some_and(|i| i.server));
+        // ...but a server two folders below the opened one is not searched for.
+        let deep = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(deep.path().join("a/Allods_Server/server")).expect("mkdir");
+        std::fs::write(
+            deep.path().join("a/Allods_Server/server/Version.txt"),
+            SERVER_TXT,
+        )
+        .expect("write");
+        let s = Session::open(deep.path()).expect("open");
+        assert!(s.build_info().is_none());
+    }
+
+    #[test]
+    fn a_version_txt_that_is_not_a_servers_is_ignored() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("Version.txt"), b"Version = 1.2.3\n").expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        assert!(s.server_version().is_none());
+        // An empty, binary or too big file does not break the lookup.
+        std::fs::write(dir.path().join("Version.txt"), [0xff, 0xfe, 0, 1]).expect("write");
+        assert!(
+            Session::open(dir.path())
+                .expect("open")
+                .server_version()
+                .is_none()
+        );
+        std::fs::write(dir.path().join("Version.txt"), vec![b'x'; 70_000]).expect("write");
+        assert!(
+            Session::open(dir.path())
+                .expect("open")
+                .server_version()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_rev_file_wins_over_a_server_version_txt() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("Version.txt"), SERVER_TXT).expect("write");
+        std::fs::write(dir.path().join("7.rev"), b"Version = 9.9\nRevision: 7\n").expect("write");
+        let i = Session::open(dir.path())
+            .expect("open")
+            .build_info()
+            .expect("info");
+        assert_eq!((i.version.as_str(), i.server), ("9.9", false));
     }
 
     #[test]
@@ -2282,6 +2601,77 @@ mod tests {
         assert_eq!(
             s.texture_vpath("A.pak/", "x/two"),
             "A.pak/x/two.(Texture).bin"
+        );
+    }
+
+    #[test]
+    fn game_version_is_found_in_a_client_folder_inside_the_opened_one() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let profiles = dir.path().join("Allods Online").join("Profiles");
+        std::fs::create_dir_all(&profiles).expect("mkdir");
+        let mut v = vec![0u8; 4];
+        v.extend(b"ver5");
+        v.extend(8u32.to_le_bytes());
+        v.extend(b"18.0.0.5");
+        std::fs::write(profiles.join("game.version"), v).expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        let g = s.game_version().expect("version");
+        assert_eq!((g.head.as_str(), g.version.as_str()), ("ver5", "18.0.0.5"));
+    }
+
+    #[test]
+    fn game_version_falls_back_to_version_pak() {
+        let dir = tempfile::tempdir().expect("tmp");
+        // Version.pak of a client without `game.version`: GameCenterInfo and a short pak list.
+        let list: Vec<u8> = (0..719)
+            .flat_map(|i| format!("p{i}.pak\t1\t10\nf{i}.bin\t0\t1\t0\t0\n\n").into_bytes())
+            .collect();
+        pak(
+            &dir.path().join("Version.pak"),
+            &[
+                (
+                    "Version/GameCenterInfo.bin",
+                    b"################################\r\n789",
+                ),
+                ("Version/DataPacksInfo.bin", &list),
+            ],
+        );
+        let s = Session::open(dir.path()).expect("open");
+        let g = s.game_version().expect("version");
+        assert_eq!(g.head, "Version.pak");
+        assert_eq!(g.version, "Allods Online 18.0 (Version.pak)");
+        let info = s.version_pak_info().expect("info");
+        assert_eq!((info.packs, info.files), (Some(719), Some(719)));
+        // An unknown number is reported as the numbers, not guessed.
+        let other = tempfile::tempdir().expect("tmp");
+        pak(
+            &other.path().join("Version.pak"),
+            &[("Version/GameCenterInfo.bin", b"####\r\n999")],
+        );
+        let g = Session::open(other.path())
+            .expect("open")
+            .game_version()
+            .expect("version");
+        assert_eq!(g.version, "Version.pak: GameCenter 999");
+        // The stub of client 7.0.
+        let seven = tempfile::tempdir().expect("tmp");
+        pak(
+            &seven.path().join("Version.pak"),
+            &[("Version/cork", &adv_core::clientid::CORK)],
+        );
+        let g = Session::open(seven.path())
+            .expect("open")
+            .game_version()
+            .expect("version");
+        assert_eq!(g.version, "Allods Online 7.0 (Version.pak)");
+        // No Version.pak and no game.version: unknown.
+        let none = tempfile::tempdir().expect("tmp");
+        pak(&none.path().join("A.pak"), &[("x.txt", b"hi")]);
+        assert!(
+            Session::open(none.path())
+                .expect("open")
+                .game_version()
+                .is_none()
         );
     }
 

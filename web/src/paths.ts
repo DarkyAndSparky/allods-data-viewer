@@ -35,9 +35,17 @@ export function errorKey(
   }
 }
 
-/** Seconds as `m:ss`. */
+/**
+ * Seconds as `m:ss`; under ten seconds with hundredths (`0:00.30`), so that a footstep of 0.3 s
+ * does not read as `0:00`.
+ */
 export function formatDuration(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
+  const clean = Math.max(0, seconds);
+  if (clean < 9.995) {
+    const hundredths = Math.round(clean * 100);
+    return `0:${String(Math.floor(hundredths / 100)).padStart(2, "0")}.${String(hundredths % 100).padStart(2, "0")}`;
+  }
+  const total = Math.round(clean);
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;

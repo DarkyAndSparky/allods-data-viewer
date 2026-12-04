@@ -53,6 +53,16 @@ pub enum Preview {
         names: Vec<String>,
         /// Paths of events and waves.
         paths: Vec<String>,
+        /// Wave bank names (`FEV1` files; empty otherwise).
+        banks: Vec<String>,
+        /// Category paths (`FEV1` only).
+        categories: Vec<String>,
+        /// Wave file names (`FEV1` only).
+        waves: Vec<String>,
+        /// Events as `group/sub/event [category]` (`FEV1` only).
+        events: Vec<String>,
+        /// Sound definitions as listing lines, see [`crate::bev::sound_def_lines`] (`FEV1` only).
+        sounds: Vec<String>,
     },
     /// An SVG picture that went through [`crate::svg::sanitize`]; only `svg` may be drawn.
     Svg {
@@ -333,6 +343,39 @@ pub fn preview(
     preview_sized(name, data, hi, opts, None, limits)
 }
 
+/// Text for the two files of `Version.pak`: `GameCenterInfo.bin` as it is, and a table for
+/// `DataPacksInfo.bin` (a plain text list of 700 to 900 paks that is up to 35 MB): a header line,
+/// then one line per pak with its name, number of files and size. `None` for any other name or
+/// when the data does not fit (the file then shows like any other).
+fn version_file_preview(lower_name: &str, data: &[u8]) -> Option<Preview> {
+    let base = lower_name.rsplit('/').next().unwrap_or(lower_name);
+    if base == "gamecenterinfo.bin" {
+        let text = std::str::from_utf8(data).ok()?;
+        return Some(Preview::Text {
+            text: text.to_owned(),
+            truncated: false,
+        });
+    }
+    if base == "datapacksinfo.bin" {
+        let packs = crate::packsinfo::parse(data).ok()?;
+        let files: usize = packs.iter().map(|p| p.files.len()).sum();
+        let mut text = format!("{} paks, {files} files\n\n", packs.len());
+        for p in &packs {
+            text.push_str(&format!("{}\t{}\t{}\n", p.name, p.files.len(), p.size));
+        }
+        let truncated = text.len() > MAX_TEXT_BYTES;
+        if truncated {
+            let mut cut = MAX_TEXT_BYTES;
+            while !text.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            text.truncate(cut);
+        }
+        return Some(Preview::Text { text, truncated });
+    }
+    None
+}
+
 /// Like [`preview`], with the texture size `known` from the resource database (width,
 /// height of mip 0). When it matches one of the candidates it becomes the default.
 #[must_use]
@@ -346,6 +389,9 @@ pub fn preview_sized(
 ) -> Preview {
     let head = &data[..data.len().min(64)];
     let lower = name.to_ascii_lowercase();
+    if let Some(p) = version_file_preview(&lower, data) {
+        return p;
+    }
     let svg = if lower.ends_with(".svg") {
         crate::svg::sanitize(data).ok()
     } else {
@@ -367,6 +413,11 @@ pub fn preview_sized(
                     chunks: b.chunks,
                     names,
                     paths,
+                    banks: b.banks,
+                    categories: b.categories,
+                    waves: b.waves,
+                    events: b.events,
+                    sounds: crate::bev::sound_def_lines(&b.sound_defs),
                 }
             }),
             FileKind::Text | FileKind::Other if svg.is_some() => svg.map(|c| Preview::Svg {
@@ -694,11 +745,30 @@ pub fn video_audio_wav(data: &[u8], limits: &Limits) -> Result<Vec<u8>> {
 ///
 /// # Errors
 ///
-/// Fails like [`audio_wav`], and for sample rates or channel counts MP3 cannot carry.
+/// Fails like [`audio_wav`], and for sample rates or channel counts MP3 cannot carry. A stream that
+/// the bank keeps as MP3 frames is returned as stored.
 pub fn audio_mp3(data: &[u8], index: usize, limits: &Limits) -> Result<Vec<u8>> {
     let raw = unwrap_bank(Cursor::new(data), limits)?;
     let bank = parse_bank(&raw, limits)?;
+    if let Some(mp3) = bank.mpeg(&raw, index)? {
+        return Ok(mp3);
+    }
     bank.decode(&raw, index)?.to_mp3()
+}
+
+/// Stream `index` ready to play: a WAV file, or the stream's own MP3 file when the bank keeps it
+/// as MP3 frames (FSB4 music). A browser plays both.
+///
+/// # Errors
+///
+/// Fails like [`audio_wav`] for streams that are not MP3.
+pub fn audio_play(data: &[u8], index: usize, limits: &Limits) -> Result<Vec<u8>> {
+    let raw = unwrap_bank(Cursor::new(data), limits)?;
+    let bank = parse_bank(&raw, limits)?;
+    if let Some(mp3) = bank.mpeg(&raw, index)? {
+        return Ok(mp3);
+    }
+    Ok(bank.decode(&raw, index)?.to_wav())
 }
 
 #[cfg(test)]
@@ -1028,6 +1098,48 @@ mod tests {
             &Limits::default(),
         );
         assert!(matches!(junk, Preview::Binary { .. }));
+    }
+
+    #[test]
+    fn the_two_files_of_version_pak_show_as_text() {
+        let limits = Limits::default();
+        let g = preview(
+            "Version/GameCenterInfo.bin",
+            b"################################\r\n789",
+            None,
+            Options::default(),
+            &limits,
+        );
+        assert!(
+            matches!(&g, Preview::Text { text, truncated: false } if text.ends_with("789")),
+            "{g:?}"
+        );
+        // The line format of DataPacksInfo.bin as read by `packsinfo`.
+        let list = b"a.pak\t2\t100\nx.bin\t0\t10\t0\t5\ny.bin\t1\t20\t0\t5\n\nb.pak\t1\t50\nz.bin\t0\t5\t0\t5\n\n";
+        let p = preview(
+            "Version/DataPacksInfo.bin",
+            list,
+            None,
+            Options::default(),
+            &limits,
+        );
+        match p {
+            Preview::Text { text, truncated } => {
+                assert!(!truncated);
+                assert!(text.starts_with("2 paks, 3 files\n"), "{text}");
+                assert!(text.contains("a.pak\t2\t100"), "{text}");
+            }
+            other => panic!("{other:?}"),
+        }
+        // Not a list: the file shows like any other binary file.
+        let other = preview(
+            "Version/DataPacksInfo.bin",
+            &[0xFF; 200],
+            None,
+            Options::default(),
+            &limits,
+        );
+        assert!(!matches!(other, Preview::Text { .. }), "{other:?}");
     }
 
     #[test]

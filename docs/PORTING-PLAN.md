@@ -1,5 +1,11 @@
 # План портирования функционала сторонних инструментов в allods-data-viewer
 
+**Статус на 0.1.90:** читалка `.bev` клиента 1.1 (FEV1: проект, банки, категории точно; события только контуром имён), `adv bev --unpack`; исправлен стерео-IMA; длительность коротких звуков с сотыми. Не сделано: раскладка событий FEV1, варианты текстур одной модели, скрытие вариантов геометрии.
+
+**Статус на 0.1.89:** музыка клиента 1.1 (MP3 внутри FSB4) теперь ещё и сохраняется в WAV (зависимость `symphonia-bundle-mp3`, одобрена владельцем); совпадение с `mpg123` на реальных потоках проверено.
+
+**Статус на 0.1.88:** белые модели в окне — причина в CSP (`blob:` в `connect-src`), исправлено и добавлена видимая ошибка; звук: исправлен декодер IMA ADPCM (скачок на стыке блоков), музыка клиента 1.1 (MP3 в FSB4) играет и сохраняется как MP3 без потерь. Не сделано: чтение `.bev` формата `FEV1`, декодирование MP3 в WAV (нужна зависимость), скрытие вариантов геометрии (две пары ног).
+
 **Статус на 0.1.87:** исправлена ошибка «белые модели» клиента 1.1: текстуры искались только в архиве модели и с учётом регистра; теперь по всем архивам и без учёта регистра (4875 из 5032 моделей получают текстуры; до исправления не получала ни одна). Сообщил владелец, воспроизведено на реальном клиенте.
 
 **Статус на 0.1.86:** анимированный GLB привязывает дорожки клипа к костям по имени (на клиенте 1.1.00.41 по номеру нельзя привязать 26 % клипов); 5716 из 5761 клипов дают GLB. Показ материальных дорожек в окне и в GLB (R-1) всё ещё не сделан.
@@ -325,6 +331,28 @@ V2 (с 15.0): заголовок — 12 байт без обрамления, н
 **Тексты:** `.loc` → TSV/CSV/JSON/XML/HTML (есть); добавить разрешение `TextFileRef` в ключи по базе; PO/XLIFF — по желанию.
 
 **Звуки:** WAV, MP3 (есть); OGG как проход Vorbis без перекодирования — отдельная задача (в FSB5 заголовки Vorbis восстанавливаются по таблице настроек, у нас она есть); связь «объект → события» (`adv db sound`, `CharacterSoundVariation`).
+
+### One file for a model complex (maintainer requirement, 2026-11-28)
+
+The owner asked for a modern format that carries textures, FX, sounds and animations together.
+That is **glTF 2.0 in its binary form (`.glb`)**: one file, no loose files, opens in Blender,
+engines and web viewers. What glTF carries and how (statuses read from the Khronos and OMI
+extension pages on 2026-11-28; they change, check again before building):
+
+| Part of the complex | In glTF 2.0 | Plan |
+|---|---|---|
+| Meshes, LODs, skeleton, skin weights | native (the `.glb` writer already does meshes, skeleton, skin, clips) | keep; add all LODs as separate nodes |
+| Animations (bones) | native | all clips of a model in one file, named by the clip name |
+| Materials and textures | native; textures embedded as PNG | element to texture by name; several skins as material variants (`KHR_materials_variants`, ratified, to be checked) or separate files |
+| Texture scroll and transparency tracks | `KHR_animation_pointer` (ratified) or `extras` | both, behind a switch (decision 2026-11-26), default `extras` |
+| Sounds | `KHR_audio_emitter` (a **draft** in the Khronos registry, `KHR_audio_graph` only a proposal) | embed the stream as stored (MP3 from FSB4) or WAV; mark the extension as used, not required, so viewers without it still open the model |
+| FX (particles) | **no standard extension** | `extras` JSON (emitters, tracks) plus sprite textures; our Blender add-on turns them back into particle systems |
+| States, attachment points (`Slot_*`) | empty nodes and `extras` | as planned for the bundle |
+
+Risks: audio in glTF is not final, so tools may ignore it; FX are readable only by our add-on.
+Both are why the folder with a manifest stays as a second output. OpenUSD (`.usdz`) would carry
+sound and FX more naturally and is read by Blender, but it is heavy to write from Rust here and
+is not chosen.
 
 **«Комплекс модели»: модель + анимации + FX + звук как один набор.** Предлагаю формат **bundle**: папка
 

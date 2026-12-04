@@ -4,17 +4,17 @@ Short table below. Full plan with scope, acceptance criteria and risks per miles
 
 Goal: one tool to browse, extract, convert and (into new archives) pack all data of the game client.
 
-| # | Milestone | Result | Status (2026-11-19, 0.1.45) |
+| # | Milestone | Result | Status (2026-12-04, 0.1.96; rows M0 to M2 as of 0.1.45) |
 |---|---|---|---|
 | M0 | Skeleton | Cargo workspace, `web/`, tests, CI, license, docs | done |
 | M1 | Archives and localization | read `.pak` and both `.loc` layouts; CLI `list`, `extract`, `search` | done |
 | M2 | Textures | `.bin` texture to DDS and PNG | done for DXT1/3/5 (size and format guessed, cycled with Ctrl+click, or taken from the resource database); raw 16/32-bit and L8 selectable; ICO, DDS, PNG/JPEG/GIF/BMP viewing; TGA decoder missing |
-| M3 | Audio | open `.fsb` and `.bsb`, list streams, export WAV and MP3, batch export | partial: FSB5 Vorbis to WAV and in-window player work; MP3 export 320 kbps CBR (0.1.62, `rusty_mp3`); FSB4 IMA ADPCM decoded (0.1.61), other FSB4 codecs open |
+| M3 | Audio | open `.fsb` and `.bsb`, list streams, export WAV and MP3, batch export | partial: FSB5 Vorbis (15), CELT (12, any channel count), IMA ADPCM (7) and PCM 16-bit (2) to WAV and in-window player (the last three 0.1.93); MP3 export 320 kbps CBR (0.1.62, `rusty_mp3`); FSB4 IMA ADPCM (0.1.61, stereo layout 0.1.90), PCM and MP3-in-bank (0.1.88, WAV from it 0.1.89); `.bev` of client 1.1 (0.1.90); other codecs open and refuse by name; new codecs not listened to |
 | M4 | Video | extract `.ogv`, open in the system player | partial: header info and extraction; in-window playback done (0.1.63, `theora-rs`) |
 | M5 | Desktop app | Tauri window, file tree, text and texture preview, audio player, About dialog | done; Windows build used by the maintainer since 0.1.3, visual checks of the newest UI pending |
 | M6 | Resource databases | `.bin` databases to JSON/XML, version detection | partial: 64-bit V2 reader (`db`), 32-bit reader (`db32`: Cloud Pirates 1.5, client 10.0 `pack.bin` and `Maps_*.bin`), texture sizes feed the viewer; JSON/XML export and the object image (Geometry, Material) not decoded |
 | M7 | Models | export geometry to glTF | done (OBJ and GLB); some models (`Ship4_Hull`, `ElfFemale`) do not read yet |
-| M8 | Materials | find how a model refers to its textures, export glTF with textures | partial: 7.0 binding (element ranges and diffuse texture) read from `pack.bin` and exported to glTF (0.1.75); 18.0 and the other material fields not done |
+| M8 | Materials | find how a model refers to its textures, export glTF with textures | partial: 7.0 binding (element ranges and diffuse texture) read from `pack.bin` and exported to glTF (0.1.75); client 1.1 textures per element (0.1.87, see [SUPPORTED-VERSIONS](SUPPORTED-VERSIONS.md)); 18.0 and the other material fields not done |
 | M9 | 3D viewer | Three.js preview of models **with textures applied** | partial: 7.0 models get textures with the "Apply textures" switch (0.1.75); checked only headless |
 | M10 | Pack | write a **new** `.pak` from a folder (zlib layer, CRC32), never touching originals | not started (no `adv pack` yet); detailed in [SPEC](SPEC-audit-and-modding.md) block C |
 | M11 | Skeletons and animations | decode clips, export glTF animation, play in the viewer | partial: decoder, glTF export and the player (clip list, pause, loop; 0.1.74) done; checked only headless |
@@ -27,11 +27,11 @@ Goal: one tool to browse, extract, convert and (into new archives) pack all data
 
 | Block | Content | Status |
 |---|---|---|
-| A | Reliability and security: pack cache locking, cancellation and skipped-file report, `save_as` through a Rust-side dialog, per-format limits, Windows name collisions, fuzz targets, doc refresh, CI pinning, splitting `app.ts` | not started (A-08 doc refresh next) |
+| A | Reliability and security: pack cache locking, cancellation and skipped-file report, `save_as` through a Rust-side dialog, per-format limits, Windows name collisions, fuzz targets, doc refresh, CI pinning, splitting `app.ts` | not started, except A-08 (doc refresh: first pass done in 0.1.93); `web/src/app.ts` is still one file of 1 715 lines |
 | B | Facts from reference projects into `docs/formats` (geometry stride, materials, texture formats, animation records, XDB shape) | not started; partly covered by `ndb-pdb-layouts.md` |
 | C | Mod pipeline: `extract-all` with manifest, `adv pack`, patch packs, `verify-roundtrip`, `.loc` writing and TSV/JSON exchange, user warnings | not started (this is M10 in detail) |
 
-Planned order: 0.1.46 A-08, A-01, A-03; 0.1.47 C-01, A-05, streaming extract; 0.1.48 C-02, C-04, C-08; 0.1.49 A-02, rest of A-04; 0.1.50 C-05, C-07; 0.1.51 C-03, A-07; 0.1.52 B-block and C-06.
+Planned order (the version numbers are obsolete, the project is at 0.1.93; the order was kept): A-08, A-01, A-03; then C-01, A-05, streaming extract; C-02, C-04, C-08; A-02, rest of A-04; C-05, C-07; C-03, A-07; B block and C-06.
 
 ### Study backlog (client files from the maintainer, no code until a result)
 
@@ -51,7 +51,7 @@ Planned order: 0.1.46 A-08, A-01, A-03; 0.1.47 C-01, A-05, streaming extract; 0.
   - [x] `.cur` cursors and TGA decoder (0.1.54, synthetic tests only).
   - [x] ZIP browsing (0.1.58; split sets not supported).
   - [ ] Formats: office/PDF/table viewing (npm packages, approval needed), Lua decompile (after Atlas), `types.xml` question.
-  - [ ] Encoding: `game.version` is shown as garbage text (binary header, needs its own parser); `readme.info` and similar cp1251 text shows mojibake (detect encoding); `SampleLocalization.*` and `DataPacksInfo.bin` parsers exist but are not wired into the app (checked 2026-11-19 on client 2.0 samples; `168362.rev` is fine).
+  - [x] Encoding: `game.version` shows as a listing (0.1.46; `ver3` of client 1.0 in 0.1.93), `Profiles/client.version` of client 5.0 as a list of files with packed size and MD5 (0.1.93, the MD5 meaning 0.1.95), cp1251 text is detected (0.1.46), `DataPacksInfo.bin` and `GameCenterInfo.bin` show as text (0.1.92). Open: `SampleLocalization.*` parsers exist but are not wired into the app (status of 2026-11-19, not rechecked).
   - [x] Cloud Pirates version lookup (0.1.55: game.version is found when `data`, `Packs` or the client root is opened). Open: "game data and archive unknown" wording.
   - [x] Models `Ship4_Hull`, `ElfFemale`, `ElfFemale_CutScene`, `HadaganFemale` (0.1.47, stride guess; not yet rendered on Windows).
   - [x] Export of text-like files to txt/html/xml (0.1.53).
@@ -93,6 +93,24 @@ still unknown.
   result is meant to go straight into the Allods Atlas the maintainer runs.
 - **Tool study done (2026-11-17):** see [TOOLS-STUDY.md](TOOLS-STUDY.md) (what each community tool can do, what we take, open questions). MinimapTexture is a possible first source for the map viewer.
 - **Later:** study the Pirates (Storm of Heaven) client, a separate game on game version 7.0.
+
+## Maintainer wishes (2026-11-28)
+
+- **One modern file for a whole model ("model complex") — required.** The export must be able to
+  put a model together with its textures, skeleton, all animations, FX and sounds into a single
+  file that opens in Blender and other tools. Chosen carrier: **glTF 2.0 in its binary form
+  (`.glb`)**. What goes where (status of each extension checked 2026-11-28, see
+  [PORTING-PLAN.md](PORTING-PLAN.md) section "One file for a model complex"):
+  meshes, skeleton and skin, animations, materials and textures are plain glTF; texture scroll and
+  transparency tracks by `KHR_animation_pointer` (ratified) or `extras` (switch decided
+  2026-11-26); **sounds by `KHR_audio_emitter` (a Khronos draft, not ratified)** with the stream
+  as stored (MP3) or WAV; **FX (particles) have no glTF standard**, so they go into `extras` as
+  JSON plus sprite textures, and a Blender add-on reads them back. A folder with a manifest stays
+  as the second form for what a single file cannot carry well. The alternative considered is
+  OpenUSD (`.usdz`), which packs everything too but is heavier to write and read.
+- **Several textures for one model** (for example the brown and the white bear): the viewer and
+  the export must let the user pick the variant (texture patches / skins) instead of one fixed
+  texture.
 
 ## Out of scope
 

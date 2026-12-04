@@ -57,7 +57,20 @@ export interface Stream {
 
 export type Preview =
   | { kind: "text"; text: string; truncated: boolean }
-  | { kind: "bev"; version: number; project: string; languages: string[]; chunks: [string, number][]; names: string[]; paths: string[] }
+  | {
+      kind: "bev";
+      version: number;
+      project: string;
+      languages: string[];
+      chunks: [string, number][];
+      names: string[];
+      paths: string[];
+      banks: string[];
+      categories: string[];
+      waves: string[];
+      events: string[];
+      sounds: string[];
+    }
   | { kind: "svg"; svg: string; source: string; removed: number; removed_names: string[] }
   | { kind: "loc"; count: number; keys: boolean }
   | {

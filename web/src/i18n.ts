@@ -9,6 +9,8 @@ const en = {
   statusGame: "Game data: {{version}}",
   statusGameUnknown: "Game data: version unknown",
   statusGameRev: "Game data: {{version}} (r{{revision}}, {{date}})",
+  statusServer: "Server data: {{version}}",
+  statusServerRev: "Server data: {{version}} (r{{revision}}, {{date}})",
   statusTotals: "Files: {{files}} · Archives: {{paks}} · Size: {{size}}",
   statusCounting: "Counting files…",
   statusKindHint: "Click a type to list all files of that type",
@@ -62,6 +64,11 @@ const en = {
   bevChunks: "Chunks (the event data itself is not decoded)",
   bevNames: "Names",
   bevPaths: "Paths of events and waves",
+  bevBanks: "Wave banks",
+  bevCategories: "Categories",
+  bevWaves: "Wave files",
+  bevEvents: "Events",
+  bevSounds: "Sound definitions (waves of each: file [bank #index, length ms])",
   svgPicture: "Picture",
   svgSource: "Source",
   svgClean: "Checked before showing: nothing had to be removed.",
@@ -206,6 +213,8 @@ const ru = {
   statusGame: "Данные игры: {{version}}",
   statusGameUnknown: "Данные игры: версия неизвестна",
   statusGameRev: "Данные игры: {{version}} (r{{revision}}, {{date}})",
+  statusServer: "Данные сервера: {{version}}",
+  statusServerRev: "Данные сервера: {{version}} (r{{revision}}, {{date}})",
   statusTotals: "Файлов: {{files}} · Архивов: {{paks}} · Размер: {{size}}",
   statusCounting: "Считаю файлы…",
   statusKindHint: "Нажмите на тип, чтобы увидеть все файлы этого типа",
@@ -262,6 +271,11 @@ const ru = {
   bevChunks: "Блоки (сами данные событий не разбираются)",
   bevNames: "Имена",
   bevPaths: "Пути событий и звуков",
+  bevBanks: "Банки звуков",
+  bevCategories: "Категории",
+  bevWaves: "Файлы звуков",
+  bevEvents: "События",
+  bevSounds: "Определения звуков (волны каждого: файл [банк #номер, длина в мс])",
   svgPicture: "Картинка",
   svgSource: "Исходник",
   svgClean: "Проверено перед показом: удалять ничего не пришлось.",
@@ -465,3 +479,9 @@ export function t(lang: Lang, key: Key, values: Record<string, string | number> 
 
 /** Same as [`t`]; kept for call sites that always pass values. */
 export const tf = t;
+
+/** The status bar text for the opened data: a game server (head `Server`) or game data, with or without a revision. */
+export function gameStatusKey(v: { head: string; revision: string }): Key {
+  if (v.head === "Server") return v.revision ? "statusServerRev" : "statusServer";
+  return v.revision ? "statusGameRev" : "statusGame";
+}

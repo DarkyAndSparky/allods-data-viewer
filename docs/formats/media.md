@@ -1,6 +1,8 @@
 # Audio and video
 
 **Status: audio container verified, codec details partly verified; video verified.**
+
+> Update 2026-12-02: the audio notes below are from 2026-11-10 and are kept as history. Codecs seen since: FSB5 modes 15 (Vorbis), 12 (CELT), 7 (IMA ADPCM) and 2 (PCM 16-bit); FSB4 banks too. In the sample header the channel layout is in bits 5 to 6 and the data offset in bits 7 to 33 in units of 32 bytes (see [vorbis-fsb.md](vorbis-fsb.md)). In the `.bsb` files checked on 2026-12-02 (`Bank.bsb` of clients 1.0 and 5.0, `AirElemental`, `Naira`, `WormUnderground`) a 4 byte length precedes the plain bank, and the file is not a zlib stream. Codecs: [vorbis-fsb.md](vorbis-fsb.md), [fsb4.md](fsb4.md).
 Checked on 2026-11-10 with real `.bsb`, `.fsb` and `.ogv` files.
 
 ## Audio banks

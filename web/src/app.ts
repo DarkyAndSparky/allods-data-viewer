@@ -6,12 +6,13 @@ import { insideApp, makeApi, trackBusy, type Census, type GameVersion, toAppErro
 import { tauriDialogs, withExtension, type Dialogs } from "./dialogs";
 import { h } from "./dom";
 import { formatBytes } from "./format";
-import { detectLang, t, tf, type Key, type Lang } from "./i18n";
+import { detectLang, gameStatusKey, t, tf, type Key, type Lang } from "./i18n";
 import { parseMesh } from "./mesh";
 import { JobQueue, ModelSnapshot } from "./thumbs";
 import { ModelViewer } from "./viewer";
 import { filterItems, sortItems, withKinds, type Show, type SortBy } from "./view";
 import { baseName, commonPrefix, isJunkName, isJunkPath, errorKey, formatDuration, joinPath } from "./paths";
+import { soundMime } from "./audiomime";
 
 const SEARCH_LIMIT = 300;
 const TEXT_HIT_LIMIT = 300;
@@ -881,7 +882,7 @@ export class App {
       h("span", {
         class: "stat",
         text: this.gameVer
-          ? tf(this.lang, this.gameVer.revision ? "statusGameRev" : "statusGame", {
+          ? tf(this.lang, gameStatusKey(this.gameVer), {
               version: this.gameVer.version,
               revision: this.gameVer.revision,
               date: this.gameVer.date,
@@ -1481,10 +1482,20 @@ export class App {
           h("h3", { text: this.tr("bevTitle") }),
           h("p", { text: `${this.tr("bevProject")}: ${p.project}` }),
           h("p", { text: `${this.tr("bevVersion")}: ${hex}` }),
-          h("p", { text: `${this.tr("bevLanguages")}: ${p.languages.join(", ")}` }),
+          ...(p.languages.length > 0 ? [h("p", { text: `${this.tr("bevLanguages")}: ${p.languages.join(", ")}` })] : []),
           ...list(this.tr("bevChunks"), p.chunks.map(([tag, size]) => `${tag}  ${size}`)),
+          ...(p.banks.length > 0 ? list(this.tr("bevBanks"), p.banks) : []),
+          ...(p.categories.length > 0 ? list(this.tr("bevCategories"), p.categories) : []),
           ...list(this.tr("bevNames"), p.names),
           ...list(this.tr("bevPaths"), p.paths),
+          ...(p.waves.length > 0 ? list(this.tr("bevWaves"), p.waves) : []),
+          ...(p.events.length > 0 ? list(this.tr("bevEvents"), p.events) : []),
+          ...(p.sounds.length > 0
+            ? [
+                h("h3", { text: `${this.tr("bevSounds")} (${p.sounds.filter((l) => !l.startsWith(" ")).length})` }),
+                h("pre", { class: "text", text: p.sounds.join("\n") }),
+              ]
+            : []),
         );
       }
       case "svg":
@@ -1667,7 +1678,7 @@ export class App {
     this.refreshDockLabels();
     try {
       const wav = await this.api.audio(path, index);
-      this.dockAudio.src = this.blobUrl(wav, "audio/wav");
+      this.dockAudio.src = this.blobUrl(wav, soundMime(wav));
       await this.dockAudio.play();
     } catch (e) {
       this.showError(toAppError(e));

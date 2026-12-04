@@ -69,6 +69,18 @@ enum Command {
         /// File (zlib compressed or already inflated).
         file: PathBuf,
     },
+    /// Read a `.bev` FMOD event project: project name, wave banks, categories and the names found
+    /// in it. `--unpack` writes the inflated file; `--json` prints a document.
+    Bev {
+        /// The `.bev` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Print a JSON document instead of text.
+        #[arg(long)]
+        json: bool,
+        /// Write the unpacked file to this path (an existing file is not overwritten).
+        #[arg(long, value_name = "PATH")]
+        unpack: Option<PathBuf>,
+    },
     /// Read an animation clip (`X.(SkeletalAnimation).bin`): frame rate, frames, bone names and
     /// the material tracks (texture scrolling, transparency). `--json` for a document.
     Anim {
@@ -242,7 +254,7 @@ enum AudioCommand {
         /// A `.fsb` or `.bsb` file.
         file: PathBuf,
     },
-    /// Decode all streams to WAV (built-in Vorbis decoder; `--vgmstream` uses an external tool).
+    /// Decode all streams to WAV (built-in decoders: Vorbis, CELT, IMA ADPCM, PCM; `--vgmstream` uses an external tool).
     Export {
         /// A `.fsb` or `.bsb` file.
         file: PathBuf,
@@ -873,6 +885,107 @@ fn run(command: Command) -> Result<u8, String> {
             println!("id\toffset\tsize");
             for b in blobs {
                 println!("{}\t{}\t{}", b.id, b.offset, b.size);
+            }
+            Ok(0)
+        }
+        Command::Bev { file, json, unpack } => {
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let limits = Limits::default();
+            let fail = |e: adv_core::error::Error| format!("{}: {e}", file.display());
+            if let Some(out) = &unpack {
+                let data = adv_core::bev::unpack(&raw, &limits).map_err(fail)?;
+                let mut f = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(out)
+                    .map_err(|e| format!("{}: {e}", out.display()))?;
+                std::io::Write::write_all(&mut f, &data).map_err(|e| e.to_string())?;
+                eprintln!("{} bytes written to {}", data.len(), out.display());
+            }
+            let b = adv_core::bev::parse(&raw, &limits).map_err(fail)?;
+            let event_details: Vec<serde_json::Value> = if adv_core::fev1::is_fev1(&raw, &limits) {
+                adv_core::fev1::parse(&raw, &limits)
+                    .map_err(fail)?
+                    .groups
+                    .iter()
+                    .flat_map(adv_core::fev1::EventGroup::events_with_paths)
+                    .map(|(path, e)| {
+                        let details = e.details.as_ref().map(|d| {
+                            serde_json::json!({
+                                "volume": d.volume,
+                                "pitch": d.pitch,
+                                "priority": d.priority,
+                                "maxPlaybacks": d.max_playbacks,
+                                "mode": d.mode,
+                                "minDistance": d.min_distance,
+                                "maxDistance": d.max_distance,
+                                "layers": d.layers,
+                            })
+                        });
+                        serde_json::json!({
+                            "path": path,
+                            "category": e.category,
+                            "details": details,
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if json {
+                let doc = serde_json::json!({
+                    "version": b.version,
+                    "project": b.project,
+                    "languages": b.languages,
+                    "waveBanks": b.banks,
+                    "categories": b.categories,
+                    "names": b.strings,
+                    "waves": b.waves,
+                    "events": event_details,
+                    "soundDefs": b.sound_defs.iter().map(|d| serde_json::json!({
+                        "name": d.name,
+                        "mode": d.mode,
+                        "entries": d.entries.iter().map(|e| match e {
+                            adv_core::fev1::PlaylistEntry::Wave(w) => serde_json::json!({
+                                "type": "wave", "weight": w.weight, "file": w.file,
+                                "bank": w.bank, "index": w.index, "length": w.length,
+                            }),
+                            adv_core::fev1::PlaylistEntry::Silence { weight } => {
+                                serde_json::json!({ "type": "pause", "weight": weight })
+                            }
+                        }).collect::<Vec<_>>(),
+                    })).collect::<Vec<_>>(),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Project: {}", b.project);
+                println!("Format version: 0x{:08X}", b.version);
+                if !b.languages.is_empty() {
+                    println!("Languages: {}", b.languages.join(", "));
+                }
+                for (title, items) in [
+                    ("Wave banks", &b.banks),
+                    ("Categories", &b.categories),
+                    ("Events", &b.events),
+                    ("Names", &b.strings),
+                    ("Wave files", &b.waves),
+                ] {
+                    if !items.is_empty() {
+                        println!("{title} ({}):", items.len());
+                        for i in items {
+                            println!("  {i}");
+                        }
+                    }
+                }
+                if !b.sound_defs.is_empty() {
+                    println!("Sound definitions ({}):", b.sound_defs.len());
+                    for line in adv_core::bev::sound_def_lines(&b.sound_defs) {
+                        println!("  {line}");
+                    }
+                }
             }
             Ok(0)
         }

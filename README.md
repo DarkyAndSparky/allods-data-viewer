@@ -5,7 +5,7 @@
 Open source viewer, extractor and converter for the resources of the Allods Online game client:
 archives, localization, textures, audio, video and models.
 
-> Status: version 0.1.74, early development. Milestones M0 to M2 and M5 (desktop app) are done; audio, video, resource databases, models, the 3D viewer and animations are partial; materials, packing and map viewing are not started. Several format decoders (model geometry, skeletal animation, maps, materials) are `draft`: what each format reads and how far it is verified is listed in [docs/formats/README.md](docs/formats/README.md). Plan and per-milestone status: [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: version 0.1.96, early development. Milestones M0 to M2, M5 (desktop app) and M7 (model export) are done; audio, video, resource databases, materials, the 3D viewer and animations are partial; packing (M10), map viewing (M12) and scene export (M13) are not started. Several format decoders (model geometry, skeletal animation, maps, materials) are `draft`: what each format reads and how far it is verified is listed in [docs/formats/README.md](docs/formats/README.md). Plan and per-milestone status: [docs/ROADMAP.md](docs/ROADMAP.md).
 > Русская версия: [README.ru.md](README.ru.md).
 
 ## Goals
@@ -22,8 +22,12 @@ archives, localization, textures, audio, video and models.
 |---|---|
 | `crates/core` | Rust library with the format readers, no UI |
 | `crates/cli` | the `adv` command line tool |
-| `web/` | TypeScript UI (Vite), later wrapped by Tauri |
-| `docs/` | roadmap, architecture, format notes |
+| `crates/session` | virtual file system over a game folder and its `.pak` files, used by the app |
+| `crates/desktop` | the desktop app (Tauri 2), a thin shell over `session`; no format code |
+| `web/` | TypeScript UI (Vite, Three.js), shown in the Tauri window |
+| `scripts/` | checks, build and run scripts, version tool, client info collectors |
+| `tools/` | `collect-samples.ps1`: a private report about the client's `.pak` files |
+| `docs/` | roadmap, architecture, format notes, change log |
 
 ## Install and build (Windows and Linux)
 

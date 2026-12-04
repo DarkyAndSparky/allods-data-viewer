@@ -61,3 +61,10 @@ Notes:
 | AODataViewer (NeoAxis based viewer) | none stated; maintainer-confirmed permission recorded earlier | Facts and interface ideas only; its 109 binary DLLs are not ours |
 | AOUIEditor | MIT | Facts about UI add-ons, may be ported with `NOTICE` |
 | AllodsV4_Developer (injected DLL: time faking, file hooks, client code patch) | none shown | **Not used**: it patches the running client, which is out of scope (`docs/ROADMAP.md`) |
+
+## Added 2026-11-29
+
+| Project | License | How it was used |
+|---|---|---|
+| xoreos-tools, `src/sound/fmodeventfile.cpp` (commit 4e03395, "SOUND: Add fmod event file loader") | GPL-3.0 | **Format reference only.** The order of the parts of an FMOD `FEV1` file (project name, wave banks, category tree, event groups) was read from it and then checked against real files; no code was copied or ported. The 8 byte bank id and every offset of `docs/formats/fev1.md` come from the samples of client 1.1. |
+| glTF 2.0.1 specification (PDF printed by the maintainer, named "glTF 2.1") | Khronos, spec text | The file is the 2.0.1 specification (version 2.0.1 of 2021-10-11 on the cover), not 2.1; its text is drawn as curves, so it cannot be searched. Not used so far; the glTF writer follows the public 2.0 rules. |

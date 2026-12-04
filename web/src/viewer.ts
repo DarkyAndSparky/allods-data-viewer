@@ -20,6 +20,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Mesh } from "./mesh";
+import { texturedMaterialCount, texturesLost } from "./gltfcheck";
 
 /** A small orbit viewer for one untextured model. Call `dispose` when it is no longer shown. */
 export class ModelViewer {
@@ -121,6 +122,21 @@ export class ModelViewer {
    */
   async playGlb(buf: ArrayBuffer, keepMaterials = false): Promise<void> {
     const gltf = await new GLTFLoader().parseAsync(buf, "");
+    if (keepMaterials) {
+      // The loader gives a plain white material for a picture it could not load and says
+      // nothing. Make that a visible error instead of a white model.
+      const loaded = new Set<unknown>();
+      gltf.scene.traverse((o) => {
+        const mat = (o as ThreeMesh).material;
+        for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+          if ((m as { map?: unknown }).map) loaded.add(m);
+        }
+      });
+      const asked = texturedMaterialCount(gltf.parser.json as Parameters<typeof texturedMaterialCount>[0]);
+      if (texturesLost(asked, loaded.size)) {
+        throw new Error("the pictures could not be loaded into the viewer");
+      }
+    }
     this.stopAnimation();
     gltf.scene.traverse((o) => {
       const m = o as ThreeMesh;
