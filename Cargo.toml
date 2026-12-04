@@ -13,7 +13,7 @@ repository = "https://github.com/DarkyAndSparky/allods-data-viewer"
 flate2 = "1.1.11"
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz", "optimization"] }
 sevenz-rust2 = { version = "0.27.0", default-features = false }
-rusty_mp3 = "=1.2.0"
+rusty_mp3 = "=1.2.2"
 # MP3 decoder for the MP3 frames inside FSB4 banks (MPL-2.0, 0.6.1 published 2026-08-13, pre-1.0: exact version)
 symphonia-core = "=0.6.1"
 symphonia-bundle-mp3 = "=0.6.1"
