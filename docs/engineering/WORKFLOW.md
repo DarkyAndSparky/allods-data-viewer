@@ -49,8 +49,8 @@ Direct dependencies and tooling are releases of the current calendar year (verif
 
 ## Decisions
 
-Record decisions in `docs/adr/` using the template. Open gaps live in `docs/GAPS.md` with an ID, severity and verification status.
+Record decisions in `docs/adr/` using the template. Open work lives in `docs/ROADMAP.md` with an ID, size and a "done when" line; the state of each area is in `docs/STATUS.md`.
 
 ## Guard hook
 
-`scripts/guard.mjs` blocks obviously destructive shell commands for agents (Claude Code `PreToolUse`). It is a safety net, not a sandbox.
+`scripts/dev/guard.mjs` blocks obviously destructive shell commands for agents (Claude Code `PreToolUse`). It is a safety net, not a sandbox.

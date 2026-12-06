@@ -4,7 +4,7 @@ Open-source (MIT) viewer, unpacker, packer and converter for Allods Online game 
 Rust core + CLI (`adv`), TypeScript/Vite/Three.js UI, Tauri 2 shell later. Windows + Linux.
 Talk to the maintainer in Russian; code, comments, commit messages and docs are English.
 
-Full rules: `docs/engineering/WORKFLOW.md`. Roadmap: `docs/ROADMAP.md`. Open gaps: `docs/GAPS.md`.
+Full rules: `docs/engineering/WORKFLOW.md`. Roadmap: `docs/ROADMAP.md`. State: `docs/STATUS.md`. Decisions: `docs/adr/README.md`.
 Formats are described in `docs/formats/`; read the note before touching a reader.
 
 ## Project facts
@@ -15,7 +15,7 @@ Formats are described in `docs/formats/`; read the note before touching a reader
   - `cargo clippy --workspace --all-targets -- -D warnings`
   - `cargo test --workspace`
   - `cd web && npm run typecheck && npm test && npm run build`
-  - `node scripts/check-repo.mjs` (no game assets, no forbidden files)
+  - `node scripts/ci/check-repo.mjs` (no game assets, no forbidden files)
 - Layers: `core` reads `Read + Seek`, returns errors as values, has no UI and no `unsafe`.
   CLI and the app are thin shells; they never parse formats themselves.
 

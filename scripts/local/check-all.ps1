@@ -1,9 +1,9 @@
-﻿# Runs every check from CLAUDE.md in order. Usage: .\scripts\check-all.ps1
+﻿# Runs every check from CLAUDE.md in order. Usage: .\scripts\local\check-all.ps1
 $ErrorActionPreference = "Stop"
 # Russian locale: console and files in UTF-8 (this file is UTF-8 with BOM).
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location -LiteralPath $root
 function Step($name, [scriptblock]$cmd) {
     Write-Host ""
@@ -18,8 +18,8 @@ Step "web: build" { Push-Location web; npm run build; $c = $LASTEXITCODE; Pop-Lo
 Step "cargo fmt" { cargo fmt --all --check }
 Step "cargo clippy" { cargo clippy --workspace --all-targets -- -D warnings }
 Step "cargo test" { cargo test --workspace }
-Step "check-repo" { node scripts/check-repo.mjs }
-Step "version check" { node scripts/version.mjs check }
-Step "components and licences list" { node scripts/third-party.mjs check }
+Step "check-repo" { node scripts/ci/check-repo.mjs }
+Step "version check" { node scripts/ci/version.mjs check }
+Step "components and licences list" { node scripts/ci/third-party.mjs check }
 Write-Host ""
 Write-Host "Все проверки пройдены." -ForegroundColor Green

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Client passport: file list and tiny version files. Usage:
-#   ./scripts/collect-client-info.sh "/path/to/client" current
+#   ./scripts/local/collect-client-info.sh "/path/to/client" current
 set -euo pipefail
 export LC_ALL="${LC_ALL:-C.UTF-8}"
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 step() { printf '\n=== %s ===\n' "$1"; }
 client="${1:?usage: collect-client-info.sh <client dir> <name>}"
 name="${2:?usage: collect-client-info.sh <client dir> <name>}"

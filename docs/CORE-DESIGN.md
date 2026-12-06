@@ -20,8 +20,7 @@ allods-data-viewer/
 │   └── public/logo.png, icon.png, favicon.ico, fonts/README.md
 ├── assets/icons/             иконки приложения: ico, icns, png 32–512
 ├── docs/                     ROADMAP.md, ARCHITECTURE.md, REFERENCES.md, formats/*, assets/logo.png
-├── tools/                    collect-samples.ps1
-├── scripts/                  guard.mjs, check-repo.mjs (+ тесты)
+├── scripts/                  ci/ (check-repo, version, third-party), dev/ (guard, gen-vorbis-setups), local/ (скрипты для машины владельца, .ps1 и .sh)
 ├── .claude/, CLAUDE.md       правила для ИИ-агента
 ├── .github/                  workflows/ci.yml, security.yml, dependabot.yml, CODEOWNERS, шаблоны
 └── LICENSE, README.md, README.ru.md, CONTRIBUTING.md, SECURITY.md, deny.toml, rust-toolchain.toml

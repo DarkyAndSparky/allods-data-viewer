@@ -49,8 +49,8 @@
       "Bash(npm test)",
       "Bash(npm run typecheck)",
       "Bash(npm run build)",
-      "Bash(node scripts/check-repo.mjs)",
-      "Bash(node --test scripts/guard.test.mjs)"
+      "Bash(node scripts/ci/check-repo.mjs)",
+      "Bash(node --test scripts/dev/guard.test.mjs)"
     ]
   },
   "hooks": {
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/guard.mjs",
+            "command": "node scripts/dev/guard.mjs",
             "timeout": 10
           }
         ]

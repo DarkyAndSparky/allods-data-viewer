@@ -3,7 +3,7 @@
 //! FMOD stores no codebooks in its banks; every stream names one of a fixed list of setup
 //! packets. The list (161 packets) comes from the table of the vgmstream project (ISC license,
 //! see `NOTICE`), which got it from the python-fsb5 project. It is kept zlib compressed in
-//! `data/vorbis_setups.bin.z`, made by `scripts/gen-vorbis-setups.py`.
+//! `data/vorbis_setups.bin.z`, made by `scripts/dev/gen-vorbis-setups.py`.
 
 use flate2::read::ZlibDecoder;
 use std::io::Read;

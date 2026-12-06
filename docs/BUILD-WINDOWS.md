@@ -8,12 +8,13 @@
 
 | Что нужно | Windows (PowerShell) | Linux |
 |---|---|---|
-| Все проверки подряд (веб, fmt, clippy, тесты, check-repo, версия) | `.\scripts\check-all.ps1` | `./scripts/check-all.sh` |
-| Собрать веб-часть и запустить окно | `.\scripts\run-app.ps1` | `./scripts/run-app.sh` |
-| Тесты на реальных паках | `.\scripts\samples-test.ps1 -Packs "C:\AstrumPlay\Аллоды Онлайн\data\Packs"` | `./scripts/samples-test.sh /путь/к/Packs` |
-| «Паспорт» клиента (список файлов и мелкие файлы версий) | `.\scripts\collect-client-info.ps1 -Client "C:\AstrumPlay\Аллоды Онлайн" -Name current` | `./scripts/collect-client-info.sh /путь/к/клиенту current` |
+| Все проверки подряд (веб, fmt, clippy, тесты, check-repo, версия) | `.\scripts\local\check-all.ps1` | `./scripts/local/check-all.sh` |
+| Собрать веб-часть и запустить окно | `.\scripts\local\run-app.ps1` | `./scripts/local/run-app.sh` |
+| Тесты на реальных паках | `.\scripts\local\samples-test.ps1 -Packs "C:\AstrumPlay\Аллоды Онлайн\data\Packs"` | `./scripts/local/samples-test.sh /путь/к/Packs` |
+| «Паспорт» клиента (список файлов и мелкие файлы версий) | `.\scripts\local\collect-client-info.ps1 -Client "C:\AstrumPlay\Аллоды Онлайн" -Name current` | `./scripts/local/collect-client-info.sh /путь/к/клиенту current` |
+| Закрытый отчёт о `.pak` клиента для разбора форматов (в репозиторий не кладём) | `.\scripts\local\collect-samples.ps1 -GameDir "C:\AstrumPlay\Аллоды Онлайн"` | `./scripts/local/collect-samples.sh /путь/к/клиенту` (нужны `unzip`, `zip`, `od`, `awk`) |
 
-Если PowerShell запрещает запуск скриптов, один раз выполните `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, либо запускайте так: `powershell -ExecutionPolicy Bypass -File .\scripts\check-all.ps1`. Скрипты ничего не копируют из игры и ничего не отправляют; паспорт клиента кладётся в `%USERPROFILE%\Downloads\BUILDS\client-<имя>`. Если шаг упал, скрипт останавливается и пишет, на каком шаге; пришлите последние строки вывода. Разделы ниже описывают те же шаги вручную.
+Если PowerShell запрещает запуск скриптов, один раз выполните `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, либо запускайте так: `powershell -ExecutionPolicy Bypass -File .\scripts\local\check-all.ps1`. Скрипты ничего не копируют из игры и ничего не отправляют; паспорт клиента кладётся в `%USERPROFILE%\Downloads\BUILDS\client-<имя>`. Если шаг упал, скрипт останавливается и пишет, на каком шаге; пришлите последние строки вывода. Разделы ниже описывают те же шаги вручную.
 
 ## 1. Один раз: поставить инструменты
 
@@ -50,7 +51,7 @@ npm run build
 
 Если `npm ci` пишет про версию Node, стоит не 26.
 
-## 3а. Окно приложения (0.1.96)
+## 3а. Окно приложения (0.1.100)
 
 Нужны: Rust (уже стоит), Node 26, Visual Studio Build Tools с C++ (у вас есть) и WebView2 (в Windows 10/11 обычно уже установлен). Сначала собрать веб-часть, потом запустить окно:
 
@@ -70,8 +71,8 @@ cargo run --release -p adv-desktop
 
 ```powershell
 cd $env:USERPROFILE\Downloads\BUILDS\allods-data-viewer-<версия>
-node scripts/check-repo.mjs
-node --test scripts/guard.test.mjs scripts/check-repo.test.mjs
+node scripts/ci/check-repo.mjs
+node --test scripts/dev/guard.test.mjs scripts/ci/check-repo.test.mjs
 ```
 
 Первая команда должна вывести `check-repo: ok`.
@@ -134,4 +135,4 @@ Get-ChildItem -Path $d -Recurse -File | Where-Object { $_.Extension -in ".bin","
 
 ## 7. Сбор образцов
 
-Для проверки форматов запустите `tools\collect-samples.ps1`, см. `docs/SAMPLES_REQUEST.md`. Образцы в репозиторий не кладём.
+Для проверки форматов запустите `scripts\local\collect-samples.ps1` (или `scripts/local/collect-samples.sh`); описание всех скриптов: `scripts/README.md`, см. `docs/SAMPLES_REQUEST.md`. Образцы в репозиторий не кладём.

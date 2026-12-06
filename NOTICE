@@ -4,7 +4,7 @@ Copyright (c) the Allods Data Viewer contributors. MIT license, see LICENSE.
 Third-party material
 ====================
 
-crates/core/data/vorbis_setups.bin.z (161 packets, zlib; made by scripts/gen-vorbis-setups.py) contains Vorbis setup packets (codebook tables) taken from the
+crates/core/data/vorbis_setups.bin.z (161 packets, zlib; made by scripts/dev/gen-vorbis-setups.py) contains Vorbis setup packets (codebook tables) taken from the
 table of the vgmstream project (src/coding/libs/vorbis_codebooks_fsb.h), which obtained them from
 the python-fsb5 project (https://github.com/HearthSim/python-fsb5). vgmstream is distributed under
 the following (ISC) license:

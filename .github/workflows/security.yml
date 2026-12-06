@@ -18,9 +18,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-      - run: node scripts/check-repo.mjs
-      - run: node --test scripts/guard.test.mjs scripts/check-repo.test.mjs scripts/version.test.mjs
-      - run: node scripts/version.mjs check
+      - run: node scripts/ci/check-repo.mjs
+      - run: node --test scripts/dev/guard.test.mjs scripts/ci/check-repo.test.mjs scripts/ci/version.test.mjs
+      - run: node scripts/ci/version.mjs check
 
   rust-audit:
     runs-on: ubuntu-latest

@@ -5,7 +5,7 @@
 Открытый просмотрщик, распаковщик и конвертер ресурсов клиента игры Allods Online:
 архивы, локализация, текстуры, звук, видео и модели.
 
-> Статус: версия 0.1.96, ранняя разработка. Этапы M0–M2, M5 (настольное приложение) и M7 (экспорт моделей) завершены; звук, видео, базы ресурсов, материалы, 3D-просмотр и анимации сделаны частично; упаковка (M10), просмотр карт (M12) и экспорт сцен (M13) не начаты. Часть декодеров форматов (геометрия моделей, скелетная анимация, карты, материалы) имеет статус `draft`: что именно читается и насколько проверено, описано в [docs/formats/README.md](docs/formats/README.md). План и статус по этапам: [docs/ROADMAP.md](docs/ROADMAP.md).
+> Статус: версия 0.1.100, ранняя разработка. Этапы M0–M2, M5 (настольное приложение) и M7 (экспорт моделей) завершены; звук, видео, базы ресурсов, материалы, 3D-просмотр и анимации сделаны частично; упаковка (M10), просмотр карт (M12) и экспорт сцен (M13) не начаты. Часть декодеров форматов (геометрия моделей, скелетная анимация, карты, материалы) имеет статус `draft`: что именно читается и насколько проверено, описано в [docs/formats/README.md](docs/formats/README.md). План и статус по этапам: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Цели
 
@@ -24,8 +24,7 @@
 | `crates/session` | виртуальная файловая система над папкой игры и её `.pak`, используется приложением |
 | `crates/desktop` | настольное приложение (Tauri 2), тонкая оболочка над `session`; кода форматов в нём нет |
 | `web/` | интерфейс на TypeScript (Vite, Three.js), показывается в окне Tauri |
-| `scripts/` | проверки, сборка и запуск, утилита версий, сбор сведений о клиенте |
-| `tools/` | `collect-samples.ps1`: закрытый отчёт о `.pak` клиента |
+| `scripts/` | `ci/` проверки репозитория, версии и лицензий; `dev/` помощники разработчика; `local/` скрипты для вашей машины (`.ps1` для Windows и `.sh`): проверки, запуск окна, тесты на реальных паках, отчёты о клиенте |
 | `docs/` | план, архитектура, описание форматов, журнал изменений |
 
 ## Установка и сборка (Windows и Linux)
@@ -110,7 +109,7 @@ cd $env:USERPROFILE\Downloads\BUILDS\allods-data-viewer-<version>
 #### Вариант A — одним скриптом
 
 ```powershell
-.\scripts\run-app.ps1
+.\scripts\local\run-app.ps1
 ```
 
 Скрипт ставит зависимости веб-части, собирает веб-интерфейс и запускает окно приложения. Первый запуск занимает несколько минут: Rust скачивает и компилирует зависимости.
@@ -118,7 +117,7 @@ cd $env:USERPROFILE\Downloads\BUILDS\allods-data-viewer-<version>
 Если Windows пишет, что запуск скриптов отключён:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\run-app.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\local\run-app.ps1
 ```
 
 или один раз разрешите локальные скрипты: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -149,7 +148,7 @@ cargo build --release -p adv-desktop
 ### По желанию: запустить проверки проекта
 
 ```powershell
-.\scripts\check-all.ps1
+.\scripts\local\check-all.ps1
 ```
 
 ### Если что-то не так
@@ -166,7 +165,7 @@ cargo build --release -p adv-desktop
 
 ## Установка в Linux
 
-Тот же проект, тот же результат. Скрипт для Linux: `scripts/run-app.sh`. Окну нужна графическая сессия (X11 или Wayland); на сервере без экрана оно не откроется.
+Тот же проект, тот же результат. Скрипт для Linux: `scripts/local/run-app.sh`. Окну нужна графическая сессия (X11 или Wayland); на сервере без экрана оно не откроется.
 
 ### L1. Распаковать исходники
 
@@ -255,10 +254,10 @@ pkg-config --modversion webkit2gtk-4.1
 #### Вариант A — одним скриптом
 
 ```bash
-bash ./scripts/run-app.sh
+bash ./scripts/local/run-app.sh
 ```
 
-(Если хотите запускать как `./scripts/run-app.sh`, один раз сделайте файлы исполняемыми: `chmod +x scripts/*.sh`. В zip-архивах бит исполнения часто теряется.)
+(Если хотите запускать как `./scripts/local/run-app.sh`, один раз сделайте файлы исполняемыми: `chmod +x scripts/*.sh`. В zip-архивах бит исполнения часто теряется.)
 
 Скрипт выполняет `npm ci`, собирает веб-интерфейс и запускает окно командой `cargo run --release -p adv-desktop`. Первый запуск занимает несколько минут.
 
@@ -283,7 +282,7 @@ cargo build --release -p adv-desktop
 ### L7. По желанию: проверки проекта
 
 ```bash
-bash ./scripts/check-all.sh
+bash ./scripts/local/check-all.sh
 ```
 
 ### Если что-то не так на Linux
@@ -294,7 +293,7 @@ bash ./scripts/check-all.sh
 | `linker cc not found` | Поставьте C-компилятор (`build-essential` / `@development-tools` / `base-devel`) |
 | `cargo` не найден | Выполните `. "$HOME/.cargo/env"` или откройте новый терминал |
 | `npm ci` ругается на версию Node | Поставьте Node.js 26+ (L4), проверьте `node --version` |
-| `Permission denied` при запуске скрипта | Запускайте как `bash ./scripts/run-app.sh` или `chmod +x scripts/*.sh` |
+| `Permission denied` при запуске скрипта | Запускайте как `bash ./scripts/local/run-app.sh` или `chmod +x scripts/*.sh` |
 | Окно не открывается / нет дисплея | Нужна графическая сессия; по SSH используйте рабочий стол или X-forwarding |
 
 ## Разработка и тесты

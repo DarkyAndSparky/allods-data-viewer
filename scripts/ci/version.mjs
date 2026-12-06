@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // One place for the project version (the pattern comes from das-forge-core).
 //
-//   node scripts/version.mjs get         prints the version
-//   node scripts/version.mjs set 0.1.38  writes it to every file that repeats it
-//   node scripts/version.mjs check       exits 1 when the files disagree
+//   node scripts/ci/version.mjs get         prints the version
+//   node scripts/ci/version.mjs set 0.1.38  writes it to every file that repeats it
+//   node scripts/ci/version.mjs check       exits 1 when the files disagree
 //
 // Only the project's own entries are touched: in Cargo.lock just the `adv-*` packages, so a
 // third-party crate that happens to have the same number is never rewritten.
@@ -67,7 +67,7 @@ export const targets = [
   },
 ];
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const load = (t) => readFileSync(path.join(root, t.file), 'utf8');
 
 /** The version in Cargo.toml (the reference). */
@@ -96,7 +96,7 @@ function main(argv) {
   }
   if (cmd === 'set') {
     if (!SEMVER.test(arg ?? '')) {
-      console.error('usage: node scripts/version.mjs set X.Y.Z');
+      console.error('usage: node scripts/ci/version.mjs set X.Y.Z');
       process.exit(2);
     }
     for (const t of targets) {
@@ -111,7 +111,7 @@ function main(argv) {
     }
     return console.log(`version ${arg} written`);
   }
-  console.error('usage: node scripts/version.mjs get | check | set X.Y.Z');
+  console.error('usage: node scripts/ci/version.mjs get | check | set X.Y.Z');
   process.exit(2);
 }
 

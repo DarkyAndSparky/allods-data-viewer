@@ -2,7 +2,7 @@
   "components": [
     {
       "name": "@tauri-apps/api",
-      "version": "2.12.5",
+      "version": "2.13.0",
       "license": "Apache-2.0 OR MIT",
       "url": "https://github.com/tauri-apps/tauri",
       "kind": "npm",
@@ -20,7 +20,7 @@
     },
     {
       "name": "i18next",
-      "version": "27.2.3",
+      "version": "27.2.10",
       "license": "MIT",
       "url": "https://github.com/i18next/i18next",
       "kind": "npm",
@@ -38,7 +38,7 @@
     },
     {
       "name": "clap",
-      "version": "4.6.9",
+      "version": "4.6.10",
       "license": "MIT OR Apache-2.0",
       "url": "https://github.com/clap-rs/clap",
       "kind": "rust",
@@ -56,7 +56,7 @@
     },
     {
       "name": "lzma-rust2",
-      "version": "0.25.0",
+      "version": "0.26.0",
       "license": "Apache-2.0",
       "url": "https://github.com/hasenbanck/lzma-rust2/",
       "kind": "rust",
@@ -65,7 +65,7 @@
     },
     {
       "name": "rusty_mp3",
-      "version": "1.2.0",
+      "version": "1.2.2",
       "license": "Apache-2.0",
       "url": "https://github.com/Remade-With-Rust/remade_ffmpeg_rs",
       "kind": "rust",
@@ -92,7 +92,7 @@
     },
     {
       "name": "sevenz-rust2",
-      "version": "0.25.0",
+      "version": "0.27.0",
       "license": "Apache-2.0",
       "url": "https://github.com/hasenbanck/sevenz-rust",
       "kind": "rust",
@@ -146,7 +146,7 @@
     },
     {
       "name": "zip",
-      "version": "9.8.1",
+      "version": "9.9.0",
       "license": "MIT",
       "url": "https://github.com/zip-rs/zip2",
       "kind": "rust",

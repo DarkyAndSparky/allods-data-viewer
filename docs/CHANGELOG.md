@@ -5,6 +5,77 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.100
+
+Documentation only.
+
+### Changed
+- `docs/REFERENCES.md`: `SarnautCore/tools` confirmed by the maintainer as the project of the table; its four crates are listed. The converter `ao-godot-converter` is not in it (checked: the crates are `sarnaut-assets`, `sarnaut-extract`, `sarnaut-pack`, `sarnaut-quest-census`); the client README names no converter and no link, so the row stays "link needed".
+
+### Verified
+- The file list and the README of `SarnautCore/tools` and the README of `SarnautCore/client` were read (repositories cloned without file contents).
+
+### Not verified
+- That `SarnautCore/client` is the project meant by the older text (licence and description match: AGPL-3.0, Godot 4.7.2 and C#).
+
+## 0.1.99
+
+Documentation only.
+
+### Changed
+- **`docs/REFERENCES.md` rewritten**: one table of GitHub repositories with the link, the licence read from the repository, the date of the last commit, what the project gives and the class of use (A: MIT, Apache or ISC; B: GPL or AGPL; C: no licence; D: not used; E: the maintainer's own data sets). The old file was a list of dated additions; nothing from it was dropped (the notes on SarnautCore, the permission notes for AODataViewer and AOTextureViewer, the xoreos-tools and glTF entries are kept). New: `vgmstream` and `allods-data-viewer` rows, the table "link still needed" (ao-tools, AOTextureViewer, AllodsV4_Developer, `ao-godot-converter`) and the list of the maintainer's archives (from the screenshot of the "AO SOFT" folder).
+- Corrections found while checking the links: `enoly/allods-resource-exporter` has more than one commit (last 2026-11-28, was "one commit of 2026-11-23"); `paulus-allods/AllodsOnlineDatabaseUnpacker` last commit is 2020-04-09; `SarnautCore/ao-godot-converter` does not exist at that address.
+
+### Verified
+- Fourteen repositories were read without file contents (existence, licence file text, last commit date, top level files): the licences of the table are the ones found there. The GitHub API refused (rate limit), so no project descriptions were taken from it.
+- All links in the file resolve; `check-repo` and the other checks pass.
+
+### Not verified
+- That `SarnautCore/tools` and `SarnautCore/client` are the very projects the older text meant (the licences and descriptions match: Apache-2.0 Rust tools, AGPL Godot client); the maintainer to confirm.
+- The licence of vgmstream is taken from `NOTICE` (ISC); the GitHub licence detector reports no match.
+
+## 0.1.98
+
+Scripts and their documentation; no source code of the program changed (one comment line in `vorbis_setups.rs` names the new script path).
+
+### Changed
+- **Scripts in three folders**: `scripts/ci/` (`check-repo`, `version`, `third-party`, their tests, `third-party-purpose.json`), `scripts/dev/` (`guard`, `gen-vorbis-setups`) and `scripts/local/` (what the maintainer runs: `check-all`, `run-app`, `samples-test`, `collect-client-info`, `collect-samples`; each as `.ps1` and `.sh`). The folder `tools/` is gone (it held one script). The folder is `local`, not `windows` as agreed in the discussion, because it holds the Windows scripts and their Linux and macOS twins.
+- Paths fixed inside the scripts (repository root is now two folders up; messages and generated text name the new paths) and everywhere they are mentioned: CI (`security.yml`), `.claude/settings.json` and the release-check skill, `CLAUDE.md`, `CONTRIBUTING.md`, `README`s, `INSTALL.md`, `BUILD-WINDOWS`, `CORE-DESIGN`, `SECURITY-AND-QUALITY`, `WORKFLOW`, `VERSIONING`, the decision log, `NOTICE`. History (`CHANGELOG`, `archive/`) keeps the old names.
+- The `.sh` scripts are marked executable, so `./scripts/local/run-app.sh` works as the documents say.
+
+### Added
+- `scripts/local/collect-samples.sh`: the twin of `collect-samples.ps1` (it was the only script without one). Needs `bash`, `unzip`, `zip`, `od`, `awk`. Same output: `report.txt`, `index/<pak>.csv`, `headers.txt`, `samples/`, `adv-samples.zip`.
+- `scripts/README.md`: what every script does, how to run it on Windows and on Linux, and the rule for the three folders.
+
+### Verified
+- The 45 tests of the Node scripts pass from their new places; `check-repo`, `version check` and `third-party check` pass (`docs/THIRD-PARTY.md` regenerated: it quotes the script path); `.claude/settings.json` is valid JSON; `bash -n` on all five `.sh`; the PowerShell files keep their byte order mark and line endings.
+- `collect-samples.sh` on a synthetic game folder with two packs, a broken pack, loose files, entry names with a space and with `[1]`, and a file above the size limit: report, index, headers and samples are right, the large file is skipped, no arguments prints the help and exits 2, a missing folder exits 1.
+
+### Not verified
+- The PowerShell scripts were not run (no PowerShell here); the change in them is the path to the repository root and the paths of the commands. Please run `.\scripts\local\check-all.ps1` once on Windows.
+- `collect-samples.sh` was not run on a real client, only on the synthetic one; `check-all.sh`, `run-app.sh`, `samples-test.sh` and `collect-client-info.sh` changed only in the path to the root and were not run.
+
+## 0.1.97
+
+Documentation, plus the regenerated third-party files; no source code changed. Version 0.1.96 of the repository on GitHub is the base.
+
+### Changed
+- **One roadmap and one status file.** New `docs/ROADMAP.md` (live plan: work queue by track, milestones M0 to M13, porting stages P0 to P9, ideas, what waits for the owner, what is out of scope) and `docs/STATUS.md` (per area: what works, gaps, reversibility level; the clients the maintainer has; the FSB5 codec modes; CLI against app). Every item of the old plans has a class and the evidence; items marked `unchecked` were not rechecked against the code.
+- **Archive.** `ROADMAP-DETAILED`, `SPEC-audit-and-modding`, `GAPS`, `FORMATS-PLAN`, `DECISIONS`, `SAMPLES-ANALYSIS` moved to `docs/archive/` with `archive/README.md`, which says where the content of each went. Links and references fixed.
+- **Decision log** `docs/adr/README.md`: the decisions in force (DL-01 to DL-27) with their old ids, the new ones of 2026-12-05 (English documents; `scripts/ci`, `dev`, `windows`; reversibility levels L0 to L2; WebP in scope), and the questions of the old log.
+- `PORTING-PLAN.md` has a banner: the tool audit stays as reference, its stages are superseded by the roadmap. `CLAUDE.md`, `WORKFLOW.md`, `DEPENDENCIES.md`, `SUPPORTED-VERSIONS.md`, `CLI-AND-APP.md` and the `plan` skill point to the new files.
+
+### Fixed
+- `docs/THIRD-PARTY.md` and `web/src/third-party.json` were out of date after the merged Dependabot updates (`third-party check` failed on the GitHub state of 0.1.96); regenerated (`@tauri-apps/api` 2.13.0, `i18next` 27.2.10, `clap` 4.6.10, `lzma-rust2` 0.26.0, `rusty_mp3` 1.2.2, `sevenz-rust2` 0.27.0, and others).
+
+### Verified
+- All markdown links resolve (a script over the tracked and new files).
+- The GitHub state of 0.1.96 with the Dependabot updates (new `zip`, `sevenz-rust2`, `lzma-rust2`, `rusty_mp3`, `clap`) was built and tested here on Linux with Rust 1.100: `fmt`, `clippy --workspace -D warnings`, `cargo test --workspace` (287 core, 41 session, 2 desktop and the rest), web `typecheck`, 55 tests and build, `check-repo`, `third-party check`, `version check`.
+
+### Not verified
+- The statuses marked `unchecked` in the roadmap and in STATUS (cache design, streaming extract, criteria of milestones M6 to M11, the client rows).
+- The Windows build and the window (not run here); the code is unchanged except for the generated third-party files.
+
 ## 0.1.96
 
 ### Added

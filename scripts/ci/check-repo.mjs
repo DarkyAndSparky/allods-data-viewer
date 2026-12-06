@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Repository hygiene check. Fails when a tracked file looks like game data or a secret.
 // The project must never contain game assets (see CONTRIBUTING.md). Run in CI and before a PR:
-//   node scripts/check-repo.mjs
+//   node scripts/ci/check-repo.mjs
 import { execFileSync } from 'node:child_process';
 import { readdirSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

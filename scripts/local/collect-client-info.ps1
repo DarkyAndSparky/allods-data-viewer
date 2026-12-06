@@ -1,7 +1,7 @@
 ﻿# Collects a "passport" of an Allods client folder for format research.
 #
 # Usage (PowerShell):
-#   .\scripts\collect-client-info.ps1 -Client "C:\AstrumPlay\Аллоды Онлайн" -Name current
+#   .\scripts\local\collect-client-info.ps1 -Client "C:\AstrumPlay\Аллоды Онлайн" -Name current
 #
 # Writes %USERPROFILE%\Downloads\BUILDS\client-<Name>\ with
 #   files.txt   every file (relative path, size), without Cache and Mods

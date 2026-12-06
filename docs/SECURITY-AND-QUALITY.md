@@ -2,7 +2,7 @@
 
 Модель угроз для программы, читающей чужие файлы, лимиты, тесты, бюджеты скорости и CI.
 
-Что уже есть в репозитории: `SECURITY.md`, `deny.toml`, `.github/workflows/security.yml`, `scripts/check-repo.mjs`, `scripts/guard.mjs`, раздел «Parser rules» в `docs/engineering/WORKFLOW.md`. Числа и бюджеты ниже — **предложение**, измерений на реальных данных пока нет.
+Что уже есть в репозитории: `SECURITY.md`, `deny.toml`, `.github/workflows/security.yml`, `scripts/ci/check-repo.mjs`, `scripts/dev/guard.mjs`, раздел «Parser rules» в `docs/engineering/WORKFLOW.md`. Числа и бюджеты ниже — **предложение**, измерений на реальных данных пока нет.
 
 ## 1. Модель угроз
 

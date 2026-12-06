@@ -93,7 +93,7 @@ cd C:\dev\allods-data-viewer-0.1.58
 ### Option A — one script
 
 ```powershell
-.\scripts\run-app.ps1
+.\scripts\local\run-app.ps1
 ```
 
 The script installs web dependencies, builds the web interface and starts the app window. The first run takes several minutes because Rust downloads and compiles dependencies.
@@ -101,7 +101,7 @@ The script installs web dependencies, builds the web interface and starts the ap
 If Windows says scripts are disabled:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\run-app.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\local\run-app.ps1
 ```
 
 or allow local scripts once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -132,7 +132,7 @@ Enter the path to your game data folder (for example `C:\AstrumPlay\Аллоды
 ## Optional: run the project checks
 
 ```powershell
-.\scripts\check-all.ps1
+.\scripts\local\check-all.ps1
 ```
 
 ## Troubleshooting
@@ -151,7 +151,7 @@ Enter the path to your game data folder (for example `C:\AstrumPlay\Аллоды
 
 # Linux
 
-Same project, same result. The Linux script is `scripts/run-app.sh`. The window needs a desktop session (X11 or Wayland); it will not open on a headless server.
+Same project, same result. The Linux script is `scripts/local/run-app.sh`. The window needs a desktop session (X11 or Wayland); it will not open on a headless server.
 
 ## L1. Unpack the source code
 
@@ -240,10 +240,10 @@ In the project folder:
 ### Option A — one script
 
 ```bash
-bash ./scripts/run-app.sh
+bash ./scripts/local/run-app.sh
 ```
 
-(If you prefer `./scripts/run-app.sh`, make it executable once: `chmod +x scripts/*.sh`. Zip archives often lose the executable bit.)
+(If you prefer `./scripts/local/run-app.sh`, make it executable once: `chmod +x scripts/*.sh`. Zip archives often lose the executable bit.)
 
 The script runs `npm ci`, builds the web interface and starts the window with `cargo run --release -p adv-desktop`. The first run takes several minutes.
 
@@ -268,7 +268,7 @@ The result is `target/release/allods-data-viewer`. The web interface is embedded
 ## L7. Optional: project checks
 
 ```bash
-bash ./scripts/check-all.sh
+bash ./scripts/local/check-all.sh
 ```
 
 ## Linux troubleshooting
@@ -279,7 +279,7 @@ bash ./scripts/check-all.sh
 | `linker cc not found` | Install the C toolchain (`build-essential` / `@development-tools` / `base-devel`) |
 | `cargo` not found | Run `. "$HOME/.cargo/env"` or open a new terminal |
 | `npm ci` complains about Node version | Install Node.js 26+ (L4); check with `node --version` |
-| `Permission denied` on the script | Run it as `bash ./scripts/run-app.sh` or `chmod +x scripts/*.sh` |
+| `Permission denied` on the script | Run it as `bash ./scripts/local/run-app.sh` or `chmod +x scripts/*.sh` |
 | Window does not open / no display | A graphical session is required; over SSH use a desktop session or X forwarding |
 
 ---
@@ -370,7 +370,7 @@ cd C:\dev\allods-data-viewer-0.1.58
 ### Вариант A — одним скриптом
 
 ```powershell
-.\scripts\run-app.ps1
+.\scripts\local\run-app.ps1
 ```
 
 Скрипт ставит зависимости веб-части, собирает веб-интерфейс и запускает окно приложения. Первый запуск занимает несколько минут: Rust скачивает и компилирует зависимости.
@@ -378,7 +378,7 @@ cd C:\dev\allods-data-viewer-0.1.58
 Если Windows пишет, что запуск скриптов отключён:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\run-app.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\local\run-app.ps1
 ```
 
 или один раз разрешите локальные скрипты: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -409,7 +409,7 @@ cargo build --release -p adv-desktop
 ## По желанию: запустить проверки проекта
 
 ```powershell
-.\scripts\check-all.ps1
+.\scripts\local\check-all.ps1
 ```
 
 ## Если что-то не так
@@ -428,7 +428,7 @@ cargo build --release -p adv-desktop
 
 # Linux
 
-Тот же проект, тот же результат. Скрипт для Linux: `scripts/run-app.sh`. Окну нужна графическая сессия (X11 или Wayland); на сервере без экрана оно не откроется.
+Тот же проект, тот же результат. Скрипт для Linux: `scripts/local/run-app.sh`. Окну нужна графическая сессия (X11 или Wayland); на сервере без экрана оно не откроется.
 
 ## L1. Распаковать исходники
 
@@ -517,10 +517,10 @@ pkg-config --modversion webkit2gtk-4.1
 ### Вариант A — одним скриптом
 
 ```bash
-bash ./scripts/run-app.sh
+bash ./scripts/local/run-app.sh
 ```
 
-(Если хотите запускать как `./scripts/run-app.sh`, один раз сделайте файлы исполняемыми: `chmod +x scripts/*.sh`. В zip-архивах бит исполнения часто теряется.)
+(Если хотите запускать как `./scripts/local/run-app.sh`, один раз сделайте файлы исполняемыми: `chmod +x scripts/*.sh`. В zip-архивах бит исполнения часто теряется.)
 
 Скрипт выполняет `npm ci`, собирает веб-интерфейс и запускает окно командой `cargo run --release -p adv-desktop`. Первый запуск занимает несколько минут.
 
@@ -545,7 +545,7 @@ cargo build --release -p adv-desktop
 ## L7. По желанию: проверки проекта
 
 ```bash
-bash ./scripts/check-all.sh
+bash ./scripts/local/check-all.sh
 ```
 
 ## Если что-то не так на Linux
@@ -556,5 +556,5 @@ bash ./scripts/check-all.sh
 | `linker cc not found` | Поставьте C-компилятор (`build-essential` / `@development-tools` / `base-devel`) |
 | `cargo` не найден | Выполните `. "$HOME/.cargo/env"` или откройте новый терминал |
 | `npm ci` ругается на версию Node | Поставьте Node.js 26+ (L4), проверьте `node --version` |
-| `Permission denied` при запуске скрипта | Запускайте как `bash ./scripts/run-app.sh` или `chmod +x scripts/*.sh` |
+| `Permission denied` при запуске скрипта | Запускайте как `bash ./scripts/local/run-app.sh` или `chmod +x scripts/*.sh` |
 | Окно не открывается / нет дисплея | Нужна графическая сессия; по SSH используйте рабочий стол или X-forwarding |

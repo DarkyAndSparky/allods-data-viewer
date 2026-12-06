@@ -1,70 +1,74 @@
-# Reference projects
+# References
 
-Projects we studied. What we may take from each depends on its license.
+Projects and documents we studied. What we may take from each depends on its licence
+([ADR-0001](adr/0001-license-clean-room.md)). The GitHub links were checked on 2026-12-05 by reading the repositories
+(`git ls-remote` and a clone without file contents: the repository exists, the licence file and the last commit date were
+read). The maintainer keeps archives of most of them (section 4).
 
-| Project | License | Language | What it gives us | How we use it |
-|---|---|---|---|---|
-| AllodsOnlineEditorTools (Paulus) | MIT | C# | Documented `.bin` database format (V1, V2 x86/x64), ImHex patterns, per-version struct layouts, texture `.bin` to DDS/PNG, JSON/XML export | Format knowledge; code may be ported with attribution |
-| AOParser (koronabora) | MIT | C++ | Parser for `.xdb` data into spreadsheets | Format knowledge; code may be ported with attribution |
-| SarnautCore tools | Apache-2.0 | Rust | Content addressed asset store (BLAKE3), XDB to YAML extractors, ideas for a manifest | Code may be reused with attribution and a NOTICE entry |
-| SarnautCore client | AGPL-3.0 | C# (Godot) | Converted-asset viewer, zone and lighting notes | **No code is copied.** Only facts about formats and behavior |
-| AODataViewer (mrkriv) | none written; the author told the maintainer in person (2026-11): "do what you want, no claims" | C# | Idea of the viewer, the `.loc` reader behavior | Still no code is copied (no written license; MIT-compatible reuse needs one). Formats re-derived from samples. Ask the author to add a license file to make reuse clean |
-| AOUIEditor (Ootsutsuki22) | MIT | C# | UI widget prototypes, `.xdb` widget data | Format knowledge; code may be ported with attribution |
+## 1. How we may use a project
 
-Notes:
-
-- Windows check of 0.1.10 (maintainer, 2026-11-11): fmt, clippy, 12+52 tests, web typecheck/test/build, `info`/`list`/`extract`/`loc dump`/`search`/`audio list`/`audio export` (11 WAV via vgmstream) all passed.
-
-- AOTextureViewer (Yuri Grachev / Altair), closed `.exe`, no license text. The project owner has the author's permission to study it (the author abandoned the project); behaviour is documented in [formats/texture-heuristics.md](formats/texture-heuristics.md) and re-implemented, no code or data file is copied into the repository. Ask the author to confirm in writing or add a license file.
-- SarnautCore client is AGPL-3.0 in its own README; the owner says the author allows study. Because MIT and AGPL do not mix, still no code is copied, only format facts.
-
-- The two copies of AllodsOnlineEditorTools that were supplied are identical.
-- None of these projects reads raw `.(Geometry).bin` or `.(SkeletalAnimation).bin`. The SarnautCore client
-  only loads output of an external converter (`ao-godot-converter`, Apache-2.0, not supplied), so it gives
-  no dequantization or channel-to-bone facts. Raw formats come from our own analysis, see [formats](formats/README.md).
-- Facts taken from the SarnautCore client (concepts only): a model is a list of named surfaces (parts), each
-  with its own texture and visibility flags; a skin is a list of slots, each slot = one bone + one inverse
-  bind matrix; bones have names, parent indices and rest transforms; head, hair and armor parts are all
-  present in one mesh and a class appearance picks surfaces by name. Expect the same in the raw data:
-  per-part texture binding lives in the resource DB, not in the geometry file.
-- When code is ported, add the original copyright notice to a `NOTICE` file in the same
-  commit.
-
-## Added 2026-11-17
-
-| Project | License | How we may use it |
+| Class | Licence | Rule |
 |---|---|---|
-| paulus-allods/AllodsOnlineEditorTools (C#, databases per client version, textures, geometry) | MIT (Paulus) | May be ported with a NOTICE entry; its `doc/bin-format.md` and hexpat patterns are facts |
-| ao-tools by gsomgsom, kosh, SLA (PHP: `.loc` extractor and compiler, `game.version` viewer and truncator) | none stated | Facts only (formats described in its `formats/*.txt`); no code copying |
-| paulus-allods/blender-import (Blender importer of geometry) | none stated | Facts only |
-| paulus-allods/AllodsOnlineDatabaseUnpacker ("abandoned unpacker") | none stated | Facts only |
+| **A** | MIT, Apache-2.0, ISC | facts, and code may be ported; the original copyright notice goes to `NOTICE` in the same commit |
+| **B** | GPL, AGPL | **no code is copied or ported**; only facts about formats and behaviour, re-checked on real files |
+| **C** | no licence written | no code is copied; facts only, re-derived from samples |
+| **D** | any | not used (out of scope) |
+| **E** | the maintainer's own data sets | file layout only; nothing is copied |
 
-## Added 2026-11-20 (links from the maintainer)
+## 2. GitHub repositories
 
-| Project | License | How we may use it |
+| Project | Link | Licence | Last commit | What it gives | Class |
+|---|---|---|---|---|---|
+| AllodsOnlineEditorTools (Paulus, C#) | https://github.com/paulus-allods/AllodsOnlineEditorTools | MIT | 2026-08-21 | documented `.bin` database format (V1, V2 x86/x64), ImHex patterns, per-version struct layouts, texture `.bin` to DDS/PNG, JSON/XML export; its README lists support for 1.1.02.0, 3.0.0.x, 4.0.02.4x, 7.0.00.7x, 14.0.01.71 and parsing only for Cloud Pirates 1.7.7 and 17.0.01.55; its `doc/bin-format.md` and hexpat patterns are facts | A |
+| AllodsOnlineDatabaseUnpacker (Paulus, C#) | https://github.com/paulus-allods/AllodsOnlineDatabaseUnpacker | none | 2020-04-09 | "abandoned unpacker", client 1.1.02.0; inputs `Bin/pack.bin`, `Bin/Maps_*.bin`, `System/index.bin`, `Types/*.xml`; loads the game's own DLLs, which we do not do | C |
+| blender-import (Paulus, Python) | https://github.com/paulus-allods/blender-import | none | 2023-10-30 | Blender 2.90 importer of geometry; the starting point for our Blender add-on (roadmap F-3) | C |
+| allods-resource-exporter (enoly, Python) | https://github.com/enoly/allods-resource-exporter | MIT | 2026-11-28 | client 1.1.02.0 resources: record offsets, animation atom layout, collision and particle layouts; its own notes are `docs/*.md` in the repository | A (so far only facts used, nothing copied) |
+| AOParser (koronabora, C++) | https://github.com/koronabora/AOParser | MIT | 2020-03-13 | parser for `.xdb` data into spreadsheets | A |
+| AODataViewer (mrkriv, C#, NeoAxis) | https://github.com/mrkriv/AODataViewer | none written | 2019-04-07 | idea of the viewer, the `.loc` reader behaviour; the author told the maintainer in person (2026-11): "do what you want, no claims". No code is copied: MIT-compatible reuse needs a written licence (ask the author for a licence file). Its 109 binary DLLs are not ours | C |
+| AOUIEditor (Ootsutsuki22, C#) | https://github.com/Ootsutsuki22/AOUIEditor | MIT | 2025-02-05 | editor of interface add-ons: UI widget prototypes, `.xdb` widget data | A |
+| SarnautCore tools (Rust) | https://github.com/SarnautCore/tools | Apache-2.0 | 2026-08-20 | four crates, Rust 1.85 or newer: `sarnaut-assets` (content addressed asset store, BLAKE3, with `ingest`, `stats`, `verify`, `lookup`), `sarnaut-extract` (XDB to schema-validated YAML: items, zones), `sarnaut-pack` (needs `protoc`), `sarnaut-quest-census`; ideas for a manifest. Confirmed by the maintainer as the project meant here (2026-12-06) | A |
+| SarnautCore client (C#, Godot 4.7.2) | https://github.com/SarnautCore/client | AGPL-3.0 | 2026-08-21 | converted-asset viewer, zone and lighting notes. Its own README is AGPL; the maintainer says the author allows study. MIT and AGPL do not mix | B |
+| xoreos-tools (C++) | https://github.com/xoreos/xoreos-tools | GPL-3.0 | 2026-08-28 | `src/sound/fmodeventfile.cpp` (commit 4e03395, "SOUND: Add fmod event file loader"): the order of the parts of an FMOD `FEV1` file (project name, wave banks, category tree, event groups) was read from it and checked against real files; no code was copied. The 8 byte bank id and every offset of [formats/fev1.md](formats/fev1.md) come from samples of client 1.1 | B |
+| vgmstream (C) | https://github.com/vgmstream/vgmstream | ISC (see `NOTICE`) | 2026-12-03 | the reference decoder behind `--vgmstream`; the table of Vorbis setup headers in `crates/core/data/vorbis_setups.bin.z` was built from `vorbis_codebooks_fsb.h` ([scripts/README.md](../scripts/README.md)) | A |
+| AllodsLegacy-server-data (AllodsDevelopersCommunity) | https://github.com/AllodsDevelopersCommunity/AllodsLegacy-server-data | none | 2018-10-07 | XDB data of the 4.0.4.42 USGala server (2018): real `.xdb` resource names and the folder layout; nothing is copied into this repository | C |
+| ao-srv-1.1.02.0 (maintainer) | https://github.com/DarkyAndSparky/ao-srv-1.1.02.0 | none | 2026-11-20 | server build 1.1.02.0, release archives, `STRUCTURE.md`; the source of the server `Version.txt` sample | E |
+| ao-clt-1.1.00.41 (maintainer) | https://github.com/DarkyAndSparky/ao-clt-1.1.00.41 | none | 2026-11-20 | client 1.1.00.41, English, `STRUCTURE.md` | E |
+| ao-helper-rv168362 (maintainer) | https://github.com/DarkyAndSparky/ao-helper-rv168362 | none | 2026-11-20 | helper kit for revision 168362: `LocKit`, `PatchTools`, `ObfuscationTools`, `PDB`, `Release_bin`, `Server`, `Unprotected`, `ProfilesDebug`, `168362.rev`, `TextRus.pak`. The maintainer confirmed (December 2026) that reading it is fine; layout and facts only, nothing is copied | E |
+| allods-data-viewer (this project) | https://github.com/DarkyAndSparky/allods-data-viewer | MIT | see the repository | | |
+
+Not on GitHub or link still needed (the maintainer to give the link or the archive when we reach them):
+
+| Project | Licence | Use |
 |---|---|---|
-| paulus-allods/AllodsOnlineEditorTools (checked again) | MIT | As above. Its README lists support for 1.1.02.0, 3.0.0.x, 4.0.02.4x, 7.0.00.7x and 14.0.01.71 and parsing only for Cloud Pirates 1.7.7 and 17.0.01.55 |
-| paulus-allods/AllodsOnlineDatabaseUnpacker (archived 2023-11-21, C#, client 1.1.02.0) | none shown | Facts only. Its README says the inputs are `Bin/pack.bin`, `Bin/Maps_*.bin`, `System/index.bin` and `Types/*.xml` |
-| DarkyAndSparky/ao-srv-1.1.02.0 (server build 1.1.02.0, release archives, `STRUCTURE.md`) | none shown | Reference for file layout only; nothing is copied |
-| DarkyAndSparky/ao-clt-1.1.00.41 (client 1.1.00.41 English, `STRUCTURE.md`) | none shown | Same |
-| DarkyAndSparky/ao-helper-rv168362 (tools and Loc kit for revision 168362) | none shown | Same |
-| AllodsDevelopersCommunity/AllodsLegacy-server-data (XDB data of the 4.0.4.42 USGala server, 2018) | none shown | Facts only; useful to learn real `.xdb` resource names and folder layout, nothing is copied into this repository |
+| ao-tools by gsomgsom, kosh, SLA (PHP: `.loc` extractor and compiler, `game.version` viewer and truncator) | none stated | facts only (formats in its `formats/*.txt`); link needed |
+| AOTextureViewer (Yuri Grachev / Altair), closed `.exe` | no licence text | the project owner has the author's permission to study it (the author abandoned the project); behaviour is documented in [formats/texture-heuristics.md](formats/texture-heuristics.md) and re-implemented, no code or data file is copied. Ask the author to confirm in writing or add a licence file; link needed |
+| AllodsV4_Developer (an injected DLL: time faking, file hooks, client code patch) | none shown | **not used** (class D): it patches the running client, which is out of scope ([ROADMAP.md](ROADMAP.md) section 7); link needed |
+| `ao-godot-converter` (Apache-2.0 according to the SarnautCore client; not supplied) | Apache-2.0 | **not in `SarnautCore/tools`** (its crates are the four above) and not at `SarnautCore/ao-godot-converter`; the client README only says that it loads assets "converted locally" into a gitignored `converted/` folder and names no converter; link needed |
+| glTF 2.0.1 specification | Khronos, spec text | the maintainer's printed PDF is named "glTF 2.1" but is the 2.0.1 specification (2021-10-11 on the cover); its text is drawn as curves and cannot be searched. Not used so far; the glTF writer follows the public 2.0 rules |
 
-## Added 2026-11-26 (tools from the maintainer's audit)
+## 3. Facts taken from the projects (concepts only)
 
-| Project | License | How we may use it |
-|---|---|---|
-| enoly/allods-resource-exporter (Python, client 1.1.02.0; one commit of 2026-11-23) | MIT (`LICENSE`, "Allods Resource Exporter contributors") | Code may be ported with an entry in `NOTICE`; so far only facts (record offsets, animation atom layout, collision and particle layouts) are used, nothing is copied. Its own docs are `docs/*.md` in the repository |
-| AllodsOnlineEditorTools v2 archive (identical to the checked version) | MIT | As above |
-| AllodsOnlineDatabaseUnpacker dev / master archives (identical content) | none shown | Facts only; it loads the game's own DLLs, which we do not do |
-| blender-import (Blender 2.90 add-on) | none shown | Facts only |
-| AODataViewer (NeoAxis based viewer) | none stated; maintainer-confirmed permission recorded earlier | Facts and interface ideas only; its 109 binary DLLs are not ours |
-| AOUIEditor | MIT | Facts about UI add-ons, may be ported with `NOTICE` |
-| AllodsV4_Developer (injected DLL: time faking, file hooks, client code patch) | none shown | **Not used**: it patches the running client, which is out of scope (`docs/ROADMAP.md`) |
+- None of these projects reads raw `.(Geometry).bin` or `.(SkeletalAnimation).bin`. The SarnautCore client only loads the output of an external converter (`ao-godot-converter`), so it gives no dequantization and no channel-to-bone facts. Raw formats come from our own analysis, see [formats](formats/README.md).
+- From the SarnautCore client: a model is a list of named surfaces (parts), each with its own texture and visibility flags; a skin is a list of slots, each slot being one bone and one inverse bind matrix; bones have names, parent indices and rest transforms; head, hair and armor parts are all present in one mesh and a class appearance picks surfaces by name. Expect the same in the raw data: the per-part texture binding lives in the resource database, not in the geometry file.
+- The two copies of AllodsOnlineEditorTools that were supplied are identical; the "v2" archive and the dev and master archives of the unpacker are identical to the checked versions.
 
-## Added 2026-11-29
+## 4. Archives the maintainer keeps
 
-| Project | License | How it was used |
-|---|---|---|
-| xoreos-tools, `src/sound/fmodeventfile.cpp` (commit 4e03395, "SOUND: Add fmod event file loader") | GPL-3.0 | **Format reference only.** The order of the parts of an FMOD `FEV1` file (project name, wave banks, category tree, event groups) was read from it and then checked against real files; no code was copied or ported. The 8 byte bank id and every offset of `docs/formats/fev1.md` come from the samples of client 1.1. |
-| glTF 2.0.1 specification (PDF printed by the maintainer, named "glTF 2.1") | Khronos, spec text | The file is the 2.0.1 specification (version 2.0.1 of 2021-10-11 on the cover), not 2.1; its text is drawn as curves, so it cannot be searched. Not used so far; the glTF writer follows the public 2.0 rules. |
+Folder "AO SOFT" (screenshot of 2026-12-05; names as shown). They are not in the repository. Clients are listed in [STATUS.md](STATUS.md) section 2.
+
+| Item | Is it in the sections above |
+|---|---|
+| `AllodsOnlineEditorTools-main.zip`, `AllodsOnlineEditorTools.txt` | AllodsOnlineEditorTools |
+| `AllodsOnlineDatabaseUnpacker-dev.zip`, `-master.zip`, `AllodsOnlineDatabaseUnpacker.txt` | AllodsOnlineDatabaseUnpacker |
+| `allods-resource-exporter-main.zip` | allods-resource-exporter |
+| `AODataViewer.rar` | AODataViewer |
+| `AOTextureViewer.exe` | AOTextureViewer |
+| `AllodsV4 Developer.zip` | AllodsV4_Developer |
+| `AllodsLegacy-server-data.txt`, `ao-helper-rv168362.txt`, `ao-clt-1.1.00.41.txt`, `ao-srv-1.1.02.0.txt` | the repositories of the same names (the text files hold the links) |
+| `loc extracter & compiler.zip` | probably `ao-tools` (to confirm) |
+| `BSBtoFSB` (folder), `MusicPlayerEx` and `[ADC]MusicPlayerEx-Full.zip` with their libraries (`NativeFmodEx`, `libfmodex*`, `lame_enc.dll`, `libogg.dll`, `libvorbis64.dll`, `output_mp3.dll`) | sound tools; `BSBtoFSB` is named in [formats/media.md](formats/media.md), the rest is not named anywhere yet |
+| `AOTextReader.exe`, `AOTextReader 121.exe`, `EncodingChecker.rar`, `textures_database.bin`, `LuaDeCompiledSystem.zip`, `gt-wiki.zip`, `allods web doc.zip`, `allods wev libr.zip`, `Helper.zip`, `Allods.ttf` | not named in the documents; the maintainer decides which belong here (a font never enters the repository) |
+
+## 5. Checks of the maintainer on Windows
+
+Windows check of 0.1.10 (2026-11-11): `fmt`, `clippy`, 12+52 tests, web typecheck, test and build, `info`, `list`, `extract`, `loc dump`, `search`, `audio list`, `audio export` (11 WAV via vgmstream) all passed.

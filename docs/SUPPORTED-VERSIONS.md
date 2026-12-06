@@ -68,7 +68,7 @@ Client 1.1.02.0 (signature `5847DB469364493C`) is recognised by signature only; 
 
 1. Open the `Packs` folder of the client in the viewer and note the build (shown in the title).
 2. For each feature above try one file and write the result into the table.
-3. A failing feature gets a line in `docs/GAPS.md` with the file name and the error text.
+3. A failing feature gets a line in `docs/ROADMAP.md` (a work item) with the file name and the error text.
 
 Where the resource database lives differs between clients (`BaseLoc*.pak`, `Bin.pak`,
 `System*.pak` or a loose `Bin/pack.bin`); the viewer looks in all of them.
