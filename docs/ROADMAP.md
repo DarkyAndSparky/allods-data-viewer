@@ -75,9 +75,10 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 
 | ID | Work | Size | Depends | Done when |
 |---|---|---|---|---|
-| D-1 | Complete CLI reference: every command with purpose, input, output, flags, exit codes and an example; base generated from `adv --help` | M | - | no command of `adv --help` is missing; a test fails when the two disagree |
+| D-1 | Complete CLI reference: every command with purpose, input, output, flags, exit codes and an example | M | - | **Written in 0.1.102** (`CLI.md`, from running the program); left: a test that fails when `adv --help` and `CLI.md` disagree, and examples for `tex`, `geom`, `anim`, `blobs`, `db` on real data |
 | D-2 | CLI against app parity table, kept in STATUS | S | D-1 | every capability is "both", "CLI only" or "app only" with a reason |
 | D-3 | `adv doctor` and a diagnostics page: client folder, samples, external tools (with where to get them), versions; `--json`, exit codes | M | - | each check names the fix |
+| D-4 | Fix the rough edges listed at the end of `CLI.md` (a misleading error for `loc dump x.pak`, `info` exit code, `geom info` accepting any file, inconsistent handling of existing output) | S | D-1 | each has a test and the note is removed from `CLI.md` |
 
 ### F. Formats and databases (milestones M6 to M9, M11)
 
@@ -112,9 +113,9 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 722 lines |
 | Q-6 | Fuzz targets for the readers (old A-07) | M | no `fuzz/` folder |
 | Q-7 | Cancel long operations and report skipped files (old A-02) | M | no cancel in the Rust commands |
-| Q-8 | Pin GitHub Actions by SHA; Windows job for the web part (old A-09) | S | Rust matrix already has Windows |
+| Q-8 | Pin GitHub Actions by SHA; Windows job for the web part (old A-09); run `third-party.test.mjs` in CI (it runs only the guard, `check-repo` and `version` tests now) | S | Rust matrix already has Windows |
 | Q-9 | Check the pack cache (lock per pak, LRU, panic recovery; old A-01) and streaming extract (old A-04) | S | `Session` keeps `Mutex<HashMap>`; details unchecked |
-| Q-10 | Translate the Russian documents to English (`archive/`, `reference/tools-audit.md`, parts of `formats/`); Russian translation of the guide later | L | docs are English by rule |
+| Q-10 | Translate the Russian documents to English; Russian translation of the guide later | L | **Mostly done in 0.1.101**: formats, `DEPENDENCIES`, `SECURITY-AND-QUALITY`, `VERSIONING`, `REFERENCES`, the guides. Left: `PORTING-PLAN.md` (8 200 words, becomes `reference/tools-audit.md`). Kept in Russian on purpose: `archive/` (frozen), `README.ru.md` and `guide/install.ru.md` (translations) |
 
 ## 3. Milestones M0 to M13
 

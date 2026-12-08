@@ -1,113 +1,108 @@
-# Безопасность и качество
+# Security and quality
 
-Модель угроз для программы, читающей чужие файлы, лимиты, тесты, бюджеты скорости и CI.
+The threat model for a program that reads other people's files, limits, tests, speed budgets and CI.
 
-Что уже есть в репозитории: `SECURITY.md`, `deny.toml`, `.github/workflows/security.yml`, `scripts/ci/check-repo.mjs`, `scripts/dev/guard.mjs`, раздел «Parser rules» в `docs/engineering/WORKFLOW.md`. Числа и бюджеты ниже — **предложение**, измерений на реальных данных пока нет.
+Already in the repository: `SECURITY.md`, `deny.toml`, `.github/workflows/security.yml`, `scripts/ci/check-repo.mjs`, `scripts/dev/guard.mjs`, the section "Parser rules" in `docs/engineering/WORKFLOW.md`. Numbers and budgets below are marked **proposal** unless the text says they were checked against the code; there are no measurements on real data yet. Translated from Russian on 2026-12-06; the statuses that could be checked then were updated (marked "checked 2026-12-06").
 
-## 1. Модель угроз
+## 1. Threat model
 
-Программа офлайн, без сети, без аккаунтов. Главный риск: **недоверенные файлы**. Вы открываете паки с фан-серверов, моды и чужие сборки, то есть файл может быть создан злоумышленником.
+The program is offline, with no network and no accounts. The main risk is **untrusted files**. You open packs from fan servers, mods and other people's builds, so a file can be made by an attacker.
 
-| № | Угроза | Вектор | Последствие | Противодействие |
+| No. | Threat | Vector | Consequence | Countermeasure |
 | --- | --- | --- | --- | --- |
-| T-01 | Запись за пределы папки при распаковке (zip-slip) | имя записи `../../x`, абсолютный путь, `C:\...`, имя с `\` | перезапись файлов пользователя | `VPath` отвергает недопустимые пути при открытии; перед записью проверяется, что итоговый путь внутри папки вывода; символьные ссылки не следуются |
-| T-02 | Архив-бомба | запись 1 МБ распаковывается в десятки ГБ; двойной слой zlib | забитый диск или память | лимиты вывода и коэффициента сжатия; общий лимит на одну операцию экспорта; только потоковое чтение |
-| T-03 | Неправдоподобные длины и смещения в форматах (`count`, `str_size`, `pos`) | повреждённый `.loc`, база, текстура | паника, чтение за массивом, гигантское выделение памяти | проверка диапазонов, checked-арифметика, запрет `unsafe`, ошибки значением, fuzz |
-| T-04 | Взрыв числа элементов (`count = 4 млрд`) | заголовок с гигантским числом | нехватка памяти | никакого `with_capacity` от непроверенного числа; `count * размер_записи` должно умещаться в файл |
-| T-05 | Внедрение разметки в интерфейс (XSS) | текст из `.loc` с `<script>` или `<img onerror>` | выполнение кода в окне приложения, доступ к командам Tauri | вывод только через `textContent`/`escapeHtml`; строгий CSP; минимальные capabilities |
-| T-06 | Злонамеренный путь в команде IPC | интерфейс просит прочитать произвольный файл | чтение чужих файлов | IPC принимает идентификатор источника, а не путь; пути только из диалога выбора файла |
-| T-07 | Перезапись клиента игры | `adv pack` в папку игры | поломка клиента, нарушение правил игры | только новые файлы; отказ писать в папку с клиентом без явного флага |
-| T-08 | Внешние программы (`lame`, `ffmpeg`) | подмена бинарника на пути | запуск чужого кода | путь задаётся явно в настройках; аргументы передаются массивом, без оболочки; никаких имён файлов из данных в командной строке |
-| T-09 | Подмена зависимости (supply chain) | вредоносный пакет в crates.io / npm | выполнение кода на машине разработчика | `Cargo.lock` и `package-lock.json` в репозитории, `cargo deny`, `cargo audit`, `npm audit`, Dependabot, мало прямых зависимостей |
-| T-10 | Утечка игровых данных в репозиторий | случайный `git add` образца | нарушение прав и лицензии | `check-repo.mjs` в CI, `.gitignore`, папка `samples/` запрещена |
-| T-11 | Подмена релиза | поддельный бинарник на GitHub | малварь под видом программы | сборка только в CI, контрольные суммы SHA-256, SBOM, аттестация сборки (веха M11) |
+| T-01 | Writing outside the folder on extraction (zip-slip) | an entry name `../../x`, an absolute path, `C:\...`, a name with `\` | files of the user are overwritten | `VPath` rejects invalid paths when the archive is opened; before writing it is checked that the final path is inside the output folder; symbolic links are not followed |
+| T-02 | Archive bomb | a 1 MB entry inflates to tens of GB; a double zlib layer | a full disk or memory | limits on the output and on the compression ratio; a total limit per export operation; streaming reads only |
+| T-03 | Implausible lengths and offsets in formats (`count`, `str_size`, `pos`) | a damaged `.loc`, database, texture | a panic, a read past an array, a huge allocation | range checks, checked arithmetic, no `unsafe`, errors as values, fuzzing |
+| T-04 | An explosion in the number of elements (`count = 4 billion`) | a header with a huge number | out of memory | no `with_capacity` from an unchecked number; `count * record size` must fit in the file |
+| T-05 | Markup injection into the interface (XSS) | text from a `.loc` with `<script>` or `<img onerror>` | code runs in the app window, access to the Tauri commands | output only through `textContent`/`escapeHtml`; a strict CSP; minimal capabilities |
+| T-06 | A malicious path in an IPC command | the interface asks to read an arbitrary file | other people's files are read | IPC takes a source identifier, not a path; paths come only from the file dialog |
+| T-07 | Overwriting the game client | `adv pack` into the game folder | a broken client, a breach of the game's rules | new files only; refuse to write into a folder with a client without an explicit flag |
+| T-08 | External programs (`lame`, `ffmpeg`, `vgmstream`) | a replaced binary on the path | foreign code runs | the path is set explicitly in the settings; arguments are passed as an array, without a shell; no file names from data on the command line |
+| T-09 | A replaced dependency (supply chain) | a malicious package on crates.io or npm | code runs on the developer's machine | `Cargo.lock` and `package-lock.json` in the repository, `cargo deny`, `cargo audit`, `npm audit`, Dependabot, few direct dependencies |
+| T-10 | Game data leaking into the repository | an accidental `git add` of a sample | a breach of rights and licence | `check-repo.mjs` in CI, `.gitignore`, the `samples/` folder is forbidden |
+| T-11 | A replaced release | a forged binary on GitHub | malware posing as the program | build only in CI, SHA-256 checksums, SBOM, build attestation (roadmap Q-4) |
 
-Вне модели: компрометация машины администратора, вредоносные паки вида «взлом аккаунта игры» (мы не трогаем сеть и клиент).
+Outside the model: compromise of the administrator's machine, malicious packs aimed at "hacking a game account" (we touch neither the network nor the client).
 
-## 2. Лимиты (предложение, числа обсудить)
+## 2. Limits
 
-Лимиты живут в `crates/core/src/limits.rs` как константы с возможностью увеличить через настройку `--limits`. Нарушение даёт ошибку `Limit`, а не панику.
+Checked 2026-12-06: `crates/core/src/limits.rs` holds the struct `Limits` with these defaults. A violation gives the error `Limit`, not a panic.
 
-| Лимит | Значение по умолчанию | Основание |
+| Limit | Default | Reason |
 | --- | --- | --- |
-| Записей в одном `.pak` | 10 000 000 | с запасом; известные паки гораздо меньше |
-| Длина пути записи | 1024 байта | даёт запас на Windows (длинные пути требуют префикса) |
-| Распакованный размер одной записи после слоя ZIP | 2 ГиБ | без ZIP64 большего не бывает |
-| Размер после второго слоя zlib | 1 ГиБ | самый большой наш `.loc` занимает 71 577 688 байт |
-| Коэффициент сжатия для записей крупнее 1 МиБ | 2000 : 1 | данные типа «много нулей» дают до тысячи : 1; нужно проверить на образцах |
-| Глубина вложенных слоёв zlib | 2 | видим максимум один дополнительный слой |
-| Элементов в `.loc` | 5 000 000 | максимум в образцах — 566 294 |
-| Длина ключа `.loc` | 4096 байт | ключи — пути вида `A/B/C.txt` |
-| Длина одного текста `.loc` | 16 МиБ | для одной записи, с запасом |
-| Размер текстуры | 16 384 × 16 384 | больше в игре не ожидается; проверить |
-| Число mip-уровней | 16 | log2 от 16 384 равен 14 |
-| Число потоков в звуковом банке | 65 536 | будет пересмотрено по образцу |
-| Число параллельных потоков экспорта | число ядер | `--jobs N` меняет |
-| Размер потока чтения буфера | 64 КиБ | баланс скорости и памяти |
+| Entries in one archive (`max_entries`) | 10 000 000 | a wide margin; the known paks are far smaller |
+| Length of an entry path (`max_path_len`) | 1024 bytes | leaves room on Windows (long paths need a prefix) |
+| Size of one entry after the ZIP layer (`max_entry_size`) | 2 GiB | without ZIP64 there is nothing larger |
+| Size after the second zlib layer (`max_inflated_size`) | 1 GiB | our largest `.loc` takes 71 577 688 bytes |
+| Compression ratio for entries larger than `ratio_floor` (`max_ratio`) | 2000 : 1 | data like "many zeros" gives up to a thousand to one; to be checked on samples |
+| Entries below this size are exempt from the ratio check (`ratio_floor`) | 1 MiB | |
+| Pointer fixes in one pack database (`max_fixes`) | 16 000 000 | the 7.0 database holds 6 527 459 |
 
-## 3. Безопасное извлечение файлов
+Proposal, not in `Limits` (some live as constants inside the readers; unchecked): depth of nested zlib layers 2; items in a `.loc` 5 000 000 (the maximum in the samples is 566 294); length of a `.loc` key 4096 bytes; length of one `.loc` text 16 MiB; texture size 16 384 × 16 384; mip levels 16; streams in a sound bank 65 536; export threads (the number of cores, `--jobs N`); the read buffer 64 KiB.
 
-Порядок действий `adv extract` для каждой записи (предложение):
+## 3. Safe extraction of files
 
-1. Проверить путь: без `..`, без начального `/` и `\`, без буквы диска `X:`, без байта `0`, не пустой.
-2. На Windows заменить запрещённые символы (`< > : " | ? *`) и зарезервированные имена (`CON`, `NUL`, `COM1` и т. д.), записать замену в отчёт.
-3. Собрать итоговый путь = папка вывода + путь записи; убедиться, что он находится внутри папки вывода после нормализации.
-4. Если файл уже есть: не перезаписывать без `--overwrite`; на регистронезависимой системе случай «два пути различаются регистром» считается коллизией, в отчёт.
-5. Записать во временный файл рядом и переименовать после проверки CRC32.
-6. Не создавать символьные ссылки и не следовать им.
+The order of actions of `adv extract` for every entry (design; the renaming of names forbidden on Windows and the symbolic link check exist in `crates/core/src/extract.rs`, the rest is unchecked):
 
-## 4. Приложение Tauri (веха M5): предложение
+1. Check the path: no `..`, no leading `/` or `\`, no drive letter `X:`, no byte `0`, not empty.
+2. On Windows replace the forbidden characters (`< > : " | ? *`) and the reserved names (`CON`, `NUL`, `COM1` and so on) and write the replacement into the report.
+3. Build the final path = the output folder + the entry path; make sure it is inside the output folder after normalisation.
+4. If the file exists: do not overwrite without `--overwrite`; on a case-insensitive system two paths that differ only by case are a collision, to the report.
+5. Write into a temporary file next to it and rename after the CRC32 check.
+6. Do not create symbolic links and do not follow them.
 
-- **CSP** в `tauri.conf.json`: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src ipc: http://ipc.localhost blob:` (`blob:` в `connect-src` нужен: three.js читает встроенные картинки glTF через `fetch` на `blob:`-адрес; без него модели белые, с 0.1.88). Без `unsafe-inline` и `unsafe-eval`. Точный текст сверить с документацией Tauri 2.12 на вехе M5 (сейчас не проверено).
-- **Capabilities:** только нужные команды наших плагинов и диалог выбора файла; никакого доступа к `fs` из интерфейса, никакого `shell`, `http`.
-- **Сеть:** окно не загружает внешние адреса; навигация на внешние ссылки запрещена (ссылка на GitHub в «О проекте» открывается в системном браузере по списку разрешённых).
-- **Данные в интерфейсе:** ключи и тексты из игры показываются только через `textContent`; в `about.ts` уже есть `escapeHtml` с тестом.
-- **Видео:** воспроизводится через `blob:`-адрес из данных, которые дало ядро; вебвью должен уметь Theora (на Linux зависит от системных пакетов, не проверено).
+## 4. The Tauri app
 
-## 5. Уровни тестов
+- **CSP** in `tauri.conf.json`, as it is (checked 2026-12-06): `default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost blob:`. `blob:` in `connect-src` is needed because three.js reads the embedded pictures of glTF with `fetch` on a `blob:` address (without it models are white; since 0.1.88). There is no `unsafe-eval`; `style-src` has `unsafe-inline`, which the original proposal did not have (to be reviewed). The text is still to be compared with the Tauri 2.12 documentation (not checked).
+- **Capabilities:** `crates/desktop/capabilities/default.json` exists; the aim is only the commands of our plugins and the file dialog, no `fs` access from the interface, no `shell` or `http` (the contents of the file were not re-read in this pass).
+- **Network:** the window does not load external addresses; navigation to external links is forbidden (the GitHub link in "About" opens in the system browser from an allow-list).
+- **Data in the interface:** keys and texts from the game are shown only through `textContent`; `about.ts` already has `escapeHtml` with a test.
+- **Video:** played through a `blob:` address from data that the core gave; the webview must handle Theora (on Linux it depends on system packages, not checked).
 
-| Уровень | Что | Где запускается | Статус |
+## 5. Test levels
+
+| Level | What | Where it runs | Status |
 | --- | --- | --- | --- |
-| 1. Синтетические | маленькие входы, собранные в коде теста (валидные, обрезанные, повреждённые, гигантские заголовки) | локально и CI, `cargo test` | есть только smoke на M0 |
-| 2. Свойства | `proptest`: «любой байтовый массив не роняет разбор»; «запись потом чтение даёт исходное» | CI | не начато |
-| 3. Fuzz | `cargo fuzz` (0.13.2, 2026-06-09) для каждого читателя по мере появления | ночной запуск, без обязательного результата на ветку | не начато |
-| 4. Снимки вывода | `insta` (1.49.0): вывод `adv` на синтетических входах и JSON-схемы | CI | не начато |
-| 5. Внешние образцы | реальные файлы из `ADV_SAMPLES`: «каждый элемент разобран, остатка нет» | только у вас (файлы не в репозитории) | план |
-| 6. Сравнение с эталоном | результат сравнивается с выводом другого инструмента (например, MIT-проект для баз и текстур) на тех же образцах | только у вас | план |
-| 7. Интерфейс | `vitest`: i18n, `escapeHtml`, форматирование; `playwright` (1.65.0) — экраны с подменой IPC | CI | `vitest`: 11 тестов (проверено); `playwright`: не начато |
-| 8. Скрипты | `node --test`: охранник, `check-repo` | CI | 41 тест (проверено) |
+| 1. Synthetic | small inputs built in the test (valid, truncated, damaged, huge headers) | locally and CI, `cargo test` | in use: 287 tests in `adv-core`, 41 in `adv-session`, 2 in `adv-desktop` (checked 2026-12-06) |
+| 2. Properties | `proptest`: "no byte array makes the parser crash"; "write then read gives the original" | CI | not started (roadmap R-4) |
+| 3. Fuzz | `cargo fuzz` for every reader as it appears | a nightly run, no required result per branch | not started (roadmap Q-6) |
+| 4. Output snapshots | `insta`: the output of `adv` on synthetic inputs and the JSON schemas | CI | not started |
+| 5. External samples | real files from `ADV_SAMPLES`: "every element parsed, no remainder" | only on your machine (the files are not in the repository) | in use: `scripts/local/samples-test` |
+| 6. Comparison with a reference | the result is compared with the output of another tool (for example an MIT project for databases and textures, vgmstream for sound) on the same samples | only on your machine | in use for sound (Vorbis, CELT, IMA) |
+| 7. Interface | `vitest`: i18n, `escapeHtml`, formatting; `playwright`: screens with IPC replaced | CI | `vitest`: 55 tests (checked 2026-12-06); `playwright`: not started |
+| 8. Scripts | `node --test`: the guard, `check-repo`, `version`, `third-party` | CI | 45 tests (checked 2026-12-06) |
 
-Правило: новый читатель не принимается без уровней 1 и 2; перевод формата в `verified` требует уровня 5.
+Rule: a new reader is not accepted without levels 1 and 2; moving a format to `verified` needs level 5.
 
-## 6. Бюджеты скорости и памяти (предложение, не измерено)
+## 6. Speed and memory budgets (proposal, not measured)
 
-| Операция | Цель |
+| Operation | Target |
 | --- | --- |
-| Открыть папку клиента и показать список файлов | до 2 с на обычном SSD (читается только центральный каталог каждого пака) |
-| Поиск по именам файлов | меньше 100 мс на миллионе записей |
-| Разбор `.loc` на 300 000 элементов | меньше 1 с, без пика памяти выше двукратного размера файла |
-| Превью текстуры | меньше 200 мс для 2048 × 2048 |
-| Пакетный экспорт | скорость близка к скорости диска и CPU; память не растёт с числом файлов |
-| Отклик интерфейса при прокрутке списка | 60 кадров в секунду на миллионе записей (виртуализация) |
+| Open the client folder and show the list of files | up to 2 s on an ordinary SSD (only the central directory of every pak is read) |
+| Search by file names | under 100 ms on a million entries |
+| Parse a `.loc` with 300 000 items | under 1 s, with no memory peak above twice the file size |
+| Texture preview | under 200 ms for 2048 × 2048 |
+| Batch export | speed close to the speed of the disk and CPU; memory does not grow with the number of files |
+| Interface response when scrolling a list | 60 frames per second on a million entries (virtualisation) |
 
-Для проверки нужны `criterion` (0.8.2, 2026-02-04) и реальные паки: без них эти числа не проверяемы.
+Checking needs `criterion` and real paks: without them these numbers cannot be verified. The only measurement made so far is the decoding speed of CELT and Vorbis (`docs/CHANGELOG.md`, 0.1.94).
 
-## 7. Матрица CI
+## 7. CI matrix
 
-| Задача | ОС | Статус |
+| Job | OS | Status |
 | --- | --- | --- |
-| `cargo fmt`, `clippy -D warnings`, `cargo test` | Windows, Linux | `ci.yml` есть, ни разу не запускался |
-| `npm run typecheck`, `npm test`, `npm run build` | Linux | то же |
-| `check-repo`, `guard` тесты | Linux | `security.yml`, не запускался |
-| `cargo deny`, `cargo audit`, `npm audit` | Linux | `security.yml`; локально прошёл только `cargo deny` |
-| Сборка оболочки Tauri и установщика | Windows, Linux | веха M5–M11 |
-| Fuzz (ночной) | Linux | после первых читателей |
-| SBOM (`cargo-cyclonedx` 0.5.10, 2026-11-06) и аттестация сборки | Linux | веха M11 |
+| `cargo fmt`, `clippy -D warnings`, `cargo test` | Windows, Linux | in `ci.yml` (matrix over the two systems; checked 2026-12-06) |
+| `npm run typecheck`, `npm test`, `npm run build` | Linux | in `ci.yml` |
+| `check-repo`, the guard tests, `third-party check`, `version check` | Linux | `security.yml` |
+| `cargo deny`, `cargo audit`, `npm audit` | Linux | `security.yml` |
+| Build of the Tauri shell and an installer | Windows, Linux | milestone M5 and later; no release workflow yet (roadmap Q-4) |
+| Fuzz (nightly) | Linux | after the first readers (roadmap Q-6) |
+| SBOM and build attestation | Linux | roadmap Q-4 |
 
-Если версии GitHub Actions в воркфлоу устареют по правилу «этого года», Dependabot предложит обновления (упущение G-07).
+Actions are pinned by tag, not by SHA (roadmap Q-8). If the versions of the GitHub Actions in the workflows become out of date by the rule "of this year", Dependabot proposes updates.
 
-## 8. Что не решено
+## 8. Open questions
 
-- Какой у нас порог «подозрительного» коэффициента сжатия: 2000 : 1 — угаданное число, нужны реальные паки.
-- Нужно ли вести журнал операций в приложении (кто, что, куда извлёк); заимствовано из аудита ядра, для однопользовательской программы скорее ненужен (предложение: без журнала, только `manifest.json` для `adv verify`).
-- Подпись бинарников Windows: сертификат платный; без него SmartScreen будет предупреждать при запуске.
+- What is our threshold for a "suspicious" compression ratio: 2000 : 1 is a guessed number, real paks are needed.
+- Whether the app needs an operation journal (who extracted what and where); borrowed from the audit of the core, for a single-user program it is probably not needed (proposal: no journal, only `manifest.json` for `adv verify`; roadmap R-1 builds the manifest).
+- Signing of Windows binaries: a certificate costs money; without it SmartScreen will warn at launch.

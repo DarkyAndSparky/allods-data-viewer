@@ -85,29 +85,29 @@ stream that inflates to **703 896 034 bytes**.
   have are in other databases (the client has one `.bin` per map and probably per
   model group); their names are still to be found.
 
-## Тип корневого объекта (проверено, 0.1.8)
+## Type of the root object (checked, 0.1.8)
 
-Запись таблицы правок (чанк 4) с адресом, равным dbId объекта, видом 0 (`data & 3`) и установленным битом 2 («external») несёт тип объекта: её второе слово есть индекс в списке структур (чанк 2). Проверено на pack.rus.bin (LocalizedResources), Maps_ZoneContested4.bin (MapRegion, MapResource, TerrainPackInfo) и главной pack.bin (MediaSystemRoot, GameMechanics, Texture и др.). Записи вида 3 хранят смещения внутри образа данных, не индексы структур.
+A record of the fixes table (chunk 4) whose address equals the dbId of the object, with kind 0 (`data & 3`) and the bit 2 ("external") set, carries the type of the object: its second word is an index into the list of structures (chunk 2). Checked on pack.rus.bin (LocalizedResources), Maps_ZoneContested4.bin (MapRegion, MapResource, TerrainPackInfo) and the main pack.bin (MediaSystemRoot, GameMechanics, Texture and others). Records of kind 3 hold offsets inside the data image, not indices of structures.
 
-## Объект Texture в образе данных (гипотеза, 0.1.8+)
+## The Texture object in the data image (hypothesis, 0.1.8+)
 
-Объект `Texture` занимает 160 байт. Проверено на пяти текстурах `World/Generic/Water/Textures/*` главной pack.bin (dbId 364999776 + k·160). Слова u32 со смещения 120, по два на 8 байт:
+A `Texture` object takes 160 bytes. Checked on five textures `World/Generic/Water/Textures/*` of the main pack.bin (dbId 364999776 + k·160). The u32 words from the offset 120, two per 8 bytes:
 
-| смещение | слово | что в образцах |
+| offset | word | what the samples show |
 |---|---|---|
-| +120 | A | 512, 512, 128, 512, 512; совпадает с E |
-| +124 | B | всегда −1 (похоже на `mipSW`, «по умолчанию») |
-| +128 | C | 4, 8, 6, 8, 8 (похоже на `mipsNumber`) |
-| +132 | D | всегда 1 (похоже на `generateMipChain`) |
-| +136 | E | ширина (512, 512, 128, 512, 512) |
-| +140 | F | высота (32, 512, 128, 512, 512) |
-| +144 | G | тип: 2 (DXT5) у Fresnel, Ring, Wave, WaveDiffuse; 0 (DXT1) у Noise; значения enum `TextureElementType`: DXT1=0, DXT3=1, DXT5=2, RGBA=3, L8=4, D24=5, D16=6 |
-| +148 | H | совпадает с F |
-| +152 | байты | флаги (`disableLODControl`, `alphaTex` и др.) |
+| +120 | A | 512, 512, 128, 512, 512; equals E |
+| +124 | B | always −1 (looks like `mipSW`, "default") |
+| +128 | C | 4, 8, 6, 8, 8 (looks like `mipsNumber`) |
+| +132 | D | always 1 (looks like `generateMipChain`) |
+| +136 | E | width (512, 512, 128, 512, 512) |
+| +140 | F | height (32, 512, 128, 512, 512) |
+| +144 | G | type: 2 (DXT5) for Fresnel, Ring, Wave, WaveDiffuse; 0 (DXT1) for Noise; values of the enum `TextureElementType`: DXT1=0, DXT3=1, DXT5=2, RGBA=3, L8=4, D24=5, D16=6 |
+| +148 | H | equals F |
+| +152 | bytes | flags (`disableLODControl`, `alphaTex` and others) |
 
-Не проверено: какое из пар (A, E) и (F, H) есть `width`/`realWidth`, `height`/`realHeight`: во всех образцах они равны. Нужны текстуры с размерами не степени двойки (UI-атласы, `realWidth` ≠ `width`). Порядок полей в памяти не совпадает с `ChunkID` из types.xml (там ещё `alphaTex` и `binaryFileSize`).
+Not checked: which of the pairs (A, E) and (F, H) is `width`/`realWidth`, `height`/`realHeight`: in all samples they are equal. Textures with sizes that are not powers of two are needed (UI atlases, `realWidth` ≠ `width`). The order of the fields in memory does not match `ChunkID` of types.xml (which also has `alphaTex` and `binaryFileSize`).
 
-Дополнение: в `pack.rus.bin` 1122 объекта `Texture` (типы всех объектов видны по записям-меткам, см. выше). Во всех A = E и F = H; B = −1 всегда; C от 6 до 9 (на 1–2 меньше log2 размера); D принимает значения 1, 2, 3, 5 (не булево, возможно `mipSW`); G = 0 или 2 (DXT1 или DXT5). Размеры не степени двойки в этой базе не встречаются, поэтому пары width/realWidth остаются неразличимыми.
+Addition: `pack.rus.bin` has 1122 `Texture` objects (the types of all objects are visible from the tag records, see above). In all of them A = E and F = H; B = −1 always; C is from 6 to 9 (1 to 2 less than log2 of the size); D takes the values 1, 2, 3, 5 (not a boolean, possibly `mipSW`); G = 0 or 2 (DXT1 or DXT5). Sizes that are not powers of two do not occur in this database, so the pairs width/realWidth remain indistinguishable.
 
 ## Cloud Pirates 1.5: the full master database (2026-11-18)
 

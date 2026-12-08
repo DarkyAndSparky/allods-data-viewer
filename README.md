@@ -5,7 +5,7 @@
 Open source viewer, extractor and converter for the resources of the Allods Online game client:
 archives, localization, textures, audio, video and models.
 
-> Status: version 0.1.100, early development. Milestones M0 to M2, M5 (desktop app) and M7 (model export) are done; audio, video, resource databases, materials, the 3D viewer and animations are partial; packing (M10), map viewing (M12) and scene export (M13) are not started. Several format decoders (model geometry, skeletal animation, maps, materials) are `draft`: what each format reads and how far it is verified is listed in [docs/formats/README.md](docs/formats/README.md). Plan and per-milestone status: [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: version 0.1.102, early development. Milestones M0 to M2, M5 (desktop app) and M7 (model export) are done; audio, video, resource databases, materials, the 3D viewer and animations are partial; packing (M10), map viewing (M12) and scene export (M13) are not started. Several format decoders (model geometry, skeletal animation, maps, materials) are `draft`: what each format reads and how far it is verified is listed in [docs/formats/README.md](docs/formats/README.md). Plan and per-milestone status: [docs/ROADMAP.md](docs/ROADMAP.md).
 > Русская версия: [README.ru.md](README.ru.md).
 
 ## Goals
@@ -26,7 +26,7 @@ archives, localization, textures, audio, video and models.
 | `crates/desktop` | the desktop app (Tauri 2), a thin shell over `session`; no format code |
 | `web/` | TypeScript UI (Vite, Three.js), shown in the Tauri window |
 | `scripts/` | `ci/` repository checks, version and licence tools; `dev/` developer helpers; `local/` scripts you run on your machine (`.ps1` for Windows, `.sh` twins): checks, run the app, tests on real packs, client reports |
-| `docs/` | roadmap, architecture, format notes, change log |
+| `docs/` | map in `docs/README.md`: roadmap, status, guides (install, verify a build, samples), format notes, decisions, references, change log |
 
 ## Install and build (Windows and Linux)
 

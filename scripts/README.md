@@ -13,7 +13,7 @@ Run everything from the repository root. Node scripts need Node.js 26 or newer.
 | `check-repo.mjs` | fails when a tracked file looks like game data, a font or a secret, or is larger than 2 MB | `node scripts/ci/check-repo.mjs` |
 | `version.mjs` | `get`, `check`, `set X.Y.Z`: reads or writes the version in every file that repeats it; `check` fails on a mismatch | `node scripts/ci/version.mjs check` |
 | `third-party.mjs` | `generate` writes `docs/THIRD-PARTY.md` and `web/src/third-party.json` from the Rust and npm dependencies; `check` fails when they are out of date or a direct dependency has no purpose in `third-party-purpose.json` | `node scripts/ci/third-party.mjs check` |
-| `*.test.mjs` | tests of the three scripts above | `node --test scripts/ci/` |
+| `*.test.mjs` | tests of the three scripts above | `node --test "scripts/ci/*.test.mjs"` |
 
 ## `dev/`
 

@@ -421,7 +421,7 @@ Elf_female/
 
 ## 8. Какие образцы нужны от владельца
 
-Имена и размеры, не содержимое для репозитория (как в `SAMPLES_REQUEST.md`):
+Имена и размеры, не содержимое для репозитория (как в `guide/samples.md`):
 
 1. Клиент 1.1.02.0: `Bin.pak` (в нём `Bin/pack.bin`), один `Geometry`+`SkeletalAnimation` персонажа, один `Texture`, `LocPack.rus` (по возможности).
 2. Клиент 18.0: по одному `Geometry`, `SkeletalAnimation`, `Material` и их записи в базе (если база содержит имена).

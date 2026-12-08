@@ -1,0 +1,181 @@
+# `adv` command line reference
+
+`adv` is the command line tool of Allods Data Viewer. Run it as `cargo run -p adv-cli -- <command> ...` or as the built
+`target/release/adv` (`adv.exe` on Windows). Without arguments it prints `Allods Data Viewer <version> (core <version>)`.
+Written on 2026-12-06 for version 0.1.101 from the output of the program (see "How this was checked" at the end).
+What the app can do that the CLI cannot, and the reverse: [STATUS.md](STATUS.md) section 4.
+
+## Rules that hold for every command
+
+- **Reads only.** No command changes or deletes a game file. Commands that write (`extract`, `audio export`, `bev --unpack`,
+  `loc dump -o`, `tex convert`, `geom glb`, `geom obj`, `db find -o`) write new files at the path you give.
+- **Streams.** The result goes to stdout; warnings and errors go to stderr. An error is one line: `error: <path>: <reason>`.
+- **Exit codes.** `0` success; `1` an error (the message is on stderr), or a check that found problems (`verify`), or a stream
+  that failed (`audio export`); `2` a partial result: `extract` skipped, kept or failed some entries, or `info --json` reported
+  skipped entries. A closed pipe (`adv list x.pak | head`) is not an error.
+- **Compressed input.** Files that the game stores as a zlib stream (`.loc`, `.bsb`, `.bev`, databases, texture and geometry
+  `.bin`) can be given as they are or already inflated; the commands detect it.
+- **`--json`.** Where a command has it, it prints one JSON document with `"schema": 1`; fields are not removed within one schema number.
+- **Patterns.** `--filter` takes `*` as "any characters" (not a regular expression) and is matched against the whole path.
+- **Paths.** Entry paths use `/`. Names that Windows forbids are renamed on extraction (reported as `renamed for this platform`).
+
+| Code | Meaning |
+|---|---|
+| 0 | done |
+| 1 | an error; or `verify` found a problem; or some streams of `audio export` failed |
+| 2 | partial: `extract` (some entries skipped, kept because they exist, or failed); `info --json` with skipped entries |
+
+## Archives
+
+### `adv info <PAK> [--json]`
+Summary of a `.pak` (any zip). **Input:** an archive. **Output:** `File`, `Entries`, `Total size` (unpacked, bytes),
+`Skipped` (entries that could not be listed, each named on stderr). With `--json`: `{entries, file, schema, skipped[], total_size}`.
+**Exit:** 0 (with `--json`: 2 if anything was skipped).
+```
+$ adv info T.pak
+File: T.pak
+Entries: 4
+Total size: 216 bytes
+Skipped: 0
+```
+
+### `adv tree <PAK> [--dir DIR] [--depth N]`
+The directory tree with file counts and a guessed kind of each file (`text`, `other`, ...). **Options:** `--dir` start
+folder (`/` between names), `--depth` levels to print (default 2). **Exit:** 0.
+```
+$ adv tree T.pak --dir Data --depth 1
+sub/  (1 files)
+x.bin  [other]
+```
+
+### `adv list <PAK> [--filter PATTERN] [--long] [--sort name|size] [--json]`
+One entry path per line. `--long` adds, in columns: size, packed size, CRC32, method. `--sort size` puts the largest first.
+`--json` gives `{entries: [{crc32, method, packed, path, size}]}`. **Exit:** 0.
+```
+$ adv list T.pak --long
+         171          176 09D2512D Deflate Bin/pack.rus.loc
+```
+
+### `adv verify <PATH>`
+Checks the CRC32 of every entry of a pak, or of every `.pak` in a folder **and its subfolders**. **Output:** `Verified: N, problems: M`;
+each problem on stderr. **Exit:** 0 when `M` is 0, otherwise 1.
+
+### `adv extract <PAK> -o <DIR> [--filter PATTERN] [--raw] [--overwrite] [--flat]`
+Writes the entries into a folder, keeping their paths. The second zlib layer that `.pak` entries often carry is removed unless
+`--raw` is given. Existing files are kept unless `--overwrite`. `--flat` writes every file into `DIR` without subfolders (later
+files with the same name are reported as existing). Writes are atomic (a temporary file is renamed) and never leave the folder.
+**Output (stdout):** `Extracted: A, kept existing: B, failed: C`; on stderr: `exists, kept: <path>`, `renamed for this platform: <path>`,
+`failed <path>: <reason>`, `skipped <name>: <reason>`. **Exit:** 0 when everything was written; **2** when anything was kept, failed or skipped.
+```
+$ adv extract T.pak -o out          # first run: exit 0
+$ adv extract T.pak -o out          # again: "kept existing: 4", exit 2
+$ adv extract T.pak -o out --overwrite
+```
+
+### `adv search <PATH> <QUERY> [--keys] [--limit N]`
+Case-insensitive search in `.loc` texts (or keys with `--keys`) in a file, a pak or a folder (a folder is searched with its subfolders). **Input:** `PATH` is a `.loc`, a pak
+or a folder. **Output:** one hit per line: `<file>[!<entry>]<TAB><id><TAB><key><TAB><text>`. `--limit` stops after N hits (default 100).
+No hit is not an error: it prints nothing and exits 0. **Exit:** 0.
+```
+$ adv search T.pak ok
+T.pak!Bin/pack.rus.loc	1	UI/Button.Ok.txt	OK
+```
+By default the query is looked for in the texts; with `--keys` in the keys. The same word can match one and not the other.
+
+## Localization
+
+### `adv loc dump <FILE> [--entry ENTRY] [--format csv|tsv|json] [-o FILE] [--bom]`
+Prints every item of a `.loc`. **Input:** a `.loc` (plain or zlib); with `--entry`, a pak and the entry inside it. **Output:** the
+columns `id`, `key`, `text`. `csv` uses CRLF and quotes as RFC 4180; `tsv` writes `\r` and `\n` inside a text as the two characters;
+`json` is `{items: [{id, key, text}]}`. `-o` writes a file instead of stdout; `--bom` starts the file with a UTF-8 byte order
+mark (for Excel). Both `.loc` layouts are read. **Exit:** 0, or 1 on a damaged file.
+
+## Sound
+
+### `adv audio list <FILE>`
+Lists the streams of an FSB4 or FSB5 bank (`.fsb`, or a `.bsb`, which is zlib wrapped). **Output:** `Streams: N (FSB5 version 1, codec mode 15)`,
+then per stream: number, sample rate, channels, duration, name. **Exit:** 0.
+```
+$ adv audio list Bank5.0.bsb
+Streams: 1 (FSB5 version 1, codec mode 2)
+   1   22050 Hz  1ch      0.09 s  PlaceHolder
+```
+
+### `adv audio export <FILE> -o <DIR> [--format wav|mp3] [--vgmstream PATH]`
+Decodes every stream to a file in `DIR` (`<name>_<n>.wav`, or `.mp3`). Built-in decoders: Vorbis, CELT (any channel count), IMA ADPCM,
+PCM 16 bit (see [formats/vorbis-fsb.md](formats/vorbis-fsb.md)); other codecs give an error that names the codec. `mp3` is 320 kbps
+(160 kbps up to 24 kHz). `--vgmstream` (or the environment variable `ADV_VGMSTREAM`) uses that `vgmstream-cli` instead; it is the way to
+decode a codec we do not have. **Output:** `Decoded N stream(s) to <DIR>`; each failed stream on stderr. Existing files in `DIR`
+are overwritten. **Exit:** 0; 1 when a stream failed or the external tool is missing (`cannot run ...: install vgmstream-cli and pass --vgmstream`).
+
+### `adv bev <FILE> [--json] [--unpack PATH]`
+Reads an FMOD event project (`.bev`, FEV1): project name, format version, wave banks, categories, event groups and events, the names
+found in the file, wave file names and the sound definitions with their playlists (see [formats/fev1.md](formats/fev1.md)). **Output:**
+sections `Project`, `Format version`, `Wave banks`, `Categories`, `Events`, `Names`, `Wave files`, `Sound definitions`. `--json` has
+the same data (events with their numbers, `soundDefs`). `--unpack PATH` also writes the inflated file; **an existing file is not
+overwritten** (exit 1, `File exists`). **Exit:** 0, or 1.
+
+## Textures and pictures
+
+### `adv tex info <FILE>`
+Shows the mip levels of a texture `.bin` (and its `.hi.bin` if present) and the guessed sizes. **Output:** `Levels: N`, per level
+`mip <id>: <bytes> bytes`, the guessed format and candidate sizes (`WxH, ...`), then either `From .xdb: WxH (used WxH), format, N mip(s)`
+or `No .xdb next to the file: width, height and format must be given with --size and --dxt.` **Exit:** 0, or 1.
+
+### `adv tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N]`
+Converts a texture to PNG (one level; `--mip`, default the largest) or DDS (all levels). The `.bin` stores no size or format, so
+they come from, in order: `--size` and `--dxt`; the `.xdb` next to the file; `--db` (a resource database; found by file name or
+`--db-id`; see `adv db textures`); otherwise they are **guessed** from the data size (`--index N` picks another candidate from the
+list `adv tex info` prints; `--tdb` is the community size list `textures_database.bin`). `--crop` cuts a PNG to the used picture.
+**Output:** the file. **Exit:** 0, or 1.
+
+## Models and animation
+
+### `adv geom info <FILE> [--stride N]`
+Reads a geometry `.bin` (`X.(Geometry).bin`). **Output:** `Vertices: N (stride S bytes)`, `Triangles`, `Block after the indices`, bones and
+`Vertices with bone weights: A of B`. The vertex size is guessed (24, 28, 32 or 36); `--stride` sets it. **Note:** the guess accepts
+any data of a plausible size; a wrong file can give a plausible answer (see "Rough edges").
+
+### `adv geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin]` and `adv geom obj <FILE> -o <OUT.obj> [--stride N]`
+Write the model as glTF binary (with the skeleton, and one animation when `--anim` names a `X.(SkeletalAnimation).bin` of the same
+model) or as Wavefront OBJ (geometry only). **Output:** `Wrote <OUT>`. **Exit:** 0, or 1.
+
+### `adv anim <FILE> [--json]`
+Reads an animation clip. **Output:** `Frame rate: R per second`, `Frames: N (S s)`, `Bones: N` with their names, `Material tracks: N`
+with `name  (channels)`. **Exit:** 0, or 1.
+
+### `adv blobs <FILE>`
+Lists the blocks of a geometry, animation or map chunk file. **Output:** a header `id	offset	size` and one tab separated row per blob.
+
+## Resource databases
+
+All take a database file (`pack.bin` and similar, a zlib stream); `adv db find` finds them inside paks first.
+
+| Command | What it prints |
+|---|---|
+| `adv db info <FILE>` | the version, the struct types (`Struct types (N):` and one per line) and sizes |
+| `adv db packs <FILE>` | the `.pak` files the database refers to, one per line |
+| `adv db find <PATHS...> [-o DIR]` | for every database found by signature in the given paks or in the `.pak` files directly inside the given folders (**not** subfolders; unlike `verify` and `search`): `pak<TAB>entry<TAB>size<TAB>signature (hex)<TAB>client` on stdout, `N database(s) in M pak file(s)` and warnings (`cannot open ...`) on stderr; `-o` also copies them, one subfolder per pak. The client is `unknown` when the signature is not in the registry |
+| `adv db textures <FILE> [--filter P] [--json]` | the `Texture` objects: type, size, mips |
+| `adv db list <FILE> [--filter P] [--json]` | the named resources with their database ids |
+| `adv db sound <FILE> [--filter P]` | the character sounds (`CharacterSoundVariation`) and sound projects: name, events file, banks (32-bit layout only) |
+
+**Exit:** 0, or 1.
+
+## Rough edges found while writing this
+
+These are facts about today's behaviour, kept here so that nobody is surprised; each is a small fix on the roadmap (D-4).
+
+1. `adv loc dump x.pak` without `--entry` fails with `limit exceeded: 2924717165018152964 items does not fit the file`; the message should say that this is an archive.
+2. `adv info x.pak` (text) exits 0 when entries were skipped, but `adv info --json` exits 2.
+3. `adv geom info` accepts any file: the stride guess made `Vertices: 4 (stride 28 bytes)` out of a `.loc` file.
+4. Existing output is handled differently: `extract` keeps it (exit 2) unless `--overwrite`, `bev --unpack` refuses (exit 1), `audio export`, `tex convert`, `geom glb`, `geom obj` and `loc dump -o` overwrite silently.
+5. `adv audio list` and `audio export` print the codec of the bank as a number only in the header line.
+
+## How this was checked
+
+The commands of the sections Archives, Localization, Sound (`list`, `export` including `--format mp3` and a missing `--vgmstream`) and `bev` were run
+on 2026-12-06 with the release build of 0.1.101 on a synthetic pak and `.loc` (built for this purpose), a real `Bank.bsb` of client 5.0 and a
+real `.bev`; the outputs and exit codes above are what they printed. `tex`, `geom glb`, `geom obj`, `anim`, `blobs` and the `db` commands
+were **not run on real data** here (no sample at hand): their descriptions come from the help text and the source, and only the error
+paths (a wrong file gives `error: <file>: invalid format: ...` and exit 1) were run.

@@ -5,6 +5,41 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.102
+
+Documentation only.
+
+### Added
+- **`docs/CLI.md`: the reference of the `adv` command line**: rules for all commands (reads only, streams, exit codes, compressed input, `--json`, patterns), then every command with its purpose, input, output, options, exit codes and an example, and a list of rough edges found while writing it. It replaces `CLI-AND-APP.md`, which mixed commands that exist with proposals that were never built (it is in `archive/`; the wanted proposals are roadmap items).
+- Roadmap: D-1 is written except the drift test; **D-4** (fix the rough edges) added.
+
+### Verified
+- The commands of the sections Archives, Localization, Sound and `bev` were run with the release build of 0.1.101 on a synthetic pak and `.loc` built for the purpose, a real `Bank.bsb` of client 5.0 and a real `.bev`: the outputs, the exit codes (`extract` twice gives 0 then 2; `verify`; a missing file gives 1) and the behaviour of existing output are what the document says. Corrections made after running: `list --sort size` puts the largest first; `verify` and `search` read subfolders, `db find` does not.
+- All links resolve; the checks of the repository pass.
+
+### Not verified
+- `tex`, `geom glb`, `geom obj`, `anim`, `blobs` and the `db` commands were not run on real data (no sample here): their descriptions come from the help text and the source; only their error path was run.
+- The five rough edges are observations of the current build, not yet fixed.
+
+## 0.1.101
+
+Documentation, one script change.
+
+### Changed
+- **Translated to English** (it was Russian): `formats/archives.md`, `svg.md`, `vorbis-fsb.md`, `texture-heuristics.md`, the Russian parts of `geometry-bin.md` and `bin-db.md`, `VERSIONING.md`, `DEPENDENCIES.md`, `SECURITY-AND-QUALITY.md`. Where a statement could be checked against the code it was corrected during the translation (stated in the file): the real `Limits`, the real CSP, the test counts, which dependencies are in the project and their current versions, `ffmpeg` is used only to make test videos, `rayon` and `proptest` are not in the project.
+- **Guides in `docs/guide/`**: `install.md` (the English half of the old root `INSTALL.md`), `install.ru.md` (its Russian half, kept as a translation), `verify-a-build.md` (the old `BUILD-WINDOWS.md` without the parts that repeat `install.md` and `scripts/README.md`, plus the database search and the file list of `COLLECT-SAMPLES.md`), `samples.md` (the old `SAMPLES_REQUEST.md`). The four old files are removed; the references are fixed. `docs/COLLECT-SAMPLES.md` referred to the old name `pakscope`.
+- `CORE-DESIGN.md` is in `docs/archive/`; the rules that the code follows are in `ARCHITECTURE.md` ("Core rules"); the old text proposed things that were never built (a `Cancelled` error, `rayon`, long path prefixes).
+- `VERSIONING.md` no longer carries a second list of versions (it repeated this file).
+- **`docs/README.md`**: a map of the documentation (kind of each document, and the exceptions to "English only").
+- `scripts/ci/version.mjs` no longer stamps the version into a heading of the build guide (that heading is gone); the version tests pass.
+
+### Verified
+- All markdown links resolve; no Cyrillic is left outside `archive/`, the two translations, `PORTING-PLAN.md`, `CLI-AND-APP.md`, `CHANGELOG.md` and the interface strings, except literal data: the game folder name `Аллоды Онлайн` and a search word in the command examples, and the sample text in `server-version.md`; the 45 tests of the Node scripts and the checks of the repository pass. Found while checking: `scripts/README.md` gave `node --test scripts/ci/`, which fails on Node 22; it now gives the quoted glob (`"scripts/ci/*.test.mjs"`). CI runs the guard, `check-repo` and `version` tests but not `third-party.test.mjs` (roadmap Q-8).
+
+### Not verified
+- The translations were not read by a second person. `PORTING-PLAN.md` and `CLI-AND-APP.md` are still Russian (see roadmap Q-10 and D-1).
+- The PowerShell commands in `verify-a-build.md` and `samples.md` were carried over, not run.
+
 ## 0.1.100
 
 Documentation only.

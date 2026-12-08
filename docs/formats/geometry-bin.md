@@ -144,9 +144,9 @@ and `M` is its rotation in model space. Evidence:
   to 1e-5 (AirElemental 2799 vertices, Anakonda 1290). That check is circular for the matrices
   (they are built to cancel) and only proves the file is consistent; the two bullets above are the real evidence.
 
-## Матрицы костей с масштабом, модели 18.0 (verified на `Mirianna`, 2026-11-23)
+## Bone matrices with scale, models of 18.0 (verified on `Mirianna`, 2026-11-23)
 
-В `Mirianna.(Geometry).bin` (клиент 18.0, 99 костей) у 89 костей строки сохранённой матрицы имеют длину 0,8333 (то есть `1/1,2`; определитель 0,5787), у остальных (`Slot_*`, `Global`, `transform*`, `VisualSceneNode`) длина 1. Положение кости в мировом пространстве получается как обратная к `[m^T | p]`: `[m / s² | -m·p / s²]`, где `s` — длина строки; у моделей 7.0 `s = 1`, формула совпадает с прежней. Локальный перенос равен `R_p^T (w - w_p) / a_p`, масштаб узла равен `a / a_p` (`a = 1/s`). Сверка: перенос локальной позы покоя совпал с первым кадром клипа `Mirianna.Idle` у костей `ClothBack1_6_R`, `Spine2`, `Breast_L`, `RightArm`, `Global` (до четырёх знаков), у `Twist_L` (длина строки 0,815, не 0,833) не совпал (0,5866 против 0,4866). До правки клип этой модели отвергался («клип не подходит к скелету»), теперь экспорт `.glb` с анимацией проходит для `Idle`.
+In `Mirianna.(Geometry).bin` (client 18.0, 99 bones) the rows of the stored matrix of 89 bones have the length 0.8333 (that is `1/1.2`; determinant 0.5787), and the rest (`Slot_*`, `Global`, `transform*`, `VisualSceneNode`) have the length 1. The position of a bone in world space is the inverse of `[m^T | p]`: `[m / s² | -m·p / s²]`, where `s` is the length of a row; in models of 7.0 `s = 1`, and the formula agrees with the earlier one. The local translation is `R_p^T (w - w_p) / a_p`, the scale of a node is `a / a_p` (`a = 1/s`). Cross-check: the translation of the local rest pose matched the first frame of the clip `Mirianna.Idle` for the bones `ClothBack1_6_R`, `Spine2`, `Breast_L`, `RightArm`, `Global` (to four digits); for `Twist_L` (row length 0.815, not 0.833) it did not match (0.5866 against 0.4866). Before the fix the clip of this model was rejected ("the clip does not fit the skeleton"); now the `.glb` export with animation passes for `Idle`.
 
 ## Blob list (2026-11-17, verified on 295 sample files)
 
@@ -159,65 +159,65 @@ offsets), the sub-meshes (model elements with vertex and index ranges per LOD) a
 material to texture binding are **not in the `.bin`**; they are in the database record. See
 [../TOOLS-STUDY.md](../TOOLS-STUDY.md).
 
-## Запись Geometry в базе `pack.bin` (привязка материалов, draft)
+## The Geometry record in the `pack.bin` database (material binding, draft)
 
-Вершины, индексы и кости лежат в `.bin`, а элементы модели, материалы и текстуры описаны в записи Geometry в базе `pack.bin`. Подробные описания: [pack-bin-object-image.md](pack-bin-object-image.md) (образ данных, указатели), [pack-fixes.md](pack-fixes.md) (таблица Fixes), [common-material.md](common-material.md) (запись материала). Разделы ниже — журнал разбора по порядку; где они расходятся с этими тремя файлами, верны те файлы.
+Vertices, indices and bones are in the `.bin`, while the elements of a model, the materials and the textures are described in the Geometry record in the `pack.bin` database. Detailed descriptions: [pack-bin-object-image.md](pack-bin-object-image.md) (the data image, pointers), [pack-fixes.md](pack-fixes.md) (the Fixes table), [common-material.md](common-material.md) (the material record). The sections below are a log of the analysis in order; where they disagree with those three files, those files are right.
 
-### Первые образцы и что не было расшифровано
+### The first samples and what was not decoded
 
-Образцы: `World_Races_Folk`, `World_Races_Goblin`, `World_Races_Historian`, `Solo_Creatures_Turret.Mini` и `Solo_Creatures_AstralTurret_solo.Mini`. В паках рядом лежат `X.(Geometry).bin`, `X.(CollisionMesh).bin`, `X.(SkeletalAnimation).bin` и `Textures/*.(Texture).bin`; ни в одном `.bin` модели нет имён материалов или текстур (Turret: 3370 вершин, 7288 треугольников, 25 костей, хвост 3060 байт без строк).
+Samples: `World_Races_Folk`, `World_Races_Goblin`, `World_Races_Historian`, `Solo_Creatures_Turret.Mini` and `Solo_Creatures_AstralTurret_solo.Mini`. Next to each other in the paks are `X.(Geometry).bin`, `X.(CollisionMesh).bin`, `X.(SkeletalAnimation).bin` and `Textures/*.(Texture).bin`; no model `.bin` holds material or texture names (Turret: 3370 vertices, 7288 triangles, 25 bones, a 3060 byte tail without strings).
 
-В распакованном образе `pack.bin` (x64, 703 896 034 байта) есть записи, которые описывают элементы модели: в образе встречаются 7516 строк вида `…_psd_SG` (имя материала элемента, например `WaterFolk_House_Wall_psd_SG`), имена элементов (`Folk_House_02`, `Folk_House_01_Snow`, `Historian_Camp_Mattock_SG`) и рядом пары `u32` с диапазонами (начало, конец) вершин и индексов. Это совпадает с полями `ModelElement` в EditorTools V14 (`materialName`, `name`, `lods` с `indexBufferBegin/End`, `vertexBufferBegin/End`, `material.diffuseTexture`). Для `World_Races_Goblin` и `Solo_Creatures_Turret` строк в этой базе нет.
+In the unpacked image of `pack.bin` (x64, 703 896 034 bytes) there are records that describe the elements of a model: the image holds 7516 strings of the form `…_psd_SG` (the material name of an element, for example `WaterFolk_House_Wall_psd_SG`), the names of elements (`Folk_House_02`, `Folk_House_01_Snow`, `Historian_Camp_Mattock_SG`) and next to them pairs of `u32` with ranges (begin, end) of vertices and indices. This agrees with the fields of `ModelElement` in EditorTools V14 (`materialName`, `name`, `lods` with `indexBufferBegin/End`, `vertexBufferBegin/End`, `material.diffuseTexture`). For `World_Races_Goblin` and `Solo_Creatures_Turret` there are no strings in this database.
 
-Не расшифровано: смещения полей в x64-образе (в EditorTools только 32-битные раскладки), связь записи Geometry с файлом `.bin` (имя файла в записи не найдено; кандидат: совпадение суммарных диапазонов элементов с числом вершин и индексов файла), указатель `diffuseTexture` на запись Texture и имя файла текстуры по ней (таблица имён этой базы содержит 519 корней). Статус: `unknown`.
+Not decoded: the offsets of the fields in the x64 image (EditorTools has only 32 bit layouts), the link of the Geometry record to the `.bin` file (the file name was not found in the record; a candidate: the total ranges of the elements match the number of vertices and indices of the file), the pointer `diffuseTexture` to a Texture record and the name of the texture file through it (the name table of this database holds 519 roots). Status: `unknown`.
 
-### Объекты Geometry в образе данных (draft, 2026-11-23)
+### Geometry objects in the data image (draft, 2026-11-23)
 
-В `pack.bin` (x64) метки типов (`Database::type_tags`) дают 33 466 объектов `Geometry` (из 553 861 меток всех типов). Расстояние от метки до следующей метки у них от 648 до нескольких тысяч байт: например 648, 1320, 1424, 1608, 2000, 2120. Метка типа не обязательно покрывает все вложенные объекты (элемент `Folk_House_02` с именем и диапазонами лежит внутри области, помеченной как `Texture` размером 304 байта, то есть вложенные записи могут идти в области чужой метки). Голова Geometry в x64 содержит `f32`-значения (границы, масштабы) и пары равных `u64`-слов вида `(0x28, 0x28)`, `(0x140, 0x140)`: так, видимо, записаны массивы; смысл пар и привязка полей к `Geometry` из EditorTools V14 не подтверждены. Числа в записи элемента `Folk_House_02` (1050, 2046, 462, 960, …) не совпали с 508 вершинами и 881 треугольником файла `Folk_House_02.(Geometry).bin`, поэтому эта запись, вероятно, относится к другому файлу или поля читаются иначе. Статус: `unknown`.
+In `pack.bin` (x64) the type tags (`Database::type_tags`) give 33 466 `Geometry` objects (out of 553 861 tags of all types). The distance from a tag to the next tag is from 648 to a few thousand bytes for them: for example 648, 1320, 1424, 1608, 2000, 2120. A type tag does not necessarily cover all nested objects (the element `Folk_House_02` with its name and ranges lies inside an area tagged as `Texture` of 304 bytes, so nested records can sit in the area of another tag). The head of Geometry in x64 holds `f32` values (bounds, scales) and pairs of equal `u64` words such as `(0x28, 0x28)`, `(0x140, 0x140)`: this is apparently how arrays are written; the meaning of the pairs and the mapping of the fields to `Geometry` of EditorTools V14 are not confirmed. The numbers in the record of the element `Folk_House_02` (1050, 2046, 462, 960, …) did not match the 508 vertices and 881 triangles of the file `Folk_House_02.(Geometry).bin`, so this record probably belongs to another file or the fields are read differently. Status: `unknown`.
 
-### Geometry в 32-битной базе, первый разбор (draft, 2026-11-23)
+### Geometry in the 32 bit database, first analysis (draft, 2026-11-23)
 
-Образец: `Solo/World/Props/Models/SA_Balloon_Chest_Default.(Geometry).xdb` в `pack.bin` клиента 1.x (Cloud Pirates, 32-битный образ, 64 739 692 байта в распакованном виде, данные с 7 999 148). Корень по `db_id` 37 496 768 даёт голову Geometry в 400 байт (это совпадает с `StructSize(400)` для `Geometry` в раскладке EditorTools V7_0_00_76): с +32 шесть `f32` границ (правдоподобный AABB: 0.056 … 2.9), с +352 и далее пары `(rel, rel)` у пустых массивов. Сразу за головой лежат вложенные записи с инлайн-строками: имена узлов (`Baloon01`, `Baloon02`), имя материала элемента `SA_Balloon_Chest_Default_psd_SG` (+1264 от корня), имя элемента `Baloon_Chest` и путь эффекта `ASS/FX/World/SA_Pirate_Balloon`. Строка лежит вплотную после своей структуры, а не по указателю из головы.
+Sample: `Solo/World/Props/Models/SA_Balloon_Chest_Default.(Geometry).xdb` in `pack.bin` of client 1.x (Cloud Pirates, a 32 bit image, 64 739 692 bytes unpacked, data from 7 999 148). The root with `db_id` 37 496 768 gives a Geometry head of 400 bytes (this matches `StructSize(400)` for `Geometry` in the layout of EditorTools V7_0_00_76): from +32 six `f32` bounds (a plausible AABB: 0.056 … 2.9), from +352 on pairs `(rel, rel)` of empty arrays. Right after the head lie nested records with inline strings: the names of nodes (`Baloon01`, `Baloon02`), the material name of the element `SA_Balloon_Chest_Default_psd_SG` (+1264 from the root), the name of the element `Baloon_Chest` and the path of an effect `ASS/FX/World/SA_Pirate_Balloon`. A string lies right after its structure, not at a pointer from the head.
 
-Не подтверждено: правило «цель указателя = адрес поля + значение» (в тех парах `(0x2c, 0x2c)`, `(0x70, 0x70)` цель попадает внутрь самой головы), границы записи `ModelElement` и положение `diffuseTexture`. Статус: `unknown`.
+Not confirmed: the rule "the target of a pointer = the address of the field + the value" (in those pairs `(0x2c, 0x2c)`, `(0x70, 0x70)` the target falls inside the head itself), the bounds of the `ModelElement` record and the position of `diffuseTexture`. Status: `unknown`.
 
-### Голова Geometry, проверено на двух моделях клиента 7.0 (2026-11-23)
+### The Geometry head, checked on two models of client 7.0 (2026-11-23)
 
-Образец: `Bin/pack.bin` клиента 7.0 (338 145 304 байта, уже без zlib, 32-битный образ, данные с 63 554 240) и файлы `ArchdemonMage.(Geometry).bin`, `Warlock.(Geometry).bin` рядом. Корни `Creatures/ArchdemonMage/ArchdemonMage.(Geometry).xdb` (`db_id` 41 865 232) и `Warlock.(Geometry).xdb` (225 265 716). Голова 400 байт, поля по смещениям из раскладки EditorTools V7_0_00_76 (`StructSize(400)`):
+Sample: `Bin/pack.bin` of client 7.0 (338 145 304 bytes, already without zlib, a 32 bit image, data from 63 554 240) and the files `ArchdemonMage.(Geometry).bin`, `Warlock.(Geometry).bin` next to it. The roots `Creatures/ArchdemonMage/ArchdemonMage.(Geometry).xdb` (`db_id` 41 865 232) and `Warlock.(Geometry).xdb` (225 265 716). The head is 400 bytes, the fields are at the offsets of the layout of EditorTools V7_0_00_76 (`StructSize(400)`):
 
-| Смещение | Поле | ArchdemonMage | Warlock | Сверка с `.bin` |
+| Offset | Field | ArchdemonMage | Warlock | Cross-check with the `.bin` |
 |---|---|---|---|---|
-| +184 / +188 | `indexBuffer` `localId` / `size` | 1 / 113 274 | 1 / 110 646 | размер = треугольники × 3 × 2 (18 879 и 18 441) |
-| +356 / +360 | `vertexBuffer` `localId` / `size` | 0 / 281 088 | 0 / 254 144 | размер = вершины × stride (7808 × 36 и 7942 × 32) |
-| +196, +200 | `joints`, байты | 2256 | 2256 | 94 кости × 24 |
-| +232, +236 | `modelElements`, байты | 1080 | 240 | 9 и 2 элемента × 120 |
-| +368, +372 | `vertexDeclarations`, байты | 116 | 116 | 1 × 116 |
+| +184 / +188 | `indexBuffer` `localId` / `size` | 1 / 113 274 | 1 / 110 646 | size = triangles × 3 × 2 (18 879 and 18 441) |
+| +356 / +360 | `vertexBuffer` `localId` / `size` | 0 / 281 088 | 0 / 254 144 | size = vertices × stride (7808 × 36 and 7942 × 32) |
+| +196, +200 | `joints`, bytes | 2256 | 2256 | 94 bones × 24 |
+| +232, +236 | `modelElements`, bytes | 1080 | 240 | 9 and 2 elements × 120 |
+| +368, +372 | `vertexDeclarations`, bytes | 116 | 116 | 1 × 116 |
 
-Массив здесь занимает 16 байт: `u32 0`, байты, байты, `u32 0`. Вместо числа элементов записан размер в байтах (делится на размер элемента), а первое слово 0 — это указатель на начало, который подставляет таблица Fixes. Вывод по `stride` и числу вершин в `.bin` не нужен: он лежит в `vertexDeclarations`. Статус: `verified` для этих полей на двух моделях; `unknown` для содержимого массивов (элементы, материалы, текстуры): нужно разобрать таблицу Fixes (чанк 4, записи по 8 байт; примеры пар: `0x26,0`, `0x51,72`, `0x35e,0`, `0x389,484`; низшие три бита первого слова принимают значения 0, 1, 5, 6, 7), чтобы узнать, куда указывает пустое начало массива.
+An array takes 16 bytes here: `u32 0`, bytes, bytes, `u32 0`. Instead of the number of elements the size in bytes is written (it divides by the size of an element), and the first word 0 is a pointer to the start that the Fixes table fills in. The `stride` and the number of vertices of the `.bin` are not needed for this: they are in `vertexDeclarations`. Status: `verified` for these fields on two models; `unknown` for the contents of the arrays (elements, materials, textures): the Fixes table has to be decoded (chunk 4, records of 8 bytes; example pairs: `0x26,0`, `0x51,72`, `0x35e,0`, `0x389,484`; the low three bits of the first word take the values 0, 1, 5, 6, 7) to learn where the empty start of an array points.
 
-### Первый просмотр записи Geometry в 18.0 и расположение массивов (draft, 2026-11-23)
+### First look at the Geometry record in 18.0 and the placement of arrays (draft, 2026-11-23)
 
-Модель `Mirianna` (клиент 18.0: `Mirianna.(Geometry).bin`, 4465 вершин со stride 32, 10 058 треугольников, 99 костей, блок после индексов 12 180 байт). В распакованном `pack.bin` 18.0 (723 056 098 байт) числа из файла находятся рядом: размер буфера индексов 60 348 (`10 058 × 3 × 2`), в 304 байтах дальше размер буфера вершин 142 880 (`4465 × 32`), между ними 12 180; имя материала `Mirianna_SG` лежит в 6 КиБ от головы (121 610 612). Массивы записаны тройками `u64` (начало 0, конец, ёмкость): у костей 3960 = 99 × 40, у объявлений вершин 116; ещё два массива с размерами 1152 и 704 не сопоставлены. Значит в x64 запись кости 40 байт (в 7.0 — 24).
+The model `Mirianna` (client 18.0: `Mirianna.(Geometry).bin`, 4465 vertices with stride 32, 10 058 triangles, 99 bones, a block after the indices of 12 180 bytes). In the unpacked `pack.bin` of 18.0 (723 056 098 bytes) the numbers of the file are found close together: the size of the index buffer 60 348 (`10 058 × 3 × 2`), 304 bytes further the size of the vertex buffer 142 880 (`4465 × 32`), 12 180 between them; the material name `Mirianna_SG` lies 6 KiB from the head (121 610 612). Arrays are written as triples of `u64` (start 0, end, capacity): for bones 3960 = 99 × 40, for vertex declarations 116; two more arrays with sizes 1152 and 704 are not matched. So in x64 a bone record is 40 bytes (24 in 7.0).
 
-В 7.0 для `ArchdemonMage.(Geometry).xdb` расстояние до следующей метки 3852 байта равно `400 + 1080 + 2256 + 116`: голова, элементы, кости и объявления вершин лежат подряд сразу за головой, значит начало каждого массива (слово 0) указывает на конец предыдущего. За головой с +400 идут записи, которые выглядят как `ModelElement` (в начале шесть `f32` границ, потом `3`, `238700` и повторы по 28 байт с `65535`); границы полей `ModelElement` и положение материала не подтверждены, имён материалов среди инлайн-строк 7.0 нет (материал, видимо, ссылка на другой объект). Статус: `unknown`.
+In 7.0 for `ArchdemonMage.(Geometry).xdb` the distance to the next tag, 3852 bytes, equals `400 + 1080 + 2256 + 116`: the head, the elements, the bones and the vertex declarations lie one after another right after the head, so the start of each array (word 0) points to the end of the previous one. After the head, from +400, come records that look like `ModelElement` (six `f32` bounds at the start, then `3`, `238700` and repeats of 28 bytes with `65535`); the bounds of the `ModelElement` fields and the position of the material are not confirmed, and there are no material names among the inline strings of 7.0 (the material is apparently a reference to another object). Status: `unknown`.
 
-### ModelElement в образе 7.0, записи `Warlock.(Geometry)` (draft, 2026-11-23)
+### ModelElement in the image of 7.0, records of `Warlock.(Geometry)` (draft, 2026-11-23)
 
-Корень `Creatures/ArchdemonMage/Warlock.(Geometry).xdb` занимает 3176 байт (до следующего корня `Warlock.(Texture).xdb`). Массивы и строки записаны тройкой `u32` (начало, размер в байтах, ёмкость): у непустого массива начало 0 (его подставляет таблица Fixes), у пустого все три слова равны одному «живому» адресу сборочной машины (`0x3a13c918`). Строка — такая же тройка: `(0, длина, ёмкость)`, текст лежит вне структуры. Так читаются `ModelElement` из раскладки EditorTools V7:
+The root `Creatures/ArchdemonMage/Warlock.(Geometry).xdb` takes 3176 bytes (up to the next root `Warlock.(Texture).xdb`). Arrays and strings are written as a triple of `u32` (start, size in bytes, capacity): a non-empty array has the start 0 (the Fixes table fills it in), an empty one has all three words equal to one "live" address of the build machine (`0x3a13c918`). A string is the same kind of triple: `(0, length, capacity)`, the text lies outside the structure. This is how `ModelElement` of the layout of EditorTools V7 is read:
 
-| Смещение в элементе | Поле | Элемент 0 | Элемент 1 |
+| Offset in the element | Field | Element 0 | Element 1 |
 |---|---|---|---|
-| +4 | `linkedElements` (тройка) | пусто | пусто |
-| +20 | `lods` (тройка) | 0, 60, 60 → один `Lod` в 60 байт | то же |
-| +36…+76 | `material` (40 байт) | в +48 хвост `\0xdb` (путь на `.xdb`), остальное нули | нули |
-| +76 | `materialName` (тройка) | длина 10, ёмкость 17 | длина 10, ёмкость 17 |
-| +88 | `name` (тройка) | длина 9, ёмкость 17 | длина 11, ёмкость 17 |
+| +4 | `linkedElements` (a triple) | empty | empty |
+| +20 | `lods` (a triple) | 0, 60, 60 → one `Lod` of 60 bytes | the same |
+| +36…+76 | `material` (40 bytes) | at +48 the tail `\0xdb` (a path to an `.xdb`), the rest zeros | zeros |
+| +76 | `materialName` (a triple) | length 10, capacity 17 | length 10, capacity 17 |
+| +88 | `name` (a triple) | length 9, capacity 17 | length 11, capacity 17 |
 | +100…+112 | `skinIndex`, `vertexBufferOffset`, `vertexDeclarationID`, `virtualOffset` | 0, 0, 0, 0 | 0, 0, 0, 0 |
 
-Элементы идут подряд по 120 байт, расстояние между векторами `lods` у элемента 0 (+2896) и элемента 1 (+3016) равно 120. Массив начинается со смещения +2876 от корня, после тексты имён костей (94 кости × 24 байта с +400; длинные имена `SkirtFront4_L`, `StaffChainA1` лежат с +2655). Раскладка внутри корня не равна порядку полей головы: массивы идут в порядке обхода, а не по полям, поэтому границу массива находят по соседним записям, а не по сумме размеров.
+The elements follow one another at 120 bytes each; the distance between the `lods` vectors of element 0 (+2896) and element 1 (+3016) is 120. The array starts at the offset +2876 from the root, after it come the texts of the bone names (94 bones × 24 bytes from +400; the long names `SkirtFront4_L`, `StaffChainA1` lie from +2655). The layout inside the root is not equal to the order of the fields of the head: the arrays go in the order of traversal, not by field, so the border of an array is found by the neighbouring records, not by the sum of the sizes.
 
-Не расшифровано: где лежат тексты `materialName` и `name` (в записи их нет, начало равно 0), как устроен `Lod` (60 байт), какой путь хранится в `ResourcePointer diffuseTexture` (виден только хвост `xdb`). Статус: `draft` для смещений `ModelElement` (совпали с V7 на двух элементах), `unknown` для текстов.
+Not decoded: where the texts of `materialName` and `name` lie (they are not in the record, the start is 0), how `Lod` (60 bytes) is built, which path is stored in `ResourcePointer diffuseTexture` (only the tail `xdb` is visible). Status: `draft` for the offsets of `ModelElement` (they matched V7 on two elements), `unknown` for the texts.
 
-### Объявленный stride (2026-11-23)
+### The declared stride (2026-11-23)
 
-`geometry::declared_stride(xdb)` читает `<stride>` первого блока `<vertexDeclarations>` описания Geometry в `.xdb` (допустимо от 16 до 256 байт). Это вспомогательная функция с тремя тестами; CLI пока не передаёт описание, поэтому stride по-прежнему задаётся `--stride`. Статус: `draft`; разбор образа объекта не закончен.
+`geometry::declared_stride(xdb)` reads `<stride>` of the first `<vertexDeclarations>` block of the Geometry description in an `.xdb` (from 16 to 256 bytes is accepted). It is a helper function with three tests; the CLI does not pass the description yet, so the stride is still set with `--stride`. Status: `draft`; the analysis of the object image is not finished.

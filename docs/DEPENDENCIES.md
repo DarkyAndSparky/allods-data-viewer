@@ -1,93 +1,97 @@
-# Зависимости
+# Dependencies
 
-Проверенные по реестрам даты релизов и лицензии, решения по каждой библиотеке.
+Release dates and licences checked against the registries, and a decision for every library. The licence and date table that is generated from the real manifests is [THIRD-PARTY.md](THIRD-PARTY.md); this file is the decision log (why a package is in, out or waiting).
 
-Дата и источник проверки: 2026-11-09, API реестров crates.io и npmjs.com (даты публикации последней стабильной версии и лицензия). Из 29 проверенных Rust-пакетов и 8 npm-пакетов правило «релиз текущего года» не прошли шесть Rust-пакетов (ниже, чем их заменяем). Версии могут устареть: перед добавлением в манифест проверять заново.
+Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (the publication date of the latest stable version, and the licence). Of the 29 Rust packages and 8 npm packages checked, six Rust packages did not pass the rule "released in the current year" (below, with what replaces them). Versions can go out of date: check again before adding to a manifest. Translated from Russian on 2026-12-06; where the project has moved on since the check, the row says so (the versions in the "Version" column are those of the check, not the current ones).
 
-## Правило и процесс
+## Rule and process
 
-1. Прямая зависимость и инструмент разработки берутся только с релизом 2026 года. Дата — это дата публикации последней стабильной версии в реестре, не запись из памяти.
-2. Перед добавлением в `Cargo.toml` или `package.json` проверяем два факта: дата релиза и лицензия (совместима с MIT).
-3. Переходные зависимости — последние доступные, правило к ним не применяется.
-4. Если нужный пакет не выпускался в 2026 году, мы его не берём без решения владельца, а пишем простую часть сами (WAV, CSV, обход каталогов) или ищем замену.
-5. Версии пакетов до 1.0 (`three`, `tauri-plugin-*`) закрепляем точной версией: у них ломающие изменения между минорными выпусками.
-6. Dependabot открывает еженедельные запросы на обновление для cargo, npm и GitHub Actions. Версии GitHub Actions в CI пока не сверялись по реестру (упущение G-07).
-7. Правило проверяется `cargo deny` (`deny.toml`) по лицензиям и источникам; дату релиза пока проверяет человек.
+1. A direct dependency or a development tool is taken only with a release of the current year (2026). The date is the publication date of the latest stable version in the registry, not a note from memory.
+2. Before adding to `Cargo.toml` or `package.json` two facts are checked: the release date and the licence (compatible with MIT).
+3. Transitive dependencies are the latest available; the rule does not apply to them.
+4. If a needed package was not released in 2026, we do not take it without the owner's decision; we write the simple part ourselves (WAV, CSV, walking directories) or look for a replacement.
+5. Pre-1.0 packages (`three`, `tauri-plugin-*`, `theora-rs`, `symphonia-*`) are pinned to an exact version: they break between minor releases.
+6. Dependabot opens weekly update requests for cargo, npm and GitHub Actions.
+7. The rule is enforced by `cargo deny` (`deny.toml`) for licences and sources; the release date is still checked by a person.
 
-## Rust: прошли правило
+## Rust: passed the rule
 
-| Пакет | Версия | Выпущена | Лицензия | Зачем | Решение |
+| Package | Version (at the check) | Released | Licence | What for | Decision |
 | --- | --- | --- | --- | --- | --- |
-| `zip` | 9.5.0 | 2026-11-09 | MIT | чтение и запись ZIP, это `.pak` | **в проекте** (0.1.1, `default-features = false`, `deflate-flate2`); запись M10 |
-| `theora-rs` | 0.1.0 | 2026-10-08 | MPL-2.0 | декодер Theora на чистом Rust (порт libtheora 1.2.0), зависимостей нет; одобрен владельцем 2026-11-21; закреплён `=0.1.0`; проверен на `Intro.ogv` | **в проекте** (0.1.63) |
-| `rusty_mp3` | 1.1.0 | 2026-11-19 | Apache-2.0 | кодировщик MP3 на чистом Rust (экспорт звука), зависимостей нет, rust 1.85; одобрен владельцем 2026-11-21; закреплён `=1.1.0` | **в проекте** (0.1.62) |
-| `lzma-rust2` | 0.25.0 | 2026-11-01 | Apache-2.0 | распаковка XZ и LZMA, `default-features = false`, `std`, `xz`, `optimization` | **в проекте** (0.1.73) |
-| `sevenz-rust2` | 0.25.0 | 2026-11-06 | Apache-2.0 | чтение `.7z`, `default-features = false` (без AES, bzip2, ppmd) | **в проекте** (0.1.73) |
-| `flate2` | 1.1.11 | 2026-11-06 | MIT OR Apache-2.0 | слой zlib и deflate | **в проекте** (0.1.1) |
-| `crc32fast` | 1.5.5 | см. crates.io | MIT OR Apache-2.0 | CRC32 | берём (M1) |
-| `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | запись PNG | берём (M2) |
-| `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | разбор аргументов | уже в проекте |
-| `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | сериализация | одобрена, пока не нужна |
-| `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **в проекте** (0.1.1, `loc dump --format json`) |
-| `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | параллельный экспорт | берём (M3) |
-| `indicatif` | 0.18.6 | 2026-07-01 | MIT | прогресс в консоли | берём (M1) |
-| `globset` | 0.4.21 | 2026-10-27 | Unlicense OR MIT | шаблоны `--glob` | берём (M1) |
-| `thiserror` | 2.0.21 | 2026-09-23 | MIT OR Apache-2.0 | описание ошибок | необязательно, сейчас ошибки пишем вручную |
-| `symphonia-bundle-mp3` и `symphonia-core` | 0.6.1 | 2026-08-13 | MPL-2.0 | декодер MP3 на чистом Rust (музыка внутри FSB4 → WAV); только эти два крейта, не зонтичный `symphonia`; зависимости: `lazy_static`, `log`; rust 1.85; одобрен владельцем 2026-11-28; закреплены `=0.6.1` (до 1.0); сверен с `mpg123` на реальной музыке | **в проекте** (0.1.89) |
-| `symphonia` | 0.6.1 | 2026-08-13 | MPL-2.0 | декодирование Vorbis | остальной `symphonia` (Vorbis) — кандидат для M3; MPL действует на файлы самого пакета, как зависимость он допустим, исходники публичны; решим после образцов |
-| `tauri` | 2.12.5 | 2026-10-21 | Apache-2.0 OR MIT | оболочка приложения | берём (M5) |
-| `tauri-build` | 2.7.4 | 2026-10-21 | Apache-2.0 OR MIT | сборка оболочки | берём (M5) |
+| `zip` | 9.5.0 | 2026-11-09 | MIT | reading and writing ZIP, that is `.pak` | **in the project** (0.1.1, `default-features = false`, `deflate-flate2`); writing is track R of the roadmap |
+| `theora-rs` | 0.1.0 | 2026-10-08 | MPL-2.0 | Theora decoder in pure Rust (a port of libtheora 1.2.0), no dependencies; approved by the owner 2026-11-21; pinned `=0.1.0`; checked on `Intro.ogv` | **in the project** (0.1.63) |
+| `rusty_mp3` | 1.1.0 (now `=1.2.2`) | 2026-11-19 | Apache-2.0 | MP3 encoder in pure Rust (sound export), no dependencies, rust 1.85; approved by the owner 2026-11-21 | **in the project** (0.1.62) |
+| `lzma-rust2` | 0.25.0 (now 0.26.0) | 2026-11-01 | Apache-2.0 | XZ and LZMA decompression, `default-features = false`, `std`, `xz`, `optimization` | **in the project** (0.1.73) |
+| `sevenz-rust2` | 0.25.0 (now 0.27.0) | 2026-11-06 | Apache-2.0 | reading `.7z`, `default-features = false` (no AES, bzip2, ppmd) | **in the project** (0.1.73) |
+| `flate2` | 1.1.11 | 2026-11-06 | MIT OR Apache-2.0 | the zlib layer and deflate | **in the project** (0.1.1) |
+| `crc32fast` | 1.5.5 | see crates.io | MIT OR Apache-2.0 | CRC32 | planned (M1) |
+| `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG writing | planned (M2); in practice PNG is written by our own code |
+| `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
+| `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
+| `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`) |
+| `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | parallel export | planned (not in the project: batch export is not written yet) |
+| `indicatif` | 0.18.6 | 2026-07-01 | MIT | console progress | planned |
+| `globset` | 0.4.21 | 2026-10-27 | Unlicense OR MIT | `--glob` patterns | planned |
+| `thiserror` | 2.0.21 | 2026-09-23 | MIT OR Apache-2.0 | describing errors | optional; errors are written by hand now |
+| `symphonia-bundle-mp3` and `symphonia-core` | 0.6.1 | 2026-08-13 | MPL-2.0 | MP3 decoder in pure Rust (music inside FSB4 to WAV); only these two crates, not the umbrella `symphonia`; dependencies: `lazy_static`, `log`; rust 1.85; approved by the owner 2026-11-28; pinned `=0.6.1` (pre-1.0); compared with `mpg123` on real music | **in the project** (0.1.89) |
+| `symphonia` | 0.6.1 | 2026-08-13 | MPL-2.0 | decoding Vorbis | the rest of `symphonia` (Vorbis) is not used: our own Vorbis decoder is in the project (0.1.13) |
+| `tauri` | 2.12.5 | 2026-10-21 | Apache-2.0 OR MIT | the application shell | **in the project** (0.1.3) |
+| `tauri-build` | 2.7.4 | 2026-10-21 | Apache-2.0 OR MIT | building the shell | **in the project** |
 
-## Rust: только для разработки
+## Rust: for development only
 
-| Пакет | Версия | Выпущена | Лицензия | Зачем |
+| Package | Version | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
-| `insta` | 1.49.0 | 2026-10-03 | Apache-2.0 | снимки вывода CLI |
-| `proptest` | 1.12.0 | 2026-10-10 | MIT OR Apache-2.0 | проверка свойств, круговые тесты |
-| `criterion` | 0.8.2 | 2026-02-04 | Apache-2.0 OR MIT | замеры скорости |
-| `tempfile` | 3.27.0 | 2026-03-11 | MIT OR Apache-2.0 | временные папки в тестах (**в проекте**) |
-| `assert_cmd` | 2.2.2 | 2026-05-11 | MIT OR Apache-2.0 | тесты собранного `adv` |
+| `insta` | 1.49.0 | 2026-10-03 | Apache-2.0 | snapshots of CLI output (not in the project yet) |
+| `proptest` | 1.12.0 | 2026-10-10 | MIT OR Apache-2.0 | property checks, round-trip tests (roadmap R-4; not in the project yet) |
+| `criterion` | 0.8.2 | 2026-02-04 | Apache-2.0 OR MIT | speed measurements (not in the project yet) |
+| `tempfile` | 3.27.0 | 2026-03-11 | MIT OR Apache-2.0 | temporary folders in tests (**in the project**) |
+| `assert_cmd` | 2.2.2 | 2026-05-11 | MIT OR Apache-2.0 | tests of the built `adv` |
 
-Инструменты (проверены отдельно): `cargo-deny` 0.20.2 (2026-07-09), `cargo-audit` 0.22.2 (2026-06-05), `cargo-fuzz` 0.13.2 (2026-06-09), `cargo-cyclonedx` 0.5.10 (2026-11-06).
+Tools (checked separately): `cargo-deny` 0.20.2 (2026-07-09), `cargo-audit` 0.22.2 (2026-06-05), `cargo-fuzz` 0.13.2 (2026-06-09), `cargo-cyclonedx` 0.5.10 (2026-11-06).
 
-## Rust: проверены и отклонены
+## Rust: checked and rejected
 
-| Пакет | Последний релиз | Почему отклонён | Чем заменяем |
+| Package | Last release | Why rejected | What replaces it |
 | --- | --- | --- | --- |
-| `lewton` | 2021-01-20 | нет релизов в 2026 году | `symphonia` (если понадобится декодировать Vorbis) |
-| `walkdir` | 2024-03-01 | нет релизов в 2026 году | обход каталогов средствами `std::fs`, это 20–30 строк |
-| `hound` | 2023-09-25 | нет релизов в 2026 году | свой записыватель WAV: заголовок 44 байта и PCM |
-| `csv` | 2025-10-17 | нет релизов в 2026 году | свой записыватель CSV (правила RFC 4180 просты) |
-| `ogg` | 2025-01-12 | нет релизов в 2026 году | не нужен, если OGG выгружаем из банка без разбора контейнера |
-| `tracing` | 2025-12-18 | нет релизов в 2026 году | на M1–M4 хватает простого вывода в `stderr`; вернёмся к вопросу к M5 |
-| `memmap2` | 0.9.12, 2026-10-21 | проходит правило, но не нужен | чтение через `Read + Seek`, без отображения в память |
-| `image` | 0.25.10, 2026-03-10 | проходит правило, но тяжёлый | хватает `png`, декодер DXT пишем сами |
+| `lewton` | 2021-01-20 | no releases in 2026 | our own Vorbis decoder (`crates/core/src/vorbis.rs`) |
+| `walkdir` | 2024-03-01 | no releases in 2026 | walking directories with `std::fs`, 20 to 30 lines |
+| `hound` | 2023-09-25 | no releases in 2026 | our own WAV writer: a 44 byte header and PCM |
+| `csv` | 2025-10-17 | no releases in 2026 | our own CSV writer (the rules of RFC 4180 are simple) |
+| `ogg` | 2025-01-12 | no releases in 2026 | not needed if OGG is exported from a bank without parsing the container |
+| `tracing` | 2025-12-18 | no releases in 2026 | plain output to `stderr` is enough for now |
+| `memmap2` | 0.9.12, 2026-10-21 | passes the rule, but not needed | reading through `Read + Seek`, without memory mapping |
+| `image` | 0.25.10, 2026-03-10 | passes the rule, but heavy | `png` is enough, the DXT decoder is our own (the WebP library is a separate decision, roadmap I-1) |
 
-Если владелец решит, что `walkdir`, `hound` или другой отклонённый пакет всё же нужен, это его решение и запись в `docs/adr/README.md`, а не наше умолчание.
+If the owner decides that `walkdir`, `hound` or another rejected package is needed after all, that is his decision and an entry in `docs/adr/README.md`, not our default.
 
 ## npm
 
-| Пакет | Версия | Выпущена | Лицензия | Зачем |
+| Package | Version (at the check) | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
-| `vite` | 8.3.6 | 2026-11-05 | MIT | сборка интерфейса (уже в проекте) |
-| `vitest` | 5.1.0 | 2026-11-02 | MIT | тесты интерфейса (уже в проекте) |
-| `typescript` | 7.0.2 | 2026-07-08 | Apache-2.0 | типы (уже в проекте) |
-| `three` | 0.187.0 | 2026-10-30 | MIT | 3D-просмотр (M9) |
-| `@types/three` | 0.187.0 | 2026-10-30 | MIT | типы для Three.js |
-| `@tauri-apps/api` | 2.12.4 | 2026-10-14 | Apache-2.0 OR MIT | вызовы ядра из интерфейса (M5) |
-| `@tauri-apps/cli` | 2.12.4 | 2026-10-21 | Apache-2.0 OR MIT | сборка приложения (M5) |
-| `@playwright/test` | 1.65.0 | 2026-11-05 | Apache-2.0 | проверка экранов по снимкам (с M5) |
+| `vite` | 8.3.6 | 2026-11-05 | MIT | building the interface (in the project) |
+| `vitest` | 5.1.0 | 2026-11-02 | MIT | interface tests (in the project) |
+| `typescript` | 7.0.2 | 2026-07-08 | Apache-2.0 | types (in the project) |
+| `three` | 0.187.0 | 2026-10-30 | MIT | the 3D view (in the project) |
+| `@types/three` | 0.187.0 | 2026-10-30 | MIT | types for Three.js (in the project) |
+| `@tauri-apps/api` | 2.12.4 | 2026-10-14 | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
+| `@tauri-apps/cli` | 2.12.4 | 2026-10-21 | Apache-2.0 OR MIT | building the application (in the project) |
+| `i18next` | | | MIT | translations of the interface (in the project) |
+| `@tauri-apps/plugin-dialog` | | | Apache-2.0 OR MIT | the file dialog (in the project) |
+| `@playwright/test` | 1.65.0 | 2026-11-05 | Apache-2.0 | screen checks by snapshots (not in the project yet) |
 
-## Внешние программы (не зависимости сборки)
+## External programs (not build dependencies)
 
-| Программа | Для чего | Условие |
+| Program | What for | Condition |
 | --- | --- | --- |
-| `lame` | экспорт MP3 | необязательна; ищем в `PATH` или по пути из настроек. LAME под LGPL, поэтому не вшиваем её в MIT-сборку |
-| `ffmpeg` | транскод видео для встроенного просмотра, запасной путь для MP3 | необязательна, только по запросу пользователя |
-| ImHex | разбор форматов вручную по шаблонам `.hexpat` | только для разработки |
+| `vgmstream-cli` | the reference decoder behind `adv audio export --vgmstream` | optional; found through the flag or `ADV_VGMSTREAM` |
+| `lame` | MP3 export | no longer needed: the MP3 encoder `rusty_mp3` is built in (0.1.62); LAME is LGPL and would not be bundled into the MIT build |
+| `ffmpeg` | video transcoding, a fallback for MP3 | not used at run time; it was used once to make the synthetic Theora test videos of `video_fixture.rs` |
+| ImHex | parsing formats by hand with `.hexpat` templates | development only |
 
-## Что не проверено
+## What is not checked
 
-- Версия Node не сверялась с официальной страницей; Rust 1.100 закреплён в `rust-toolchain.toml` (с 0.1.84); на 1.100.0 в песочнице проверки проходят (fmt, clippy, 298 тестов), сборка на Windows ещё не подтверждена.
-- Лицензии прочитаны из метаданных реестра, тексты лицензий не открывались.
-- Версии GitHub Actions в `ci.yml` (`actions/checkout@v4` и другие) не сверялись и вполне могут быть старше текущего года.
+- The version of Node was not compared with the official page; `engines` and `.nvmrc` ask for 26 or newer.
+- Rust 1.100 is pinned in `rust-toolchain.toml` (since 0.1.84); the checks pass on 1.100.0 on Linux (checked 2026-12-06: `fmt`, `clippy -D warnings`, `cargo test`), and the Windows build has been confirmed by the maintainer (0.1.93).
+- Licences were read from registry metadata; the texts of the licences were not opened.
+- The versions of GitHub Actions in `ci.yml` are `actions/checkout@v7` and `actions/setup-node@v7` (read from the file, 2026-12-06); they were not compared with the registry.

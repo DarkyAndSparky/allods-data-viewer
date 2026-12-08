@@ -11,7 +11,9 @@ updated. The live plan is [../ROADMAP.md](../ROADMAP.md), the state is [../STATU
 | `GAPS.md` | audit of version 0.1.0 (G-01 to G-23) plus the six bugs of 2026-12-02 | 0.1.0, bugs table 0.1.96 | open rows: roadmap Q-4, Q-5, Q-6, Q-8; the six bugs: CHANGELOG 0.1.93 |
 | `FORMATS-PLAN.md` | plan per format; says that `docs/formats` wins on any disagreement | 2026-11 | `../formats/README.md` holds the format index and statuses |
 | `DECISIONS.md` | decision log D-001 to D-018, open questions Q-01 to Q-11, milestone status of 0.1.33 | 2026-11 | decisions: `../adr/README.md`; open questions: roadmap section 6 and `../adr/README.md` |
+| `CORE-DESIGN.md` | module layout of the core (M0), key types, error table, rules of the virtual file system | 2026-11 (M0) | the rules that the code follows are in `../ARCHITECTURE.md` (section "Core rules"); the sketch of types and the module tree were never implemented as written |
+| `CLI-AND-APP.md` | the CLI and the app: proposed commands (many never built) and a first list of implemented ones | 0.1.93 | replaced by `../CLI.md` (what exists, checked by running it); the proposed commands that are still wanted are roadmap items (`adv pack` R-2, `adv verify-roundtrip` R-3, `adv doctor` D-3, `adv audio scan` A-1) |
 | `SAMPLES-ANALYSIS.md` | analysis of the first sample set | 2026-11 | facts went into `../formats/` |
 
 Not archived yet, still live but marked for the next pass: `../PORTING-PLAN.md` (audit of community tools; stages are in the roadmap),
-`../TOOLS-STUDY.md`, `../CORE-DESIGN.md`, `../SAMPLES_REQUEST.md`, `../COLLECT-SAMPLES.md`, `../SECURITY-AND-QUALITY.md`.
+`../TOOLS-STUDY.md`, `../SAMPLES_REQUEST.md`, `../COLLECT-SAMPLES.md`, `../SECURITY-AND-QUALITY.md`.

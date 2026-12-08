@@ -21,7 +21,7 @@ document and not rechecked in this pass.
 | Skeletons and animations | decoder, glTF, player, material tracks decoded | tracks not in glTF; pose semantics | read only | [formats/skeletal-animation.md](formats/skeletal-animation.md) |
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 722 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| CLI | 14 commands, see [CLI-AND-APP.md](CLI-AND-APP.md) (reference rewrite is D-1) | `pack`, `extract-all`, `verify-roundtrip`, `doctor`, `audio scan` do not exist | | |
+| CLI | 14 commands, see [CLI.md](CLI.md) (reference of 2026-12-06; the drift test is D-1) | `pack`, `extract-all`, `verify-roundtrip`, `doctor`, `audio scan` do not exist | | |
 | Quality | fmt, clippy `-D warnings`, 287 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has

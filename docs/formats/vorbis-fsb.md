@@ -1,72 +1,72 @@
-# FMOD Vorbis в FSB5 (кодек 15)
+# FMOD Vorbis in FSB5 (codec 15)
 
-**Статус: проверено (2026-11-14).** Свой декодер (`crates/core/src/vorbis.rs`) сверен с выводом vgmstream
-на 11 потоках банка `Voice_Kvator_Phrases_3_rus.fsb` (моно и стерео, 48 кГц, 28,6 млн отсчётов):
-длины совпадают, расхождение не больше 2 единиц младшего бита (50% отсчётов совпадают точно;
-разница в округлении и точности чисел с плавающей запятой). Ещё 62 потока из `SFX_Ambience`
-и `Voice_Kvator_Phrases_2_2_rus.bsb` (в том числе 22 кГц и другие наборы кодбуков) декодируются
-без ошибок, без тишины и без клиппинга; эталона для них нет. Четырёхканальная музыка
-(`Music_Zone_*`) не проверялась.
+**Status: verified (2026-11-14).** Our own decoder (`crates/core/src/vorbis.rs`) was compared with the output of vgmstream
+on 11 streams of the bank `Voice_Kvator_Phrases_3_rus.fsb` (mono and stereo, 48 kHz, 28.6 million samples):
+the lengths are equal, the difference is at most 2 units of the least significant bit (50% of the samples are exactly equal;
+the difference is in rounding and floating point precision). Another 62 streams from `SFX_Ambience`
+and `Voice_Kvator_Phrases_2_2_rus.bsb` (including 22 kHz and other codebook sets) decode
+without errors, without silence and without clipping; there is no reference for them. The four channel music
+(`Music_Zone_*`) was not checked.
 
-## Как устроен поток
+## How a stream is laid out
 
-- Звуковые данные потока лежат с позиции `данные банка + смещение потока` (27 бит, в единицах по 32 байта
-  в заголовке образца, биты 7..33; бит 6 слова относится к полю каналов и в смещение не входит: на моно-музыке
-  `Music_ASS.fsb` и `Music_Astral_hangar.fsb` он выставлен, а данные начинаются сразу за таблицами); длина потока равна разнице смещений соседних потоков.
-- Заголовки Vorbis (идентификация, комментарий, настройка) FMOD **не хранит**. Дополнительный блок
-  типа 11 образца содержит CRC32 пакета настройки (`setup`), сам пакет берётся из таблицы
-  известных настроек (кодбуки, полы, остатки, отображения, режимы).
-- Размеры блоков фиксированные: короткий 256, длинный 2048. Частота и число каналов берутся из
-  заголовка образца (блок типа 1 задаёт число каналов).
-- Аудиопакеты идут подряд: `u16 длина`, затем пакет Vorbis без обрамления Ogg. Длина 0 или 0xFFFF
-  означает конец. Число отсчётов ограничено значением из заголовка образца.
+- The audio data of a stream starts at `bank data + stream offset` (27 bits, in units of 32 bytes
+  in the sample header, bits 7 to 33; bit 6 of the word belongs to the channels field and is not part of the offset: on the mono music
+  `Music_ASS.fsb` and `Music_Astral_hangar.fsb` it is set, while the data starts right after the tables); the length of a stream is the difference of the offsets of neighbouring streams.
+- FMOD does **not store** the Vorbis headers (identification, comment, setup). An extra chunk
+  of type 11 of the sample holds the CRC32 of the setup packet; the packet itself is taken from a table
+  of known setups (codebooks, floors, residues, mappings, modes).
+- Block sizes are fixed: short 256, long 2048. The sample rate and the number of channels come from
+  the sample header (a chunk of type 1 sets the number of channels).
+- Audio packets follow one another: `u16 length`, then a Vorbis packet without Ogg framing. A length of 0 or 0xFFFF
+  means the end. The number of samples is limited by the value from the sample header.
 
-## Таблица настроек
+## Table of setups
 
-Встроена вся таблица vgmstream: 161 настройка (лицензия ISC; в vgmstream они получены из
-python-fsb5, который вытащил их из FMOD), сжатая zlib в `crates/core/data/vorbis_setups.bin.z`
-(около 170 КБ). Файл делает `scripts/dev/gen-vorbis-setups.py`; атрибуция в `NOTICE`. Тест разбирает все
-161 настройку. Банк с неизвестным CRC даёт ошибку «not in the built-in list». Сквозная проверка
-против vgmstream сделана только на пяти настройках из присланных банков; остальные 156 проходят
-разбор, но не сравнивались с эталоном.
+The whole table of vgmstream is built in: 161 setups (ISC licence; in vgmstream they were taken from
+python-fsb5, which got them out of FMOD), compressed with zlib in `crates/core/data/vorbis_setups.bin.z`
+(about 170 KB). The file is made by `scripts/dev/gen-vorbis-setups.py`; the attribution is in `NOTICE`. A test parses all
+161 setups. A bank with an unknown CRC gives the error "not in the built-in list". The end to end check
+against vgmstream was done on five setups from the supplied banks only; the other 156 pass
+parsing but were not compared with a reference.
 
-## Что реализовано
+## What is implemented
 
-Спецификация Vorbis I: кодбуки (таблицы поиска 1 и 2), пол типа 1, остатки типов 0, 1 и 2,
-отображение типа 0 с квадратурной связью каналов, окна, обратное MDCT через быстрое
-преобразование Фурье. Пол типа 0 и нестандартные размеры блоков не поддерживаются.
-Таблица `floor1_inverse_dB_table` строится как геометрическая прогрессия от 1,0649863e-7 до 1 (так,
-как в libvorbis, с точностью до погрешности чисел с плавающей запятой).
+The Vorbis I specification: codebooks (lookup tables 1 and 2), floor type 1, residues of types 0, 1 and 2,
+mapping type 0 with square polar channel coupling, windows, the inverse MDCT through a fast
+Fourier transform. Floor type 0 and non-standard block sizes are not supported.
+The table `floor1_inverse_dB_table` is built as a geometric progression from 1.0649863e-7 to 1 (the way
+libvorbis does it, up to the floating point error).
 
-## Проверка на музыке (2026-11-21)
+## Check on music (2026-11-21)
 
-`Music_ASS.fsb` (158,7 с), `Music_Astral_hangar.fsb` (147,7 с) и все 90 потоков `Music_Zone.fsb` (48 кГц) декодируются
-до заявленной длины. До исправления смещения первый пакет читался со сдвигом, декодер возвращал несколько сотен
-отсчётов и сообщал об успехе; теперь поток, оборвавшийся раньше 98% заявленной длины, даёт ошибку.
+`Music_ASS.fsb` (158.7 s), `Music_Astral_hangar.fsb` (147.7 s) and all 90 streams of `Music_Zone.fsb` (48 kHz) decode
+to the declared length. Before the offset fix the first packet was read shifted, the decoder returned a few hundred
+samples and reported success; now a stream that ends before 98% of the declared length gives an error.
 
-## Другие кодеки FSB5
+## Other FSB5 codecs
 
-Номер кодека лежит в поле `mode` заголовка банка: 1..5 PCM, 6 GC ADPCM, 7 IMA ADPCM, 8 VAG, 9 HE-VAG, 10 XMA, 11 MPEG,
-12 CELT, 13 ATRAC9, 14 XWMA, 15 Vorbis. Поддерживаются 15, 12, 7 и 2. Остальные отдают ошибку с названием кодека; банк при этом можно сохранить файлом.
+The codec number is in the `mode` field of the bank header: 1 to 5 PCM, 6 GC ADPCM, 7 IMA ADPCM, 8 VAG, 9 HE-VAG, 10 XMA, 11 MPEG,
+12 CELT, 13 ATRAC9, 14 XWMA, 15 Vorbis. Supported: 15, 12, 7 and 2. The others give an error with the name of the codec; the bank can still be saved as a file.
 
 ### CELT (mode 12)
 
-Статус: `verified` для `Voice_*.bsb` 18.0 (44100 Гц, стерео, кадр 512). FMOD встраивает CELT 0.11.0 (libcelt, Xiph, 2011-02-03), несовместимый с финальным Opus. Данные потока: последовательность пакетов `u32 magic 0xf30dc317`, `u32 размер`, пакет (range coder). Размер кадра в банке не хранится: берётся из набора 512/1024/256/2048/128 тот, для которого `ceil(samples / кадр) = число пакетов` (по умолчанию 512). Длина по заголовку банка обрезает вывод. Декодер — порт `libcelt` (float-сборка, без постфильтра: в сборке FMOD он выключен, флаг постфильтра в пакете считается повреждением) в `crates/core/src/celt`; режим строится как `celt_mode_create(rate, кадр)`. Выход 16 бит с округлением до чётного.
+Status: `verified` for `Voice_*.bsb` of 18.0 (44100 Hz, stereo, frame 512). FMOD embeds CELT 0.11.0 (libcelt, Xiph, 2011-02-03), which is not compatible with the final Opus. Stream data: a sequence of packets `u32 magic 0xf30dc317`, `u32 size`, the packet (range coder). The frame size is not stored in the bank: it is taken from the set 512/1024/256/2048/128, the first for which `ceil(samples / frame) = number of packets` (512 by default). The length from the bank header trims the output. The decoder is a port of `libcelt` (float build, without the postfilter: it is switched off in the FMOD build, and the postfilter flag in a packet is treated as corruption) in `crates/core/src/celt`; the mode is built as `celt_mode_create(rate, frame)`. The output is 16 bit, rounded to even.
 
-Проверка: PCM первого потока `Voice_PraidenMale_Animation_rus.bsb` (76 пакетов, 38912 отсчётов) сравнён с эталонным C-декодером, собранным из того же libcelt: максимальная разница 1 LSB. Шесть банков `Voice_*` (477 потоков, 1738 с) декодируются без ошибок. Не проверено: другие размеры кадра, прослушивание в игре; пакеты с постфильтром (не встречались).
+Check: the PCM of the first stream of `Voice_PraidenMale_Animation_rus.bsb` (76 packets, 38912 samples) was compared with a reference C decoder built from the same libcelt: the maximum difference is 1 LSB. Six `Voice_*` banks (477 streams, 1738 s) decode without errors. Not checked: other frame sizes, listening in the game; packets with the postfilter (not seen).
 
-### PCM 16 бит (mode 2)
+### PCM 16 bit (mode 2)
 
-Статус: `verified` на одном банке (`Bank.bsb` клиента 5.0: 22 050 Гц, моно, 2028 отсчётов). Данные потока — сырые `i16` little endian, каналы чередуются. Остальные PCM (1, 3, 4, 5) не реализованы.
+Status: `verified` on one bank (`Bank.bsb` of client 5.0: 22 050 Hz, mono, 2028 samples). The stream data is raw `i16` little endian, channels interleaved. The other PCM modes (1, 3, 4, 5) are not implemented.
 
 ### IMA ADPCM (mode 7)
 
-Статус: `verified`. Клиент 5.0 хранит звуки в IMA ADPCM, клиент 7.0 — те же звуки в Vorbis (кодек 15). Банки `AirElemental` (23 потока, моно, 44 100 Гц) и `Naira` (55 потоков, стерео, 48 000 Гц) из обоих клиентов сравнены по потокам: корреляция PCM из IMA 5.0 с PCM из Vorbis 7.0 — 0,957–0,998 (моно) и 0,962–0,993 (стерео); разница — потери самого Vorbis. Раскладка блоков такая же, как в FSB4 (`fsb4.md`): моно — блок 36 байт на 64 отсчёта; стерео — группа 72 байта (два заголовка, затем по 4 байта данных на канал). Длина потока по заголовку банка — число отсчётов; последний неполный блок не декодируется. Реализация переиспользует `fsb4::decode_ima`.
+Status: `verified`. Client 5.0 keeps its sounds in IMA ADPCM, client 7.0 keeps the same sounds in Vorbis (codec 15). The banks `AirElemental` (23 streams, mono, 44 100 Hz) and `Naira` (55 streams, stereo, 48 000 Hz) of both clients were compared stream by stream: the correlation of the PCM from IMA of 5.0 with the PCM from Vorbis of 7.0 is 0.957 to 0.998 (mono) and 0.962 to 0.993 (stereo); the difference is the loss of Vorbis itself. The block layout is the same as in FSB4 (`fsb4.md`): mono is a 36 byte block for 64 samples; stereo is a group of 72 bytes (two headers, then 4 bytes of data per channel). The length of a stream by the bank header is the number of samples; the last incomplete block is not decoded. The implementation reuses `fsb4::decode_ima`.
 
-### Больше двух каналов в CELT
+### More than two channels in CELT
 
-Статус: `verified` для 6 каналов. FMOD кодирует каналы стереопарами: 6 каналов — это три декодера CELT, а кадр — три пакета подряд (пара 1, 2, 3). Пакетов в потоке втрое больше, чем в стереопотоке той же длины (`Conquer_adaptive`: 82 947 пакетов, кадр 512, 14 156 288 отсчётов). Проверка: третья пара каналов `Conquer_adaptive` (`Music_StartZones.fsb`, клиент 5.0) совпадает со стереопотоком `Conquer_high` (корреляция 0,98, одинаковый уровень); остальные пары — другие дорожки адаптивной музыки. Все потоки `Music_StartZones.fsb` (14) и `Music_Ingame.fsb` (11) декодируются без ошибок. Выход: каналы пар идут подряд (пара 1 левый и правый, пара 2, пара 3); порядок относительно раскладки 5.1 не проверялся. Нечётное число каналов: последний декодер моно (`draft`, не встречалось).
+Status: `verified` for 6 channels. FMOD codes channels as stereo pairs: 6 channels are three CELT decoders, and a frame is three packets in a row (pair 1, 2, 3). A stream has three times as many packets as a stereo stream of the same length (`Conquer_adaptive`: 82 947 packets, frame 512, 14 156 288 samples). Check: the third pair of channels of `Conquer_adaptive` (`Music_StartZones.fsb`, client 5.0) matches the stereo stream `Conquer_high` (correlation 0.98, equal level); the other pairs are other tracks of the adaptive music. All streams of `Music_StartZones.fsb` (14) and `Music_Ingame.fsb` (11) decode without errors. Output: the channels of the pairs follow one another (pair 1 left and right, pair 2, pair 3); the order against the 5.1 layout was not checked. An odd number of channels: the last decoder is mono (`draft`, not seen).
 
-## Число каналов FSB5 (проверено 2026-11-22)
+## Number of channels in FSB5 (checked 2026-11-22)
 
-Биты 5–6 слова режима образца — поле раскладки каналов: 0 — моно, 1 — стерео, 2 — 6 каналов, 3 — 8 каналов (значение 3 не встречалось в образцах, статус: draft). Адаптивные музыкальные дорожки клиента 18.0 (`Siege_warfare_adaptive`, `JungleAdaptive` и др.) — 6-канальный Vorbis. Chunk типа 1, если есть, переопределяет число каналов. WAV больше чем с двумя каналами пишется с заголовком WAVE_FORMAT_EXTENSIBLE; MP3 сводит 5.1/7.1 в стерео (потеря качества).
+Bits 5 to 6 of the mode word of a sample are the channel layout field: 0 is mono, 1 is stereo, 2 is 6 channels, 3 is 8 channels (the value 3 did not occur in the samples, status: draft). The adaptive music tracks of client 18.0 (`Siege_warfare_adaptive`, `JungleAdaptive` and others) are 6 channel Vorbis. A chunk of type 1, if present, overrides the number of channels. A WAV with more than two channels is written with a WAVE_FORMAT_EXTENSIBLE header; MP3 mixes 5.1 and 7.1 down to stereo (quality loss).

@@ -28,6 +28,17 @@
 - **No unsafe code** (`unsafe_code = "forbid"` for the whole workspace).
 - **Tests use synthetic data** built in code. Tests on real files (`crates/core/tests/samples.rs`) run only when `ADV_SAMPLES` points to a folder; nothing from it is copied into the repository.
 
+## Core rules
+
+Rules that the code follows today (checked against it on 2026-12-06). The older design sketch of the core is in [archive/CORE-DESIGN.md](archive/CORE-DESIGN.md) (Russian).
+
+- **Errors.** Five kinds, each with a message that says what and where: `Io` (a file cannot be read or written), `Format` (the file is damaged or does not match the description), `Unsupported` (a known format or version that is not supported, for example an unknown database version), `Crc` (a checksum does not match), `Limit` (a size or nesting limit was exceeded). A panic on any input is a bug. The exit codes of the CLI are described in the CLI reference.
+- **Paths.** `VPath` keeps the path as it is in the archive and rejects `.`, `..` and absolute paths when it is built, so extraction cannot write outside the target folder. Names that Windows forbids are renamed on extraction and the report says so.
+- **The zlib layer of `.pak`.** An entry whose first two bytes are `0x78` and one of `0x01`, `0x5E`, `0x9C`, `0xDA` has a second zlib layer and is inflated by default; an entry that starts like zlib but does not inflate is treated as plain data.
+- **Limits.** `Limits` caps the size of an entry, the inflated size, the compression ratio, the number of entries and the length of a path; formats that are read whole (a database, a `.loc`) are read into memory under these caps, large media is read on demand.
+- **Versioning.** The JSON output of the CLI has a `schema` field (now 1); fields are not removed within one number.
+- **Not implemented, only proposed in the old design:** a progress and cancel interface (roadmap Q-7), parallel batch export, long-path prefix handling for Windows, case-insensitive duplicate reporting on extraction.
+
 ## Stack
 
 | Layer | Choice |

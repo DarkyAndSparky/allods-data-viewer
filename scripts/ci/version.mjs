@@ -60,11 +60,6 @@ export const targets = [
     read: (s) => [JSON.parse(s).version],
     write: (s, v) => s.replace(/("version": ")[^"]+(")/, `$1${v}$2`),
   },
-  {
-    file: 'docs/BUILD-WINDOWS.md',
-    read: (s) => [/^## 3а\. Окно приложения \((\d+\.\d+\.\d+)\)/m.exec(s)?.[1]],
-    write: (s, v) => s.replace(/(^## 3а\. Окно приложения \()\d+\.\d+\.\d+(\))/m, `$1${v}$2`),
-  },
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
