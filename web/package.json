@@ -23,7 +23,7 @@
     "node": ">=26"
   },
   "dependencies": {
-    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "i18next": "^27.2.11",
     "three": "^0.187.0"
   }
