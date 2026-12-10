@@ -5,6 +5,20 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.103
+
+Dependencies and documentation.
+
+### Fixed
+- `serde_json` 1.0.157 (advisories reported by `cargo deny`); yanked `serde` crates and `pin-project-lite` updated; stale ignore of RUSTSEC-2024-0370 removed from `deny.toml`.
+
+### Added
+- `REFERENCES.md` and `TOOLS-STUDY.md`: the p0pmann fork of AllodsOnlineEditorTools (17.0.01.49 layouts) and allods-unpacker14.0.01.77.
+- `SUPPORTED-VERSIONS.md`: database version ids of the maintainer's clients.
+
+### Not verified
+- The project was not compiled or tested. The two reference tools were not built or run.
+
 ## 0.1.102
 
 Documentation only.

@@ -21,6 +21,31 @@ Nothing here is guessed: an empty or `unknown` cell means nobody has tested it.
 | 18.0 (builds 1139, 1147, 1148) | current client | 64-bit (`V2`); from 1147 the struct table moved to slot 1 and there is no name table |
 | Warp | separate game on the engine | no `.xdb`, not tested |
 
+## Database version ids (collected 2026-12-10)
+
+First bytes of the inflated `Bin/pack.bin`: 8 bytes in the old container, 12 in the newer one.
+Read from the maintainer's clients; client names are his folder names. The last column says whether
+the p0pmann fork of EditorTools ([REFERENCES.md](REFERENCES.md)) has struct layouts for the id; none was tried here.
+
+| Client | Version id | Found in | Layouts in the fork |
+|---|---|---|---|
+| 1.0.02 | `C44EFE15657AACC3` | `Bin.pak` | no |
+| 1.1 (client) | `2419FD3C1B6C738A` | `Bin.pak` | no |
+| 2.0 | `9CB2D0F2D5BE0A54` | `BaseLoceng.pak` | no |
+| 3.0 | `2060B40B8CBE5B8D` | `System.0.pak` | yes |
+| 4.0.2 | `641AD1D48E1FD7EC` | `BaseLoceng.pak` | yes |
+| 5.0 | `6093DA9A3AD3AF36` | `BaseLoceng_eu.pak` | no |
+| 7.0 (client and server) | `7025BD5027724A6D` | `Bin.pak`, server `data/Bin/pack.bin` | yes |
+| 10 (EN) | `D864DAAF84FF613F` | `BaseLoceng_eu.pak` | no |
+| 11.0.12 | `9826C85DC87CC68D` | `BaseLoceng_eu.pak` | no |
+| 15.0.3.23 x64 | `30DC552D6D16BA41E85192E4` | `BaseLocrus_x64.pak` | no |
+| 15.0.3.23 x86 | `ACF95ECB521B5F0BE85192E4` | `BaseLocrus_x86.pak` | no |
+| 17.0 | `CC022E5973040000C60FA437` | `BaseLocall_x64.pak` | no (the fork has 17.0.01.49, another id) |
+| 18.0.0.17 | `070142AC7E0400008F3A5B83` | `BaseLocall.pak` | no |
+| Warp (2020-02-19) | `C03B7B092F31F705` | `BaseLocWarprus.pak` | no |
+| Cloud Pirates | `B077EC9F77A40AA0` | `BaseLoc*.pak` | parse only (1.7.7) |
+| Cloud Pirates 1.5 | `84670E415B98AC0E` | `BaseLoc*.pak` | no |
+
 ## Features by generation
 
 | Feature | 7.0 | 11.0.12 | 15.0 | 18.0 | Note |

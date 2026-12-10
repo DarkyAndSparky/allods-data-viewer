@@ -50,6 +50,17 @@ What it knows that we did not:
 
 What it cannot do: no 17.x layouts, DDS import is hidden/unfinished, no model or map viewer.
 
+## Update 2026-12-10: two more tool sets
+
+Read only; nothing was built or run. All points are **claimed**.
+
+- Fork of EditorTools by p0pmann: layouts for `17.0.01.49`, version id `C4022E59730400008501FBCA`
+  (`17.0.01.55` is `C4022E5973040000441E2B41`, parse only). This replaces the statement below that
+  17.x has no layouts. Next check: compare the id with our 17.0 client, then verify `Geometry`
+  (size 648) on real records.
+- allods-unpacker14.0.01.77: needs a running, patched client. Out of scope. XDB files that the
+  maintainer already has from such a run could serve as a comparison sample for our own reader.
+
 ## 2. AllodsOnlineDatabaseUnpacker (no license, C#, 2020, client 1.1.02.0 only)
 
 Loads the game's **own native DLLs** (`Main`, `libdb`) through P/Invoke and reads objects
