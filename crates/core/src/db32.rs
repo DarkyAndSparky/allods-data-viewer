@@ -9,6 +9,9 @@ use crate::limits::Limits;
 
 const MAX_TABLE: usize = 1 << 20;
 
+/// Version id (chunk 0) of client and server 7.0.
+const SIGNATURE_7_0: [u8; 8] = [0x70, 0x25, 0xBD, 0x50, 0x27, 0x72, 0x4A, 0x6D];
+
 /// A parsed 32-bit database (metadata and the data image range).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Database32 {
@@ -18,6 +21,8 @@ pub struct Database32 {
     pub files: Vec<DbFile>,
     /// Range of the data image inside the inflated payload.
     pub data: std::ops::Range<usize>,
+    /// The version id is the one of 7.0, so its exact `Texture` layout applies.
+    pub is_7_0: bool,
 }
 
 /// Texture object fields (100 byte record).
@@ -33,6 +38,28 @@ pub struct Texture32 {
     pub kind: u32,
     /// Flag word at +84; 0 means 8 byte blocks, 2 means 16 byte blocks in all samples.
     pub alpha: u32,
+}
+
+/// All fields of a 7.0 `Texture` record. A file reference is `(pack index, file index)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub struct TextureRecord70 {
+    pub binary_file: (i32, i32),
+    pub binary_file2: (i32, i32),
+    pub width: i32,
+    pub height: i32,
+    pub real_width: i32,
+    pub real_height: i32,
+    pub mip_sw: i32,
+    pub mips_number: i32,
+    pub pool: i32,
+    pub source_file_crc: i32,
+    pub element_type: i32,
+    pub alpha_tex: bool,
+    pub atlas_part: bool,
+    pub disable_lod_control: bool,
+    pub generate_mip_chain: bool,
+    pub wrap: bool,
 }
 
 fn u32_at(d: &[u8], pos: usize) -> Result<u32> {
@@ -184,6 +211,7 @@ pub fn parse(d: &[u8], limits: &Limits) -> Result<Database32> {
         structs,
         files,
         data,
+        is_7_0: chunk(d, 0).is_ok_and(|r| d.get(r) == Some(&SIGNATURE_7_0[..])),
     })
 }
 
@@ -203,9 +231,42 @@ impl Database32 {
         out
     }
 
+    /// All fields of the 7.0 `Texture` record at `db_id`; `None` for another version or when
+    /// the record does not fit in the data image.
+    #[must_use]
+    pub fn texture_record_7_0(&self, payload: &[u8], db_id: u64) -> Option<TextureRecord70> {
+        if !self.is_7_0 {
+            return None;
+        }
+        let base = self.data.start.checked_add(usize::try_from(db_id).ok()?)?;
+        let r = payload.get(base..base.checked_add(108)?.min(self.data.end))?;
+        let r: &[u8; 108] = r.try_into().ok()?;
+        let int = |o: usize| u32_at(r, o).ok().map(|v| v as i32);
+        let flag = |o: usize| r.get(o).is_some_and(|&b| b != 0);
+        Some(TextureRecord70 {
+            binary_file: (int(36)?, int(40)?),
+            binary_file2: (int(56)?, int(60)?),
+            height: int(64)?,
+            mip_sw: int(68)?,
+            mips_number: int(72)?,
+            pool: int(76)?,
+            real_height: int(80)?,
+            real_width: int(84)?,
+            source_file_crc: int(88)?,
+            element_type: int(92)?,
+            width: int(96)?,
+            alpha_tex: flag(100),
+            atlas_part: flag(101),
+            disable_lod_control: flag(102),
+            generate_mip_chain: flag(103),
+            wrap: flag(104),
+        })
+    }
+
     /// Reads the `Texture` object at `db_id`; `None` if it does not fit in the data image.
     ///
-    /// Three object layouts exist. Cloud Pirates 1.5 (7.0) uses 100 bytes with width at +60;
+    /// 7.0 (told by the version id) uses 108 bytes: height +64, mips +72, type +92, width +96.
+    /// Three more object layouts are guessed from the record itself. Cloud Pirates 1.5 (7.0) uses 100 bytes with width at +60;
     /// client 10.0 has one more word before it (104 bytes, width at +64). Those two are told apart
     /// by the `0xFFFF_FFFF` word that follows the width. Client 1.1 keeps width and height side by
     /// side at +52 and +56, the mip count at +60 and the element type at +32. A layout is accepted
@@ -218,6 +279,22 @@ impl Database32 {
             return None;
         }
         let w = |o: usize| u32_at(payload, base + o).ok();
+        if self.is_7_0 {
+            // 108 byte record; the generic guesses below misread it.
+            if base.checked_add(108)? > self.data.end.min(payload.len()) {
+                return None;
+            }
+            let kind = w(92)?;
+            let t = Texture32 {
+                width: w(96)?,
+                height: w(64)?,
+                mips: w(72)?,
+                kind,
+                // No such word in this record: derived from the type (DXT1 has 8 byte blocks).
+                alpha: if kind == 0 { 0 } else { 2 },
+            };
+            return t.is_plausible().then_some(t);
+        }
         let shift = if w(64)? == u32::MAX {
             Some(0)
         } else if w(68)? == u32::MAX {
@@ -435,6 +512,59 @@ mod tests {
         let d = build();
         let db = parse(&d, &Limits::default()).unwrap();
         assert!(db.texture_sizes(&d).is_empty());
+    }
+
+    #[test]
+    fn texture_layout_of_7_0_is_chosen_by_version_id() {
+        let mut d = build();
+        d[8..16].copy_from_slice(&SIGNATURE_7_0);
+        let start = d.len() - 104;
+        d.extend_from_slice(&[0; 4]); // the record is 108 bytes
+        let size_at = start - 8 - 4;
+        d[size_at..size_at + 4].copy_from_slice(&116u32.to_le_bytes());
+        let body = &mut d[start..];
+        body.fill(0);
+        for (at, v) in [
+            (64, 64u32),
+            (68, u32::MAX),
+            (72, 6),
+            (76, 3),
+            (92, 2),
+            (96, 256),
+        ] {
+            body[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        let db = parse(&d, &Limits::default()).unwrap();
+        assert!(db.is_7_0);
+        let t = db.texture(&d, 8).unwrap();
+        assert_eq!((t.width, t.height, t.mips, t.kind), (256, 64, 6, 2));
+        let r = db.texture_record_7_0(&d, 8).unwrap();
+        assert_eq!((r.width, r.height, r.pool, r.element_type), (256, 64, 3, 2));
+        assert!(db.texture_record_7_0(&d, 1000).is_none());
+    }
+
+    /// Real file check; set `ADV_DB32_V70` to an inflated 7.0 `pack.bin`.
+    #[test]
+    fn real_v70_when_available() {
+        let Ok(path) = std::env::var("ADV_DB32_V70") else {
+            return;
+        };
+        let d = std::fs::read(path).unwrap();
+        let db = parse(&d, &Limits::default()).unwrap();
+        let f = db
+            .files
+            .iter()
+            .find(|f| f.name.ends_with("AedFemaleAdditional04.(Texture).xdb"))
+            .unwrap();
+        let t = db.texture(&d, f.db_id).unwrap();
+        assert_eq!((t.width, t.height, t.mips, t.kind), (128, 128, 6, 2));
+        let r = db.texture_record_7_0(&d, f.db_id).unwrap();
+        assert_eq!((r.real_width, r.real_height, r.mip_sw), (128, 128, -1));
+        assert!(r.alpha_tex && r.atlas_part && r.generate_mip_chain && r.wrap);
+        assert!(!r.disable_lod_control);
+        let sizes = db.texture_sizes(&d);
+        println!("7.0 textures read: {}", sizes.len());
+        assert!(sizes.len() > 50_000);
     }
 
     #[test]

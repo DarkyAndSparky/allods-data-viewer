@@ -5,6 +5,65 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.110
+
+Documentation (roadmap Q-10).
+
+### Changed
+- The tools audit is now English and condensed: `reference/tools-audit.md`. The Russian `PORTING-PLAN.md` moved unchanged to `archive/`.
+- F-10 notes that the 1.1 offsets in use were checked on real textures on 2026-11-26.
+
+## 0.1.109
+
+### Added
+- `adv extract-all`: a whole `.pak` with a manifest of its directory (roadmap R-1).
+- `check-repo` reports broken relative links in Markdown files (part of Q-3).
+
+### Changed
+- `STATUS.md` and `ROADMAP.md` updated.
+
+### Not verified
+- `extract-all` ran only on synthetic archives. Not built with Rust 1.100. Web tests not run.
+
+## 0.1.108
+
+Documentation.
+
+### Changed
+- ROADMAP (F-1, F-10, F-11), STATUS and `formats/bin-db.md` record the findings of 2026-12-10.
+
+## 0.1.107
+
+### Fixed
+- `adv db geometry` skipped 190 records of 7.0 where one element has a LOD list with a size but no pointer. They are now printed, with `"lods": null` for that element.
+
+### Not verified
+- No `.xdb` of an affected model was available, so what the game means by such a list is unknown. Not built with Rust 1.100.
+
+## 0.1.106
+
+### Added
+- `adv db geometry`: boxes, joints, model elements, LODs and diffuse texture names of the 7.0 `Geometry` records as JSON.
+
+### Not verified
+- Not built with Rust 1.100. Other fields of the record are not exported.
+
+## 0.1.105
+
+### Added
+- `adv db texture`: the `Texture` records of a 7.0 database as JSON (first step of F-1). File references are printed as pack and file indices; their names are not resolved.
+
+### Not verified
+- Not built with Rust 1.100. Values compared with `.xdb` on one texture in the tests.
+
+## 0.1.104
+
+### Fixed
+- Texture sizes of the 7.0 database were wrong or missing: the guessed layouts did not match its 108 byte record. The layout is now chosen by the version id.
+
+### Not verified
+- Not built with Rust 1.100 (tests of `adv-core` ran with 1.97). Not checked in the desktop or web viewer.
+
 ## 0.1.103
 
 Dependencies and documentation.

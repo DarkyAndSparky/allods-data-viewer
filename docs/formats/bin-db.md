@@ -208,3 +208,20 @@ Client 1.1.00.41: `Bin.pak` holds `Bin/pack.bin` (zlib, 109 711 384 bytes inflat
 pak lists) and 78 `Bin/Maps_*.bin`, all with the same signature; the main database has 149 706
 resources. In chunk 4 (fixes) the size field counts entries of 8 bytes, not bytes (1 755 609 entries
 = 14 044 872 bytes, which is exactly the rest of the file). Status: **verified** on this client.
+
+## Texture record of 7.0
+
+Chosen by the version id `7025BD5027724A6D`. 108 bytes: height `+64`, mip count `+72`, element type
+`+92`, width `+96`. Offsets from the p0pmann fork of EditorTools (`V7_0_00_76`, MIT; no code copied).
+Compared with server `.xdb` files on five textures of one character; the other records pass only
+the plausibility check.
+
+## Findings of 2026-12-10
+
+- 7.0 `Texture`: `binaryFile` and `binaryFile2` are `(pack index, file index)`, not names. On five character textures
+  the normal file is in pack 9 and the second one in pack 10 (**guess:** the hi-res pack).
+- 7.0 `Geometry`: 319 elements in 190 models (weapons, shields, effects, creatures) have a LOD list with a size and no
+  pointer. All have empty names. Their meaning is **open**.
+- 1.1: `Scene3D.pdb` of `ao-helper-rv168362` ([REFERENCES.md](../REFERENCES.md); facts only) agrees with the fork layouts
+  `V1_1_02_0`: `Texture` 92 bytes (14 fields), `Geometry` 400 (47), `ModelElement` 112 (8). `Texture`: `width` +28,
+  `type` +32, `realWidth` +52, `realHeight` +56, `mipsNumber` +60, `height` +68. Not checked on client data.

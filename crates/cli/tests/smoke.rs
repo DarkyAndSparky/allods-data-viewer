@@ -749,3 +749,37 @@ mod geom_commands {
         assert_eq!(out.status.code(), Some(1));
     }
 }
+
+#[test]
+fn extract_all_writes_files_and_manifest() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("adv-extract-all-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let pak = dir.join("t.pak");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+    zip.start_file("a/b.txt", zip::write::SimpleFileOptions::default())
+        .expect("start");
+    zip.write_all(b"hello").expect("write");
+    zip.finish().expect("finish");
+    let out = dir.join("out");
+    let run = || {
+        adv()
+            .arg("extract-all")
+            .arg(&pak)
+            .arg("-o")
+            .arg(&out)
+            .status()
+            .expect("run")
+    };
+    assert!(run().success());
+    assert_eq!(
+        std::fs::read(out.join("files/a/b.txt")).expect("file"),
+        b"hello"
+    );
+    let manifest = std::fs::read_to_string(out.join("manifest.json")).expect("manifest");
+    assert!(manifest.contains("\"name\":\"a/b.txt\""));
+    // an existing output folder is never reused
+    assert!(!run().success());
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}

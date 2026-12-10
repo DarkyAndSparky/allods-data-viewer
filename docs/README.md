@@ -14,12 +14,12 @@ Documents are English. Frozen history and a few translations are exceptions, lis
 | [formats/](formats/README.md) | one note per file format, with a status for every statement | specification |
 | [CLIENTS.md](CLIENTS.md), [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md) | which client folders exist and what works on which generation | state |
 | [REFERENCES.md](REFERENCES.md) | projects we studied, links, licences, how each may be used | references |
-| [PORTING-PLAN.md](PORTING-PLAN.md), [TOOLS-STUDY.md](TOOLS-STUDY.md) | audit of community tools (reference material; the stages in them are superseded by the roadmap) | references |
+| [reference/tools-audit.md](reference/tools-audit.md), [TOOLS-STUDY.md](TOOLS-STUDY.md) | audit of community tools (reference material) | references |
 | [DEPENDENCIES.md](DEPENDENCIES.md), [THIRD-PARTY.md](THIRD-PARTY.md) | decision log of libraries; the generated licence table | dependencies |
 | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md), [../SECURITY.md](../SECURITY.md) | threat model, limits, tests; how to report a problem | security |
 | [engineering/WORKFLOW.md](engineering/WORKFLOW.md), [VERSIONING.md](VERSIONING.md) | rules for contributors and AI agents; version numbers | process |
 | [archive/](archive/README.md) | frozen old plans and audits, kept in their original language (Russian) | archive |
 
 Exceptions to "English only": the archive (frozen); `../README.ru.md` and `guide/install.ru.md` (Russian translations, kept for
-the maintainer; the English files are the source); `PORTING-PLAN.md` (translation is roadmap task Q-10); the interface strings in `web/src/i18n.ts` (Russian and
+the maintainer; the English files are the source); the interface strings in `web/src/i18n.ts` (Russian and
 English by design).

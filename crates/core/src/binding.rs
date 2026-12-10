@@ -306,6 +306,7 @@ mod tests {
                 },
             ],
             data: 0..1000,
+            is_7_0: false,
         };
         (db, d, fixes)
     }
@@ -335,6 +336,7 @@ mod tests {
         // `params` record at 900: effect mask pointer at +40 -> texture at 800, shininess 25.
         let db = Database32 {
             data: 0..1300,
+            is_7_0: false,
             ..db
         };
         d[900 + 64..900 + 68].copy_from_slice(&25f32.to_le_bytes());

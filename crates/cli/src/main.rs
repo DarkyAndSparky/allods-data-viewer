@@ -128,6 +128,14 @@ enum Command {
         #[arg(long, default_value_t = 100)]
         limit: usize,
     },
+    /// Unpack a whole `.pak` with a manifest of its directory, for later packing.
+    ExtractAll {
+        /// Archive to read.
+        pak: PathBuf,
+        /// New folder for `files/` and `manifest.json`; must not exist.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Extract entries from a `.pak` archive into a folder.
     Extract {
         /// Archive to read.
@@ -189,6 +197,22 @@ enum GeomCommand {
 
 #[derive(Subcommand)]
 enum DbCommand {
+    /// Print the `Geometry` records of a 7.0 database as JSON.
+    Geometry {
+        /// `pack.bin`, packed or inflated.
+        file: PathBuf,
+        /// Wildcard on the resource name.
+        #[arg(long)]
+        filter: Option<String>,
+    },
+    /// Print the `Texture` records of a 7.0 database as JSON.
+    Texture {
+        /// `pack.bin`, packed or inflated.
+        file: PathBuf,
+        /// Wildcard on the resource name.
+        #[arg(long)]
+        filter: Option<String>,
+    },
     /// Show version, struct types and sizes of a database.
     Info {
         /// Database file (zlib compressed `.bin`).
@@ -657,6 +681,73 @@ fn wildcard(pattern: &str, text: &str) -> bool {
     pi == p.len()
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Entries are written with the ZIP layer removed and the inner zlib layer kept.
+fn extract_all(path: &Path, output: &Path) -> Result<u8, String> {
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let mut file = File::open(path).map_err(|e| fail(&e))?;
+    let directory = adv_core::zipdir::read(&mut file, &Limits::default()).map_err(|e| fail(&e))?;
+    let mut pak = open(path)?;
+    std::fs::create_dir(output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let files = output.join("files");
+    std::fs::create_dir(&files).map_err(|e| format!("{}: {e}", files.display()))?;
+    let options = ExtractOptions {
+        layer: Layer::Raw,
+        overwrite: false,
+        flat: false,
+    };
+    let list: Vec<Entry> = pak.entries().to_vec();
+    let mut written = std::collections::HashMap::new();
+    for e in &list {
+        match extract_entry(&mut pak, e, &files, options) {
+            Ok(Outcome::Written { path: target, .. }) => {
+                let relative = target.strip_prefix(&files).unwrap_or(&target);
+                let relative = relative.to_string_lossy().replace('\\', "/");
+                written.insert(e.path.as_str().to_owned(), relative);
+            }
+            Ok(Outcome::Exists(p)) => eprintln!("name collision, not written: {}", p.display()),
+            Err(err) => eprintln!("failed {}: {err}", e.path),
+        }
+    }
+    warn_skipped(&pak);
+    let mut missing = 0usize;
+    let entries: Vec<_> = directory
+        .records
+        .iter()
+        .map(|r| {
+            let name = String::from_utf8_lossy(&r.name);
+            let target = written.get(name.as_ref());
+            if target.is_none() && !name.ends_with('/') {
+                missing += 1;
+            }
+            serde_json::json!({
+                "name": name, "nameHex": hex(&r.name), "file": target,
+                "versionMadeBy": r.version_made_by, "versionNeeded": r.version_needed,
+                "flags": r.flags, "method": r.method, "time": r.time, "date": r.date,
+                "crc32": r.crc32, "compressedSize": r.compressed_size, "size": r.size,
+                "internalAttributes": r.internal_attributes,
+                "externalAttributes": r.external_attributes,
+                "localOffset": r.local_offset, "extraHex": hex(&r.extra),
+                "commentHex": hex(&r.comment), "localExtraHex": hex(&r.local_extra),
+            })
+        })
+        .collect();
+    let manifest = serde_json::json!({
+        "format": 1, "commentHex": hex(&directory.comment), "entries": entries,
+    });
+    let target = output.join("manifest.json");
+    std::fs::write(&target, manifest.to_string())
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    println!(
+        "Entries: {}, not written: {missing}",
+        directory.records.len()
+    );
+    Ok(if missing > 0 { 2 } else { 0 })
+}
+
 fn open(path: &Path) -> Result<PakArchive<BufReader<File>>, String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     PakArchive::open(BufReader::new(file), Limits::default())
@@ -833,6 +924,115 @@ fn run(command: Command) -> Result<u8, String> {
                     );
                 }
             }
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Geometry { file, filter },
+        } => {
+            let limits = Limits::default();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            let err = |e: adv_core::Error| format!("{}: {e}", file.display());
+            let db = adv_core::db32::parse(&payload, &limits).map_err(err)?;
+            if !db.is_7_0 {
+                return Err(format!(
+                    "{}: only the 7.0 database is supported",
+                    file.display()
+                ));
+            }
+            let fixes =
+                adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(err)?;
+            let fixes = adv_core::material::FixIndex::new(&fixes);
+            let names: std::collections::HashMap<u64, &str> = db
+                .files
+                .iter()
+                .map(|f| (f.db_id, f.name.as_str()))
+                .collect();
+            let aabb = |b: adv_core::geom70::Aabb| serde_json::json!({"center": b.center, "extents": b.extents});
+            let mut items = Vec::new();
+            let mut failed = 0usize;
+            for f in db
+                .files
+                .iter()
+                .filter(|f| f.name.ends_with("(Geometry).xdb"))
+                .filter(|f| filter.as_deref().is_none_or(|p| wildcard(p, &f.name)))
+            {
+                let Some(g) = adv_core::geom70::read(&db, &payload, &fixes, f.db_id) else {
+                    failed += 1;
+                    continue;
+                };
+                let joints: Vec<_> = g
+                    .joints
+                    .iter()
+                    .map(|j| serde_json::json!({"id": j.id, "name": j.name, "scale": j.scale}))
+                    .collect();
+                let elements: Vec<_> = g
+                    .elements
+                    .iter()
+                    .map(|e| {
+                        let lods = e.lods.as_ref().map(|lods| {
+                            lods.iter()
+                                .map(|l| serde_json::json!({
+                                    "indexBufferBegin": l.index.0, "indexBufferEnd": l.index.1,
+                                    "vertexBufferBegin": l.vertex.0, "vertexBufferEnd": l.vertex.1,
+                                }))
+                                .collect::<Vec<_>>()
+                        });
+                        serde_json::json!({
+                            "name": e.name, "materialName": e.material_name,
+                            "diffuseTexture": e.diffuse.and_then(|id| names.get(&id)),
+                            "lods": lods,
+                        })
+                    })
+                    .collect();
+                items.push(serde_json::json!({
+                    "name": f.name, "aabb": aabb(g.aabb), "geometryBox": aabb(g.geometry_box),
+                    "joints": joints, "modelElements": elements,
+                }));
+            }
+            if failed > 0 {
+                eprintln!("warning: {failed} Geometry records could not be read");
+            }
+            println!("{}", serde_json::Value::Array(items));
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Texture { file, filter },
+        } => {
+            let limits = Limits::default();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            let db = adv_core::db32::parse(&payload, &limits)
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            if !db.is_7_0 {
+                return Err(format!(
+                    "{}: only the 7.0 database is supported",
+                    file.display()
+                ));
+            }
+            let items: Vec<_> = db
+                .files
+                .iter()
+                .filter(|f| f.name.ends_with("(Texture).xdb"))
+                .filter(|f| filter.as_deref().is_none_or(|p| wildcard(p, &f.name)))
+                .filter_map(|f| Some((f, db.texture_record_7_0(&payload, f.db_id)?)))
+                .map(|(f, t)| {
+                    serde_json::json!({
+                        "name": f.name,
+                        "binaryFile": {"pack": t.binary_file.0, "file": t.binary_file.1},
+                        "binaryFile2": {"pack": t.binary_file2.0, "file": t.binary_file2.1},
+                        "width": t.width, "height": t.height,
+                        "realWidth": t.real_width, "realHeight": t.real_height,
+                        "mipSW": t.mip_sw, "mipsNumber": t.mips_number,
+                        "pool": t.pool, "type": t.element_type,
+                        "sourceFileCRC": t.source_file_crc,
+                        "alphaTex": t.alpha_tex, "atlasPart": t.atlas_part,
+                        "disableLODControl": t.disable_lod_control,
+                        "generateMipChain": t.generate_mip_chain, "wrap": t.wrap,
+                    })
+                })
+                .collect();
+            println!("{}", serde_json::Value::Array(items));
             Ok(0)
         }
         Command::Db {
@@ -1545,6 +1745,7 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(if problems > 0 { 2 } else { 0 })
         }
+        Command::ExtractAll { pak, output } => extract_all(&pak, &output),
         Command::Extract {
             pak: path,
             output,

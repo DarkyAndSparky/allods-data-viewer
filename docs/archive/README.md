@@ -15,5 +15,5 @@ updated. The live plan is [../ROADMAP.md](../ROADMAP.md), the state is [../STATU
 | `CLI-AND-APP.md` | the CLI and the app: proposed commands (many never built) and a first list of implemented ones | 0.1.93 | replaced by `../CLI.md` (what exists, checked by running it); the proposed commands that are still wanted are roadmap items (`adv pack` R-2, `adv verify-roundtrip` R-3, `adv doctor` D-3, `adv audio scan` A-1) |
 | `SAMPLES-ANALYSIS.md` | analysis of the first sample set | 2026-11 | facts went into `../formats/` |
 
-Not archived yet, still live but marked for the next pass: `../PORTING-PLAN.md` (audit of community tools; stages are in the roadmap),
+`PORTING-PLAN.md` was moved here in 0.1.110; its English successor is `../reference/tools-audit.md`. Not archived yet, still live:
 `../TOOLS-STUDY.md`, `../SAMPLES_REQUEST.md`, `../COLLECT-SAMPLES.md`, `../SECURITY-AND-QUALITY.md`.

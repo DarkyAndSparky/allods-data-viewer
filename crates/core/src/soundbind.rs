@@ -268,6 +268,7 @@ mod tests {
                 },
             ],
             data: 0..800,
+            is_7_0: false,
         };
         (db, d, fixes)
     }

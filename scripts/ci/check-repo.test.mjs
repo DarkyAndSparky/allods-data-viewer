@@ -19,3 +19,10 @@ test('rejects samples directory and large files', () => {
   assert.equal(problems(['samples/readme.txt'], small).length, 1);
   assert.equal(problems(['docs/big.png'], () => 3_000_000).length, 1);
 });
+
+test('reports broken relative links only', async () => {
+  const { brokenLinks } = await import('./check-repo.mjs');
+  const text = '[a](x.md) [b](gone.md#s) [c](https://e.org) [d](#top) `[e](code.md)`';
+  const found = brokenLinks(['docs/a.md'], () => text, (p) => p.endsWith('x.md'));
+  assert.deepEqual(found, ['docs/a.md: broken link gone.md#s']);
+});

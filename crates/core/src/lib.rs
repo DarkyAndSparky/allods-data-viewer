@@ -23,6 +23,7 @@ pub mod fixes;
 pub mod fsb;
 pub mod fsb4;
 pub mod gamever;
+pub mod geom70;
 pub mod geometry;
 pub mod limits;
 pub mod loc;
@@ -48,6 +49,7 @@ pub mod vorbis;
 mod vorbis_setups;
 pub mod vpath;
 pub mod xdb;
+pub mod zipdir;
 
 pub use error::{Error, Result};
 pub use limits::Limits;

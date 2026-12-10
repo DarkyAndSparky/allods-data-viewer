@@ -5,6 +5,22 @@
 Written on 2026-12-06 for version 0.1.101 from the output of the program (see "How this was checked" at the end).
 What the app can do that the CLI cannot, and the reverse: [STATUS.md](STATUS.md) section 4.
 
+## `adv extract-all <pak> -o <folder>`
+
+Writes `<folder>/files/` (entries with the ZIP layer removed, the inner zlib layer kept) and `<folder>/manifest.json`
+(every central directory field and the local extra field, in archive order). The folder must not exist. Exit code 2 when
+some entry was not written. Zip64 and multi-disk archives are refused.
+
+## `adv db geometry <pack.bin> [--filter <wildcard>]`
+
+Prints `Geometry` records of a 7.0 database as a JSON array: boxes, joints, model elements with LOD ranges
+and the diffuse texture name. Records that cannot be read are counted on standard error.
+
+## `adv db texture <pack.bin> [--filter <wildcard>]`
+
+Prints the `Texture` records of a 7.0 database as a JSON array. **Output:** enum fields (`pool`, `type`) are numbers;
+`binaryFile` and `binaryFile2` are pack and file indices. Other versions are rejected.
+
 ## Rules that hold for every command
 
 - **Reads only.** No command changes or deletes a game file. Commands that write (`extract`, `audio export`, `bev --unpack`,

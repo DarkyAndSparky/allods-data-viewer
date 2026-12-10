@@ -46,7 +46,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 
 | ID | Work | Size | Depends | Done when |
 |---|---|---|---|---|
-| R-1 | `adv extract-all` with a manifest (per entry: path, method, compressed size, CRC32, order, flags, dates, extra fields) | M | - | extracting a whole pak and reading the manifest back loses no field of the central directory |
+| R-1 | `adv extract-all` with a manifest (per entry: path, method, compressed size, CRC32, order, flags, dates, extra fields) | M | - | extracting a whole pak and reading the manifest back loses no field of the central directory. **Written in 0.1.109**; left: run on the paks of real clients (zip64 is refused) |
 | R-2 | `adv pack` writes a new `.pak` from a folder and a manifest; unchanged entries are copied as raw compressed streams; never overwrites; refuses the client folder without `--i-know` | M | R-1 | the pak of every test client survives extract-all, pack, compare **byte for byte**, or the difference is explained in the format note |
 | R-3 | `adv verify-roundtrip` (the old C-04): runs R-1 and R-2 and compares | S | R-2 | exit code 0 for a clean cycle, 2 with the list of differing entries |
 | R-4 | Round-trip tests per format (`proptest`) and a table of levels in STATUS | M | R-2 | each format in STATUS has a level and a test, or a stated reason for none |
@@ -84,9 +84,11 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 
 | ID | Work | Class | Note |
 |---|---|---|---|
-| F-1 | Resource database export to JSON/XML (porting stage P3) | Open | layouts of five client versions exist in the reference tools; not ported |
+| F-1 | Resource database export to JSON/XML (porting stage P3) | Partial | 7.0 `Texture` and `Geometry` to JSON (0.1.105 to 0.1.107); other types, other versions and XML open |
+| F-10 | 1.1 texture size: the reader uses `+52`/`+56`, which the PDB names `realWidth`/`realHeight` (`width` is `+28`, `height` `+68`) | Waits | `+52`/`+56` matched 1834 real `.bin` textures on 1.1.00.41; check whether the two pairs ever differ (`Check-Texture11.ps1`) |
+| F-11 | Find `.hi.bin` in other packs (`HiRes`) | Waits | list of the packs of a client |
 | F-2 | Material tracks (UV scroll, transparency) into glTF (P2) | Open | decoded since 0.1.85 (`adv anim`), not exported |
-| F-3 | One `.glb` for a whole model complex (textures, skeleton, animations, FX, sounds); a Blender add-on; texture variants per model | Open, **required** | maintainer requirement of 2026-11-28; plan in `reference/tools-audit.md`, section "One file for a model complex" |
+| F-3 | One `.glb` for a whole model complex (textures, skeleton, animations, FX, sounds); a Blender add-on; texture variants per model | Open, **required** | maintainer requirement of 2026-11-28; plan in [reference/tools-audit.md](reference/tools-audit.md), section 6 |
 | F-4 | Models `Ship4_Hull`, `ElfFemale` do not read | Open | investigate |
 | F-5 | Collisions, particles, terrain, map scene (P4), maps viewer (M12), scene export PNG/SVG (M13) | Waits | map samples |
 | F-6 | UI layer: widgets, atlases (P7) | Open | AOUIEditor is the reference |
@@ -108,14 +110,14 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 |---|---|---|---|
 | Q-1 | Scripts: `scripts/ci`, `scripts/dev`, `scripts/local` (named `local`, not `windows`, because it holds the `.ps1` scripts and their `.sh` twins); no `tools/` (mini applications only, none today) | S | **Done in 0.1.98**; the only script without a twin was `collect-samples`, now `scripts/local/collect-samples.sh` |
 | Q-2 | One check script for the maintainer's machine: runs the checks, one log per step, `summary.txt`, everything zipped for the chat (model: `release-check.ps1` of das-forge-core) | S | with a `.sh` twin |
-| Q-3 | Docs governance: tiers (guide, formats, internal, archive, adr), version markers stamped by `version.mjs`, generated dependency table, a docs-against-code check, links check in `check-repo` | M | fixes stale status lines and the `DEPENDENCIES`/`THIRD-PARTY` duplicate |
+| Q-3 | Docs governance: tiers (guide, formats, internal, archive, adr), version markers stamped by `version.mjs`, generated dependency table, a docs-against-code check, links check in `check-repo` | M | link check done in 0.1.109; left: version markers, dependency table, docs against code; fixes stale status lines and the `DEPENDENCIES`/`THIRD-PARTY` duplicate |
 | Q-4 | Repository hygiene: `CODE_OF_CONDUCT`, `SUPPORT`, issue templates (bug, feature), release workflow with SBOM, signing decision | S | issue templates: only `format-question` exists |
 | Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 722 lines |
 | Q-6 | Fuzz targets for the readers (old A-07) | M | no `fuzz/` folder |
 | Q-7 | Cancel long operations and report skipped files (old A-02) | M | no cancel in the Rust commands |
 | Q-8 | Pin GitHub Actions by SHA; Windows job for the web part (old A-09); run `third-party.test.mjs` in CI (it runs only the guard, `check-repo` and `version` tests now) | S | Rust matrix already has Windows |
 | Q-9 | Check the pack cache (lock per pak, LRU, panic recovery; old A-01) and streaming extract (old A-04) | S | `Session` keeps `Mutex<HashMap>`; details unchecked |
-| Q-10 | Translate the Russian documents to English; Russian translation of the guide later | L | **Mostly done in 0.1.101**: formats, `DEPENDENCIES`, `SECURITY-AND-QUALITY`, `VERSIONING`, `REFERENCES`, the guides. Left: `PORTING-PLAN.md` (8 200 words, becomes `reference/tools-audit.md`). Kept in Russian on purpose: `archive/` (frozen), `README.ru.md` and `guide/install.ru.md` (translations) |
+| Q-10 | Translate the Russian documents to English; Russian translation of the guide later | L | **Done in 0.1.110** (the tools audit was condensed into `reference/tools-audit.md`). Kept in Russian on purpose: `archive/` (frozen), `README.ru.md` and `guide/install.ru.md` (translations) |
 
 ## 3. Milestones M0 to M13
 

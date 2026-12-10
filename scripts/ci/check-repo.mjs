@@ -3,7 +3,8 @@
 // The project must never contain game assets (see CONTRIBUTING.md). Run in CI and before a PR:
 //   node scripts/ci/check-repo.mjs
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const FORBIDDEN_EXT = new Set([
@@ -38,6 +39,20 @@ export function problems(files, sizeOf = (f) => statSync(f).size) {
   return out;
 }
 
+/** Relative links of Markdown files that point to nothing. The frozen archive is not checked. */
+export function brokenLinks(files, read = (f) => readFileSync(f, 'utf8'), exists = existsSync) {
+  const found = [];
+  for (const file of files) {
+    if (!file.endsWith('.md') || file.startsWith('docs/archive/')) continue;
+    const text = read(file).replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+    for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^([a-z]+:|#)/i.test(link)) continue;
+      if (!exists(join(dirname(file), link.split('#')[0]))) found.push(`${file}: broken link ${link}`);
+    }
+  }
+  return found;
+}
+
 const SKIP_DIRS = new Set(['.git', 'target', 'node_modules', 'dist']);
 
 /** Fallback for a source archive without `.git`: walks the working tree. */
@@ -65,7 +80,8 @@ function trackedFiles() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const found = problems(trackedFiles());
+  const files = trackedFiles();
+  const found = [...problems(files), ...brokenLinks(files)];
   if (found.length) {
     console.error('check-repo: problems found\n' + found.map((p) => '  ' + p).join('\n'));
     process.exitCode = 1;
