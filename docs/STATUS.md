@@ -10,7 +10,7 @@ document and not rechecked in this pass.
 
 | Area | Works today | Gaps | Level | Notes |
 |---|---|---|---|---|
-| Archives | `.pak` (zip with a second zlib layer), plain zip, tar, gz, 7z, xz; list, tree, extract, CRC32 verify; save one file | no writer (R-2); `extract-all` with manifest (0.1.109) not run on real paks | L0 untested | [formats/pak.md](formats/pak.md), [archives.md](formats/archives.md) |
+| Archives | `.pak` (zip with a second zlib layer), plain zip, tar, gz, 7z, xz; list, tree, extract, CRC32 verify; save one file | `pack` from an original archive (0.1.111); `extract-all` with manifest (0.1.109) not run on real paks | L0 untested | [formats/pak.md](formats/pak.md), [archives.md](formats/archives.md) |
 | Localization | `.loc` both layouts, dump (csv, tsv, json), search, page view in the app | no writer; no import | L0 untested | [formats/loc.md](formats/loc.md) |
 | Textures and pictures | DXT1/3/5 and raw to PNG and DDS; ICO, DDS, PNG, JPEG, GIF, BMP, TGA, CUR; PNG written by our own code | WebP (I-1); unknown formats | L1 for PNG untested | [formats/texture-bin.md](formats/texture-bin.md), [pictures.md](formats/pictures.md) |
 | Audio | FSB5: Vorbis, CELT (any channel count), IMA ADPCM, PCM16; FSB4: IMA, PCM, MP3; WAV and MP3 export; player | 11 of 15 FSB5 modes (table in section 3); nothing listened to for the 0.1.93 codecs | L2 | [formats/vorbis-fsb.md](formats/vorbis-fsb.md), [fsb4.md](formats/fsb4.md), [media.md](formats/media.md) |
@@ -21,7 +21,7 @@ document and not rechecked in this pass.
 | Skeletons and animations | decoder, glTF, player, material tracks decoded | tracks not in glTF; pose semantics | read only | [formats/skeletal-animation.md](formats/skeletal-animation.md) |
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 722 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| CLI | 15 commands, see [CLI.md](CLI.md) (reference of 2026-12-06; the drift test is D-1) | `pack`, `verify-roundtrip`, `doctor`, `audio scan` do not exist | | |
+| CLI | 16 commands, see [CLI.md](CLI.md) (reference of 2026-12-06; the drift test is D-1) | `verify-roundtrip`, `doctor`, `audio scan` do not exist | | |
 | Quality | fmt, clippy `-D warnings`, 292 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has

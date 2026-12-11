@@ -225,3 +225,8 @@ the plausibility check.
 - 1.1: `Scene3D.pdb` of `ao-helper-rv168362` ([REFERENCES.md](../REFERENCES.md); facts only) agrees with the fork layouts
   `V1_1_02_0`: `Texture` 92 bytes (14 fields), `Geometry` 400 (47), `ModelElement` 112 (8). `Texture`: `width` +28,
   `type` +32, `realWidth` +52, `realHeight` +56, `mipsNumber` +60, `height` +68. Not checked on client data.
+
+## 7.0 pack names (2026-12-11)
+
+Block 6 lists 25 packs. Pack 9 is `Characters.pak` and pack 10 `Characters.h.pak`: the second file of a texture
+(`X.(Texture).hi.bin` in the server `.xdb`) lives in the `.h.pak` beside the main one.

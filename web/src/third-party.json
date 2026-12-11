@@ -11,7 +11,7 @@
     },
     {
       "name": "@tauri-apps/plugin-dialog",
-      "version": "2.8.4",
+      "version": "2.9.0",
       "license": "MIT OR Apache-2.0",
       "url": "https://github.com/tauri-apps/plugins-workspace",
       "kind": "npm",
@@ -20,7 +20,7 @@
     },
     {
       "name": "i18next",
-      "version": "27.2.10",
+      "version": "27.2.11",
       "license": "MIT",
       "url": "https://github.com/i18next/i18next",
       "kind": "npm",
@@ -65,7 +65,7 @@
     },
     {
       "name": "rusty_mp3",
-      "version": "1.2.2",
+      "version": "1.2.5",
       "license": "Apache-2.0",
       "url": "https://github.com/Remade-With-Rust/remade_ffmpeg_rs",
       "kind": "rust",
@@ -74,7 +74,7 @@
     },
     {
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
       "url": "https://github.com/serde-rs/serde",
       "kind": "rust",
@@ -83,7 +83,7 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "license": "MIT OR Apache-2.0",
       "url": "https://github.com/serde-rs/json",
       "kind": "rust",
@@ -119,7 +119,7 @@
     },
     {
       "name": "tauri",
-      "version": "2.12.7",
+      "version": "2.13.0",
       "license": "Apache-2.0 OR MIT",
       "url": "https://github.com/tauri-apps/tauri",
       "kind": "rust",
@@ -128,7 +128,7 @@
     },
     {
       "name": "tauri-plugin-dialog",
-      "version": "2.8.4",
+      "version": "2.9.0",
       "license": "Apache-2.0 OR MIT",
       "url": "https://github.com/tauri-apps/plugins-workspace",
       "kind": "rust",

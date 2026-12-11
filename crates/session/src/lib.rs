@@ -1235,22 +1235,29 @@ impl Session {
         hit(&self.texture_db(&format!("map:{map}"), &entry))
     }
 
-    /// The sharp-level sibling of a texture, when it exists: `X.(Texture).bin` has
-    /// `X.hi.(Texture).bin`, and a plain `X.bin` has `X.hi.bin`.
+    /// The sharp-level sibling of a texture, when it exists. Names seen: `X.(Texture).hi.bin` (7.0),
+    /// `X.hi.(Texture).bin` and `X.hi.bin`. It is looked for in the same archive and then in the
+    /// `<name>.h.pak` beside it, where 7.0 keeps these files.
     fn hi_sibling(&self, vpath: &str) -> Option<Vec<u8>> {
-        let candidate = if let Some(stem) = vpath.strip_suffix(".(Texture).bin") {
-            if stem.ends_with(".hi") {
-                return None;
-            }
-            format!("{stem}.hi.(Texture).bin")
-        } else {
-            let stem = vpath.strip_suffix(".bin")?;
-            if stem.ends_with(".hi") {
-                return None;
-            }
-            format!("{stem}.hi.bin")
-        };
-        self.read(&candidate).ok()
+        let stem = vpath.strip_suffix(".bin")?;
+        if stem.ends_with(".hi") || stem.ends_with(".hi.(Texture)") {
+            return None;
+        }
+        let mut names = vec![format!("{stem}.hi.bin")];
+        if let Some(plain) = stem.strip_suffix(".(Texture)") {
+            names.push(format!("{plain}.hi.(Texture).bin"));
+        }
+        let other: Vec<String> = names
+            .iter()
+            .filter_map(|n| {
+                let (pak, inner) = n.split_once(".pak/")?;
+                Some(format!("{pak}.h.pak/{inner}"))
+            })
+            .collect();
+        names
+            .into_iter()
+            .chain(other)
+            .find_map(|n| self.read(&n).ok())
     }
 
     /// Builds a preview of a file.
@@ -2366,6 +2373,17 @@ mod tests {
         );
         assert!(s.hi_sibling("T.pak/a.hi.(Texture).bin").is_none());
         assert!(s.hi_sibling("T.pak/b.bin").is_none());
+        // 7.0: another name, in the archive beside it
+        pak(&dir.path().join("C.pak"), &[("c.(Texture).bin", b"low")]);
+        pak(
+            &dir.path().join("C.h.pak"),
+            &[("c.(Texture).hi.bin", b"sharp")],
+        );
+        let s = Session::open(dir.path()).expect("reopen");
+        assert_eq!(
+            s.hi_sibling("C.pak/c.(Texture).bin").as_deref(),
+            Some(&b"sharp"[..])
+        );
     }
 
     #[test]

@@ -47,7 +47,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | ID | Work | Size | Depends | Done when |
 |---|---|---|---|---|
 | R-1 | `adv extract-all` with a manifest (per entry: path, method, compressed size, CRC32, order, flags, dates, extra fields) | M | - | extracting a whole pak and reading the manifest back loses no field of the central directory. **Written in 0.1.109**; left: run on the paks of real clients (zip64 is refused) |
-| R-2 | `adv pack` writes a new `.pak` from a folder and a manifest; unchanged entries are copied as raw compressed streams; never overwrites; refuses the client folder without `--i-know` | M | R-1 | the pak of every test client survives extract-all, pack, compare **byte for byte**, or the difference is explained in the format note |
+| R-2 | `adv pack` writes a new `.pak` from a folder and a manifest; unchanged entries are copied as raw compressed streams; never overwrites; refuses the client folder without `--i-know` | M | R-1 | the pak of every test client survives extract-all, pack, compare **byte for byte**, or the difference is explained in the format note. **Written in 0.1.111** (needs `--source`); left: run on real paks |
 | R-3 | `adv verify-roundtrip` (the old C-04): runs R-1 and R-2 and compares | S | R-2 | exit code 0 for a clean cycle, 2 with the list of differing entries |
 | R-4 | Round-trip tests per format (`proptest`) and a table of levels in STATUS | M | R-2 | each format in STATUS has a level and a test, or a stated reason for none |
 | R-5 | Patch pack (only changed files) | S | R-2 | a pack with 3 changed files holds 3 files |
@@ -86,7 +86,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 |---|---|---|---|
 | F-1 | Resource database export to JSON/XML (porting stage P3) | Partial | 7.0 `Texture` and `Geometry` to JSON (0.1.105 to 0.1.107); other types, other versions and XML open |
 | F-10 | 1.1 texture size: the reader uses `+52`/`+56`, which the PDB names `realWidth`/`realHeight` (`width` is `+28`, `height` `+68`) | Waits | `+52`/`+56` matched 1834 real `.bin` textures on 1.1.00.41; check whether the two pairs ever differ (`Check-Texture11.ps1`) |
-| F-11 | Find `.hi.bin` in other packs (`HiRes`) | Waits | list of the packs of a client |
+| F-11 | Find the hi-res file in the `.h.pak` beside the pack | Partial | preview does it since 0.1.111; check on the 7.0 client; export not checked |
 | F-2 | Material tracks (UV scroll, transparency) into glTF (P2) | Open | decoded since 0.1.85 (`adv anim`), not exported |
 | F-3 | One `.glb` for a whole model complex (textures, skeleton, animations, FX, sounds); a Blender add-on; texture variants per model | Open, **required** | maintainer requirement of 2026-11-28; plan in [reference/tools-audit.md](reference/tools-audit.md), section 6 |
 | F-4 | Models `Ship4_Hull`, `ElfFemale` do not read | Open | investigate |
@@ -109,7 +109,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | ID | Work | Size | Note |
 |---|---|---|---|
 | Q-1 | Scripts: `scripts/ci`, `scripts/dev`, `scripts/local` (named `local`, not `windows`, because it holds the `.ps1` scripts and their `.sh` twins); no `tools/` (mini applications only, none today) | S | **Done in 0.1.98**; the only script without a twin was `collect-samples`, now `scripts/local/collect-samples.sh` |
-| Q-2 | One check script for the maintainer's machine: runs the checks, one log per step, `summary.txt`, everything zipped for the chat (model: `release-check.ps1` of das-forge-core) | S | with a `.sh` twin |
+| Q-2 | One check script for the maintainer's machine: runs the checks, one log per step, `summary.txt`, everything zipped for the chat (model: `release-check.ps1` of das-forge-core) | S | with a `.sh` twin. **Written in 0.1.111** (`scripts/local/check-all`) |
 | Q-3 | Docs governance: tiers (guide, formats, internal, archive, adr), version markers stamped by `version.mjs`, generated dependency table, a docs-against-code check, links check in `check-repo` | M | link check done in 0.1.109; left: version markers, dependency table, docs against code; fixes stale status lines and the `DEPENDENCIES`/`THIRD-PARTY` duplicate |
 | Q-4 | Repository hygiene: `CODE_OF_CONDUCT`, `SUPPORT`, issue templates (bug, feature), release workflow with SBOM, signing decision | S | issue templates: only `format-question` exists |
 | Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 722 lines |

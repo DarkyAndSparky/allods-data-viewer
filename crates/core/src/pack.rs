@@ -1,0 +1,197 @@
+//! Writing a new `.pak` from an original one and replaced entry contents.
+//!
+//! Local records of unchanged entries are copied byte for byte, so an archive with no
+//! replacements comes out identical (as long as its directory follows the last entry).
+
+use crate::error::{Error, Result};
+use crate::limits::Limits;
+use crate::zipdir::{self, Record};
+use flate2::{Compression, Crc, write::DeflateEncoder};
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom, Write};
+
+fn fit32(v: u64) -> Result<u32> {
+    u32::try_from(v)
+        .ok()
+        .filter(|&v| v != u32::MAX)
+        .ok_or_else(|| Error::unsupported("the result would need zip64"))
+}
+
+fn fit16(v: usize) -> Result<u16> {
+    u16::try_from(v).map_err(|_| Error::format("field longer than 65535 bytes"))
+}
+
+fn copy<R: Read + Seek, W: Write>(r: &mut R, out: &mut W, from: u64, to: u64) -> Result<()> {
+    r.seek(SeekFrom::Start(from))?;
+    let wanted = to.saturating_sub(from);
+    if std::io::copy(&mut r.by_ref().take(wanted), out)? != wanted {
+        return Err(Error::format("source ends early"));
+    }
+    Ok(())
+}
+
+/// Whether `data` is what the directory record describes (size and CRC-32).
+#[must_use]
+pub fn unchanged(record: &Record, data: &[u8]) -> bool {
+    let mut crc = Crc::new();
+    crc.update(data);
+    crc.sum() == record.crc32 && data.len() as u64 == u64::from(record.size)
+}
+
+/// Writes `source` to `out`, taking new contents for the directory indices in `replaced`.
+///
+/// # Errors
+///
+/// Fails on a bad or zip64 source, an unknown index, a replaced entry whose method is neither
+/// stored nor deflate, or a read or write error.
+pub fn pack<R: Read + Seek, W: Write>(
+    source: &mut R,
+    replaced: &HashMap<usize, Vec<u8>>,
+    out: &mut W,
+) -> Result<()> {
+    let mut dir = zipdir::read(source, &Limits::default())?;
+    if replaced.keys().any(|&i| i >= dir.records.len()) {
+        return Err(Error::format("replacement for an unknown entry"));
+    }
+    // start of the central directory, from the end record
+    let end_len = 22 + dir.comment.len() as u64;
+    let len = source.seek(SeekFrom::End(0))?;
+    source.seek(SeekFrom::Start(len - end_len + 16))?;
+    let mut word = [0; 4];
+    source.read_exact(&mut word)?;
+    let directory_at = u64::from(u32::from_le_bytes(word));
+
+    let mut order: Vec<usize> = (0..dir.records.len()).collect();
+    order.sort_by_key(|&i| dir.records[i].local_offset);
+    let starts: Vec<u64> = order
+        .iter()
+        .map(|&i| u64::from(dir.records[i].local_offset))
+        .collect();
+    let first = starts.first().copied().unwrap_or(directory_at);
+    copy(source, out, 0, first)?;
+    let mut position = first;
+    for (n, &i) in order.iter().enumerate() {
+        let next = starts.get(n + 1).copied().unwrap_or(directory_at);
+        let record: &mut Record = &mut dir.records[i];
+        record.local_offset = fit32(position)?;
+        let Some(data) = replaced.get(&i) else {
+            copy(source, out, starts[n], next)?;
+            position += next.saturating_sub(starts[n]);
+            continue;
+        };
+        let packed = match record.method {
+            0 => data.clone(),
+            8 => {
+                let mut z = DeflateEncoder::new(Vec::new(), Compression::default());
+                z.write_all(data)?;
+                z.finish()?
+            }
+            m => return Err(Error::unsupported(format!("compression method {m}"))),
+        };
+        let mut crc = Crc::new();
+        crc.update(data);
+        record.crc32 = crc.sum();
+        record.size = fit32(data.len() as u64)?;
+        record.compressed_size = fit32(packed.len() as u64)?;
+        record.flags &= !0x0008; // sizes are in the header, no data descriptor
+        let mut h = b"PK\x03\x04".to_vec();
+        for v in [
+            record.version_needed,
+            record.flags,
+            record.method,
+            record.time,
+            record.date,
+        ] {
+            h.extend(v.to_le_bytes());
+        }
+        for v in [record.crc32, record.compressed_size, record.size] {
+            h.extend(v.to_le_bytes());
+        }
+        h.extend(fit16(record.name.len())?.to_le_bytes());
+        h.extend(fit16(record.local_extra.len())?.to_le_bytes());
+        h.extend(&record.name);
+        h.extend(&record.local_extra);
+        out.write_all(&h)?;
+        out.write_all(&packed)?;
+        position += (h.len() + packed.len()) as u64;
+    }
+
+    let mut central = Vec::new();
+    for r in &dir.records {
+        central.extend(b"PK\x01\x02");
+        for v in [
+            r.version_made_by,
+            r.version_needed,
+            r.flags,
+            r.method,
+            r.time,
+            r.date,
+        ] {
+            central.extend(v.to_le_bytes());
+        }
+        for v in [r.crc32, r.compressed_size, r.size] {
+            central.extend(v.to_le_bytes());
+        }
+        for v in [
+            fit16(r.name.len())?,
+            fit16(r.extra.len())?,
+            fit16(r.comment.len())?,
+            0,
+            r.internal_attributes,
+        ] {
+            central.extend(v.to_le_bytes());
+        }
+        central.extend(r.external_attributes.to_le_bytes());
+        central.extend(r.local_offset.to_le_bytes());
+        central.extend(&r.name);
+        central.extend(&r.extra);
+        central.extend(&r.comment);
+    }
+    let count = fit16(dir.records.len())?;
+    out.write_all(&central)?;
+    let mut end = b"PK\x05\x06\0\0\0\0".to_vec();
+    end.extend(count.to_le_bytes());
+    end.extend(count.to_le_bytes());
+    end.extend(fit32(central.len() as u64)?.to_le_bytes());
+    end.extend(fit32(position)?.to_le_bytes());
+    end.extend(fit16(dir.comment.len())?.to_le_bytes());
+    end.extend(&dir.comment);
+    out.write_all(&end)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pak::testutil::make_zip;
+    use crate::pak::{Layer, PakArchive};
+    use std::io::Cursor;
+
+    fn run(source: &[u8], replaced: &HashMap<usize, Vec<u8>>) -> Vec<u8> {
+        let mut out = Vec::new();
+        pack(&mut Cursor::new(source), replaced, &mut out).expect("pack");
+        out
+    }
+
+    #[test]
+    fn unchanged_archive_is_identical() {
+        for deflate in [false, true] {
+            let zip = make_zip(&[("a.txt", b"aaaaaaaaaa", deflate), ("d/b", b"b", deflate)]);
+            assert_eq!(run(&zip, &HashMap::new()), zip);
+        }
+    }
+
+    #[test]
+    fn replaced_entry_reads_back_and_others_stay() {
+        let zip = make_zip(&[("a", b"old", true), ("b", b"keep", true)]);
+        let out = run(&zip, &HashMap::from([(0, b"a longer text".to_vec())]));
+        let mut pak = PakArchive::open(Cursor::new(out), Limits::default()).expect("open");
+        let entries = pak.entries().to_vec();
+        let read =
+            |pak: &mut PakArchive<_>, i: usize| pak.read(&entries[i], Layer::Raw).expect("read").0;
+        assert_eq!(read(&mut pak, 0), b"a longer text");
+        assert_eq!(read(&mut pak, 1), b"keep");
+        let bad = HashMap::from([(9, Vec::new())]);
+        assert!(pack(&mut Cursor::new(zip), &bad, &mut Vec::new()).is_err());
+    }
+}

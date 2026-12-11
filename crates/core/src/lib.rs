@@ -31,6 +31,7 @@ pub mod material;
 pub mod mp3;
 pub mod mp3dec;
 pub mod ogv;
+pub mod pack;
 pub mod packsinfo;
 pub mod pak;
 pub mod picture;

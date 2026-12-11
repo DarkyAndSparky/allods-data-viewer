@@ -128,6 +128,20 @@ enum Command {
         #[arg(long, default_value_t = 100)]
         limit: usize,
     },
+    /// Write a new `.pak` from an `extract-all` folder and the original archive.
+    Pack {
+        /// Folder made by `extract-all`.
+        folder: PathBuf,
+        /// The original archive; unchanged entries are copied from it.
+        #[arg(long)]
+        source: PathBuf,
+        /// New archive; never overwritten.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Allow writing inside a client `data/Packs` folder.
+        #[arg(long)]
+        i_know: bool,
+    },
     /// Unpack a whole `.pak` with a manifest of its directory, for later packing.
     ExtractAll {
         /// Archive to read.
@@ -683,6 +697,67 @@ fn wildcard(pattern: &str, text: &str) -> bool {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn pack_folder(folder: &Path, source: &Path, output: &Path, i_know: bool) -> Result<u8, String> {
+    let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
+    let full = std::path::absolute(output).map_err(|e| at(output, &e))?;
+    let lower = full
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    if lower.contains("/data/packs/") && !i_know {
+        return Err(at(
+            output,
+            &"inside a client folder; add --i-know to allow it",
+        ));
+    }
+    let manifest_path = folder.join("manifest.json");
+    let text = std::fs::read_to_string(&manifest_path).map_err(|e| at(&manifest_path, &e))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| at(&manifest_path, &e))?;
+    let entries = manifest["entries"]
+        .as_array()
+        .ok_or_else(|| at(&manifest_path, &"no entries"))?;
+    let mut original = File::open(source).map_err(|e| at(source, &e))?;
+    let directory =
+        adv_core::zipdir::read(&mut original, &Limits::default()).map_err(|e| at(source, &e))?;
+    if directory.records.len() != entries.len() {
+        return Err(at(source, &"not the archive of this manifest"));
+    }
+    let mut replaced = std::collections::HashMap::new();
+    for (i, (record, entry)) in directory.records.iter().zip(entries).enumerate() {
+        if entry["nameHex"].as_str() != Some(hex(&record.name).as_str())
+            || entry["crc32"].as_u64() != Some(u64::from(record.crc32))
+        {
+            return Err(at(source, &"not the archive of this manifest"));
+        }
+        let Some(name) = entry["file"].as_str() else {
+            continue;
+        };
+        let checked = adv_core::vpath::VPath::parse(name, Limits::default().max_path_len)
+            .map_err(|e| at(&manifest_path, &e))?;
+        let path = folder.join("files").join(checked.as_str());
+        let data = std::fs::read(&path).map_err(|e| at(&path, &e))?;
+        if !adv_core::pack::unchanged(record, &data) {
+            replaced.insert(i, data);
+        }
+    }
+    let target = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)
+        .map_err(|e| at(output, &e))?;
+    let mut writer = std::io::BufWriter::new(target);
+    let result = adv_core::pack::pack(&mut original, &replaced, &mut writer)
+        .and_then(|()| Ok(std::io::Write::flush(&mut writer)?));
+    if let Err(e) = result {
+        drop(writer);
+        let _ = std::fs::remove_file(output);
+        return Err(at(output, &e));
+    }
+    println!("Entries: {}, changed: {}", entries.len(), replaced.len());
+    Ok(0)
 }
 
 /// Entries are written with the ZIP layer removed and the inner zlib layer kept.
@@ -1745,6 +1820,12 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(if problems > 0 { 2 } else { 0 })
         }
+        Command::Pack {
+            folder,
+            source,
+            output,
+            i_know,
+        } => pack_folder(&folder, &source, &output, i_know),
         Command::ExtractAll { pak, output } => extract_all(&pak, &output),
         Command::Extract {
             pak: path,

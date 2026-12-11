@@ -5,6 +5,12 @@
 Written on 2026-12-06 for version 0.1.101 from the output of the program (see "How this was checked" at the end).
 What the app can do that the CLI cannot, and the reverse: [STATUS.md](STATUS.md) section 4.
 
+## `adv pack <folder> --source <pak> -o <new.pak>`
+
+Writes a new archive from an `extract-all` folder. Entries whose file is unchanged are copied from `--source` byte for
+byte; changed files are compressed again. Files added to the folder are ignored and a missing file is an error. Never
+overwrites; a target inside `data/Packs` needs `--i-know`. A changed entry is written as given: keep the inner zlib layer.
+
 ## `adv extract-all <pak> -o <folder>`
 
 Writes `<folder>/files/` (entries with the ZIP layer removed, the inner zlib layer kept) and `<folder>/manifest.json`

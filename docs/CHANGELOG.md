@@ -5,6 +5,25 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.112
+
+### Fixed
+- `THIRD-PARTY.md` and `third-party.json` regenerated: they still listed the versions from before the dependency update of 0.1.103.
+- `check-all` runs `cargo fetch` before the third-party check, which reads package data offline for every platform.
+
+## 0.1.111
+
+### Fixed
+- Preview of 7.0 textures did not find the sharp level: it is `X.(Texture).hi.bin` and lives in `<pack>.h.pak`.
+
+### Added
+- `REFERENCES.md`: the references supplied on 2026-12-11.
+- `adv pack`: a new `.pak` from an `extract-all` folder and the original archive (roadmap R-2).
+- `scripts/local/check-all` writes a log per step, `summary.txt` and a zip, and no longer stops at the first failure.
+
+### Not verified
+- `pack` ran only on synthetic archives. `check-all.ps1` not run on Windows PowerShell 5.1.
+
 ## 0.1.110
 
 Documentation (roadmap Q-10).

@@ -779,6 +779,25 @@ fn extract_all_writes_files_and_manifest() {
     );
     let manifest = std::fs::read_to_string(out.join("manifest.json")).expect("manifest");
     assert!(manifest.contains("\"name\":\"a/b.txt\""));
+    let packed = dir.join("new.pak");
+    let pack = || {
+        adv()
+            .arg("pack")
+            .arg(&out)
+            .arg("--source")
+            .arg(&pak)
+            .arg("-o")
+            .arg(&packed)
+            .status()
+            .expect("run")
+    };
+    assert!(pack().success());
+    assert_eq!(
+        std::fs::read(&packed).expect("packed"),
+        std::fs::read(&pak).expect("pak")
+    );
+    // never overwrites
+    assert!(!pack().success());
     // an existing output folder is never reused
     assert!(!run().success());
     std::fs::remove_dir_all(&dir).expect("cleanup");
