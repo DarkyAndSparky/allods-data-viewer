@@ -17,6 +17,11 @@ Writes `<folder>/files/` (entries with the ZIP layer removed, the inner zlib lay
 (every central directory field and the local extra field, in archive order). The folder must not exist. Exit code 2 when
 some entry was not written. Zip64 and multi-disk archives are refused.
 
+## `adv db visual-item <pack.bin> [--filter <wildcard>]`
+
+Prints `VisualItem` records of a 7.0 database: dress slot (a number), hidden model elements and the texture patches
+(rectangle `x1, x2, y1, y2` and texture name) per sex. Slot names are given where known.
+
 ## `adv db geometry <pack.bin> [--filter <wildcard>]`
 
 Prints `Geometry` records of a 7.0 database as a JSON array: boxes, joints, model elements with LOD ranges

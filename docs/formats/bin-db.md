@@ -230,3 +230,9 @@ the plausibility check.
 
 Block 6 lists 25 packs. Pack 9 is `Characters.pak` and pack 10 `Characters.h.pak`: the second file of a texture
 (`X.(Texture).hi.bin` in the server `.xdb`) lives in the `.h.pak` beside the main one.
+
+## 7.0 `VisualItem` against 4.0.4.42 server data (2026-12-11)
+
+9993 items present in both by name: the `TexturePatch` reference agrees for 9965, the hidden elements for 9501. The rest
+may be changes between the versions (not checked). Slot numbers pair with the names in `dress70::slot_name`.
+`TexturePatch` rectangles are `x1, y1, x2, y2` in 0..1 in the `.xdb`; the record stores `x1, x2, y1, y2`.

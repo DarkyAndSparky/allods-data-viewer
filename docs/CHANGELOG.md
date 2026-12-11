@@ -5,6 +5,25 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.114
+
+### Added
+- `adv db visual-item`: what a worn item hides and which textures it paints over the body (7.0). First step of character assembly.
+
+### Not verified
+- Compared only with `.xdb` of version 4.0.4.42 (9993 items: 99.7 % same texture patch, 95 % same hidden elements).
+
+## 0.1.113
+
+### Changed
+- A textured model "From the database" (view and `.glb`) shows one variant of each part (`hair_0`, `face_0`, ...) instead of all at once. The rule uses element names, not the game's dressing data; turn textures off to see every part.
+
+### Fixed
+- A texture whose `.hi.bin` cannot be combined with it now shows the picture of the plain file instead of nothing.
+
+### Not verified
+- Reported: model textures "From the database" are blank for a 7.0 character. Whether this change cures it is unknown; the real files were not available.
+
 ## 0.1.112
 
 ### Fixed

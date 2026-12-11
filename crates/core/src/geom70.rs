@@ -55,9 +55,9 @@ pub struct Geometry70 {
     pub elements: Vec<Element>,
 }
 
-struct Image<'a> {
-    data: &'a [u8],
-    fixes: &'a FixIndex,
+pub(crate) struct Image<'a> {
+    pub(crate) data: &'a [u8],
+    pub(crate) fixes: &'a FixIndex,
 }
 
 impl Image<'_> {
@@ -66,11 +66,11 @@ impl Image<'_> {
         self.data.get(at..at.checked_add(4)?)?.try_into().ok()
     }
 
-    fn int(&self, at: u64) -> Option<i32> {
+    pub(crate) fn int(&self, at: u64) -> Option<i32> {
         self.word(at).map(i32::from_le_bytes)
     }
 
-    fn float(&self, at: u64) -> Option<f32> {
+    pub(crate) fn float(&self, at: u64) -> Option<f32> {
         self.word(at).map(f32::from_le_bytes)
     }
 
@@ -83,7 +83,7 @@ impl Image<'_> {
     }
 
     /// Start offsets of the entries of the vector at `at` (pointer, byte size).
-    fn items(&self, at: u64, stride: u64) -> Option<Vec<u64>> {
+    pub(crate) fn items(&self, at: u64, stride: u64) -> Option<Vec<u64>> {
         let size = u64::try_from(self.int(at.checked_add(4)?)?).ok()?;
         if size == 0 {
             return Some(Vec::new());
@@ -97,7 +97,7 @@ impl Image<'_> {
         Some((0..count as u64).map(|i| start + i * stride).collect())
     }
 
-    fn text(&self, at: u64) -> Option<String> {
+    pub(crate) fn text(&self, at: u64) -> Option<String> {
         let bytes = self.items(at, 1)?;
         let Some(&first) = bytes.first() else {
             return Some(String::new());

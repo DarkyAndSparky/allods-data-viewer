@@ -1291,14 +1291,17 @@ impl Session {
         } else {
             None
         };
-        Ok(preview::preview_sized(
-            name,
-            &data,
-            hi.as_deref(),
-            opts,
-            known,
-            &self.limits,
-        ))
+        let show =
+            |hi: Option<&[u8]>| preview::preview_sized(name, &data, hi, opts, known, &self.limits);
+        let full = show(hi.as_deref());
+        // A sharp level that does not fit must not hide the picture the file has by itself.
+        if hi.is_some() && !matches!(full, Preview::Image { .. }) {
+            let plain = show(None);
+            if matches!(plain, Preview::Image { .. }) {
+                return Ok(plain);
+            }
+        }
+        Ok(full)
     }
 
     /// Packs a geometry `.bin` for the 3D viewer (see [`adv_core::preview::mesh_bytes`]).
@@ -1565,7 +1568,9 @@ impl Session {
         } else {
             let (elements, prefix) = self.bindings_of(vpath)?;
             let prefix = prefix.as_str();
-            for e in &elements {
+            let names: Vec<&str> = elements.iter().map(|e| e.name.as_str()).collect();
+            let shown = adv_core::binding::default_look(&names);
+            for (e, _) in elements.iter().zip(shown).filter(|(_, shown)| *shown) {
                 let png = e.diffuse.as_deref().and_then(|name| {
                     cache
                         .entry(name.to_owned())
@@ -2373,6 +2378,23 @@ mod tests {
         );
         assert!(s.hi_sibling("T.pak/a.hi.(Texture).bin").is_none());
         assert!(s.hi_sibling("T.pak/b.bin").is_none());
+        // a damaged sharp level leaves the plain picture visible
+        let level = {
+            let mut blob = [0u32.to_le_bytes(), 32u32.to_le_bytes()].concat();
+            blob.extend([0x55u8; 32]);
+            let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            std::io::Write::write_all(&mut e, &blob).expect("zlib");
+            e.finish().expect("zlib")
+        };
+        pak(
+            &dir.path().join("D.pak"),
+            &[("d.(Texture).bin", &level), ("d.(Texture).hi.bin", b"junk")],
+        );
+        let s = Session::open(dir.path()).expect("reopen");
+        let shown = s
+            .preview("D.pak/d.(Texture).bin", Options::default())
+            .expect("preview");
+        assert!(matches!(shown, Preview::Image { .. }));
         // 7.0: another name, in the archive beside it
         pak(&dir.path().join("C.pak"), &[("c.(Texture).bin", b"low")]);
         pak(

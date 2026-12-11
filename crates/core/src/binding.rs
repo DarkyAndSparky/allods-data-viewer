@@ -27,6 +27,8 @@ pub struct ElementLayout {
     pub elements_at: u64,
     /// Byte size of one `ModelElement`.
     pub element_size: u64,
+    /// Element: `name` string.
+    pub name_at: u64,
     /// Element: `lods` array triple.
     pub lods_at: u64,
     /// `Lod`: offsets of index begin, index end, vertex begin, vertex end.
@@ -43,6 +45,7 @@ impl ElementLayout {
     pub const V7_0: Self = Self {
         elements_at: 228,
         element_size: 120,
+        name_at: 88,
         lods_at: 20,
         lod_fields: [4, 8, 12, 16],
         diffuse_at: 44,
@@ -55,6 +58,7 @@ impl ElementLayout {
     pub const CLIENT_1_1: Self = Self {
         elements_at: 180,
         element_size: 112,
+        name_at: 20,
         lods_at: 96,
         lod_fields: [16, 12, 8, 4],
         diffuse_at: 84,
@@ -71,12 +75,36 @@ impl ElementLayout {
     }
 }
 
+/// Which elements make one look of a model that carries every variant at once: of the names
+/// `part_N` only `part_0` stays when it exists, and the `skull`, `skeleton` and `hair_special`
+/// states go when there is a `body_0`. A rule from the names, not the game's dressing data.
+#[must_use]
+pub fn default_look(names: &[&str]) -> Vec<bool> {
+    let has = |n: &str| names.contains(&n);
+    names
+        .iter()
+        .map(|name| {
+            if has("body_0") && matches!(*name, "skull" | "skeleton" | "hair_special") {
+                return false;
+            }
+            match name.rsplit_once('_') {
+                Some((part, n)) if n.parse::<u32>().is_ok_and(|n| n > 0) => {
+                    !has(&format!("{part}_0"))
+                }
+                _ => true,
+            }
+        })
+        .collect()
+}
+
 /// More elements than this in one model are treated as corrupted input.
 const MAX_ELEMENTS: u64 = 4096;
 
 /// One model element: its index and vertex range in LOD 0 and the diffuse texture resource.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ElementBinding {
+    /// Name of the element, such as `hair_3`; empty when it cannot be read.
+    pub name: String,
     /// First index of the element in the index buffer.
     pub index_begin: u32,
     /// One past the last index.
@@ -168,7 +196,19 @@ pub fn read_geometry_with(
         else {
             break;
         };
+        let name = fixes
+            .get(e + layout.name_at)
+            .zip(rd(e + layout.name_at + 4))
+            .and_then(|(fix, len)| {
+                let start = usize::try_from(data.checked_add(u64::from(fix.value))?).ok()?;
+                let len = usize::try_from(len).ok().filter(|&n| n <= 256)?;
+                let raw = payload.get(start..start.checked_add(len)?)?;
+                let raw = raw.split(|&c| c == 0).next()?;
+                Some(String::from_utf8_lossy(raw).into_owned())
+            })
+            .unwrap_or_default();
         let mut b = ElementBinding {
+            name,
             index_begin: 0,
             index_end: 0,
             vertex_begin: 0,
@@ -272,6 +312,23 @@ pub fn all_geometries_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_look_keeps_one_variant_of_each_part() {
+        let names = [
+            "hair_0",
+            "hair_1",
+            "body_0",
+            "skull",
+            "tail_2",
+            "cloak_lower",
+            "",
+        ];
+        assert_eq!(
+            default_look(&names),
+            [true, false, true, false, true, true, true]
+        );
+    }
     use crate::db::DbFile;
 
     fn put(buf: &mut [u8], at: usize, v: u32) {

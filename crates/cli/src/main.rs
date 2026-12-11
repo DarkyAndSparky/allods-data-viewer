@@ -211,6 +211,14 @@ enum GeomCommand {
 
 #[derive(Subcommand)]
 enum DbCommand {
+    /// Print the `VisualItem` records of a 7.0 database as JSON.
+    VisualItem {
+        /// `pack.bin`, packed or inflated.
+        file: PathBuf,
+        /// Wildcard on the resource name.
+        #[arg(long)]
+        filter: Option<String>,
+    },
     /// Print the `Geometry` records of a 7.0 database as JSON.
     Geometry {
         /// `pack.bin`, packed or inflated.
@@ -695,6 +703,64 @@ fn wildcard(pattern: &str, text: &str) -> bool {
     pi == p.len()
 }
 
+fn visual_items(file: &Path, filter: Option<&str>) -> Result<u8, String> {
+    let limits = Limits::default();
+    let raw = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+    let err = |e: adv_core::Error| format!("{}: {e}", file.display());
+    let db = adv_core::db32::parse(&payload, &limits).map_err(err)?;
+    if !db.is_7_0 {
+        return Err(format!(
+            "{}: only the 7.0 database is supported",
+            file.display()
+        ));
+    }
+    let fixes = adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(err)?;
+    let fixes = adv_core::material::FixIndex::new(&fixes);
+    let names: std::collections::HashMap<u64, &str> = db
+        .files
+        .iter()
+        .map(|f| (f.db_id, f.name.as_str()))
+        .collect();
+    let name = |id: Option<u64>| id.and_then(|id| names.get(&id));
+    let mut items = Vec::new();
+    let mut failed = 0usize;
+    for f in db
+        .files
+        .iter()
+        .filter(|f| f.name.ends_with("(VisualItem).xdb"))
+        .filter(|f| filter.is_none_or(|p| wildcard(p, &f.name)))
+    {
+        let Some(item) = adv_core::dress70::visual_item(&db, &payload, &fixes, f.db_id) else {
+            failed += 1;
+            continue;
+        };
+        let patches = item.texture_patches.and_then(|id| {
+            let lists = adv_core::dress70::texture_patch(&db, &payload, &fixes, id)?;
+            let [female, male, unisex] = lists.map(|list| {
+                list.iter()
+                    .map(|p| serde_json::json!({"rectangle": p.rectangle, "texture": name(p.texture)}))
+                    .collect::<Vec<_>>()
+            });
+            Some(serde_json::json!({"female": female, "male": male, "unisex": unisex}))
+        });
+        let [female, male, unisex] = item.hidden_geosets;
+        items.push(serde_json::json!({
+            "name": f.name,
+            "dressSlot": item.dress_slot,
+            "dressSlotName": adv_core::dress70::slot_name(item.dress_slot),
+            "hiddenGeosets": {"female": female, "male": male, "unisex": unisex},
+            "texturePatchResource": name(item.texture_patches),
+            "texturePatches": patches,
+        }));
+    }
+    if failed > 0 {
+        eprintln!("warning: {failed} VisualItem records could not be read");
+    }
+    println!("{}", serde_json::Value::Array(items));
+    Ok(0)
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -1001,6 +1067,9 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(0)
         }
+        Command::Db {
+            command: DbCommand::VisualItem { file, filter },
+        } => visual_items(&file, filter.as_deref()),
         Command::Db {
             command: DbCommand::Geometry { file, filter },
         } => {
