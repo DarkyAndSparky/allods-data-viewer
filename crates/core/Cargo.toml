@@ -21,6 +21,9 @@ theora-rs.workspace = true
 tempfile = "3.27.0"
 lzma-rust2 = { workspace = true, features = ["encoder"] }
 sevenz-rust2 = { workspace = true, features = ["compress"] }
+# Property-based round-trip tests per format (roadmap R-4), approved for this task in DEPENDENCIES.md
+proptest = "1.12.0"
+serde_json.workspace = true
 
 [lints]
 workspace = true

@@ -1,7 +1,8 @@
 # Status
 
 Snapshot of what works, per area. Written 2026-12-05 for version 0.1.96; areas touched since then updated 2026-12-10 for
-0.1.109; header refreshed 2026-12-12 for 0.1.118 (rows not retested against real clients keep their earlier level). The plan is [ROADMAP.md](ROADMAP.md); what was tried on which client generation is
+0.1.109; header refreshed 2026-12-12 for 0.1.118; the reversibility levels of section 5 and the rows they touch updated
+2026-12-12 for 0.1.119 (rows not retested against real clients keep their earlier level). The plan is [ROADMAP.md](ROADMAP.md); what was tried on which client generation is
 [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md); the format rules are in [formats/README.md](formats/README.md).
 Words: `verified` = checked on real files; `draft` = implemented, little data; `unchecked` = taken from an older
 document and not rechecked in this pass.
@@ -10,10 +11,10 @@ document and not rechecked in this pass.
 
 | Area | Works today | Gaps | Level | Notes |
 |---|---|---|---|---|
-| Archives | `.pak` (zip with a second zlib layer), plain zip, tar, gz, 7z, xz; list, tree, extract, CRC32 verify; save one file | `pack` from an original archive (0.1.111); `extract-all` with manifest (0.1.109) not run on real paks | L0 untested | [formats/pak.md](formats/pak.md), [archives.md](formats/archives.md) |
-| Localization | `.loc` both layouts, dump (csv, tsv, json), search, page view in the app | no writer; no import | L0 untested | [formats/loc.md](formats/loc.md) |
-| Textures and pictures | DXT1/3/5 and raw to PNG and DDS; ICO, DDS, PNG, JPEG, GIF, BMP, TGA, CUR; PNG written by our own code | WebP (I-1); unknown formats | L1 for PNG untested | [formats/texture-bin.md](formats/texture-bin.md), [pictures.md](formats/pictures.md) |
-| Audio | FSB5: Vorbis, CELT (any channel count), IMA ADPCM, PCM16; FSB4: IMA, PCM, MP3; WAV and MP3 export; player | 11 of 15 FSB5 modes (table in section 3); nothing listened to for the 0.1.93 codecs | L2 | [formats/vorbis-fsb.md](formats/vorbis-fsb.md), [fsb4.md](formats/fsb4.md), [media.md](formats/media.md) |
+| Archives | `.pak` (zip with a second zlib layer), plain zip, tar, gz, 7z, xz; list, tree, extract, CRC32 verify; save one file | `pack` from an original archive (0.1.111); `extract-all` with manifest (0.1.109) not run on real paks | L0 proven by property test, real paks pending | [formats/pak.md](formats/pak.md), [archives.md](formats/archives.md) |
+| Localization | `.loc` both layouts, dump (csv, tsv, json), search, page view in the app | no writer; no import | L0 as stored; no writer yet (R-6) | [formats/loc.md](formats/loc.md) |
+| Textures and pictures | DXT1/3/5 and raw to PNG and DDS; ICO, DDS, PNG, JPEG, GIF, BMP, TGA, CUR; PNG written by our own code | WebP (I-1); unknown formats | L1 for PNG and DDS, proven | [formats/texture-bin.md](formats/texture-bin.md), [pictures.md](formats/pictures.md) |
+| Audio | FSB5: Vorbis, CELT (any channel count), IMA ADPCM, PCM16; FSB4: IMA, PCM, MP3; WAV and MP3 export; player | 11 of 15 FSB5 modes (table in section 3); nothing listened to for the 0.1.93 codecs | L2; PCM to WAV is L1, proven | [formats/vorbis-fsb.md](formats/vorbis-fsb.md), [fsb4.md](formats/fsb4.md), [media.md](formats/media.md) |
 | Video | `.ogv` header, extract, in-window playback | MKV remux | L0 (raw copy) | [formats/media.md](formats/media.md) |
 | FMOD events (`.bev`) | project, wave banks, categories, groups, events with the fixed part, sound definitions with playlists | layers and parameters; event to playlist link; play buttons | read only | [formats/fev1.md](formats/fev1.md) |
 | Resource databases | 64-bit V2 and 32-bit readers; `adv db info/packs/find/textures/sound`; client and server detection | JSON export of other types and versions (7.0 `Texture` and `Geometry` exist, 0.1.107); XML; 18.0 object images; names for 18.0 | read only | [formats/bin-db.md](formats/bin-db.md) |
@@ -22,7 +23,7 @@ document and not rechecked in this pass.
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 818 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack` (0.1.111) and `verify-roundtrip` (0.1.119); the drift test is D-1) | `doctor` and `audio scan` do not exist; commands added from 0.1.102 to 0.1.118 except `verify-roundtrip` are not yet in CLI.md | | |
-| Quality | fmt, clippy `-D warnings`, 293 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
+| Quality | fmt, clippy `-D warnings`, 308 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has
 
@@ -82,3 +83,28 @@ Initial table, `unchecked`; D-2 makes it exact.
 | `.bev` | `bev` | preview |
 | Version of client or server | `db find` (client) | status bar (`game_version`) |
 | Blobs of chunk files | `blobs` | no |
+
+## 5. Reversibility levels
+
+The levels are defined in [ROADMAP.md](ROADMAP.md) section 1: **L0** unchanged data packs back to the same bytes,
+**L1** decode then encode gives equal data, **L2** the original stream is kept because what we only decode has no
+encoder. The property tests (R-4) live in `crates/core/src/roundtrip.rs`; a format without a writer carries the
+reason instead of a test.
+
+| Format | Level | Test or reason |
+|---|---|---|
+| `.pak` (and plain zip) | L0 | proptest: packing an archive with no replacements is byte-identical, replaced entries read back with the new content and every other directory field survives. The full cycle also runs end to end through `adv verify-roundtrip` (0.1.119). Not yet run on the real paks of all clients |
+| tar, gz, 7z, xz | none | readers only; `pack` writes `.pak` archives from `extract-all` folders and does not repack foreign containers |
+| `.loc` | L0 as stored | no writer yet (R-6); `loc dump` (csv, tsv, json) is a one-way export; the reader is tested against the three sample files |
+| Texture `.bin` to PNG | L1 for PNG | proptest: `write_png` decodes back to the same RGBA bytes. The DXT decode in front of it is lossy, so the original `.bin` stays (L2) |
+| Texture `.bin` to DDS | L0, blocks verbatim | proptest: every mip level comes out byte for byte; there is no DXT encoder, so a source is never re-encoded |
+| Raw 16/32-bit and L8 textures | L2 | decode only; the original stream is kept; no encoder by design |
+| ICO, JPEG, GIF, BMP, TGA, CUR pictures | none, read only | decoded for viewing; only PNG is written by our own code (tested above) |
+| FSB PCM16 to WAV | L1 | proptest: `Pcm::to_wav` parses back to the same rate, channels and samples, WAVE_FORMAT_EXTENSIBLE included above two channels |
+| Vorbis, CELT, IMA ADPCM, FSB4 MP3 | L2 | decode only; the original stream is kept (`audio export` to MP3 is a one-way re-encode); no encoder by design, so no test |
+| `.ogv` video | L0, raw copy | extraction copies the bytes verbatim, which the `.pak` test covers for the container; Theora decode has no writer |
+| `.bev` (FEV1) | none | reader only; no writer is planned |
+| Resource databases | none | reader only; the JSON export of 7.0 `Texture` and `Geometry` is one-way; database writing is F-8 |
+| Geometry `.bin` to GLB | L1, glTF buffers | proptest: positions, UVs and indices come out of the binary chunk byte for byte; counts, byte offsets and the min/max box match. Geometry has no inverse reader, so the mesh itself is not compared |
+| Geometry `.bin` to OBJ | none | text output; no OBJ reader in the project to read it back |
+| `SkeletalAnimation` to GLB animation | L1, glTF buffers | the same writer as GLB above carries the clip; the clip has no inverse reader |

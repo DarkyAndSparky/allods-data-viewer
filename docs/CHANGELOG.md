@@ -8,6 +8,7 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 ## 0.1.119 (unreleased)
 
 ### Added
+- Round-trip property tests per format (R-4): `proptest` in core proves that `pack` writes an unchanged archive byte for byte and that replaced entries read back with every other directory field kept, that the WAV, PNG and DDS writers give back what went in, and that a GLB carries its position, UV and index buffers unchanged. STATUS.md gained the reversibility levels table (section 5) that names a level and a test, or the reason for none, for every format.
 - `adv verify-roundtrip` explains a differing result: the report names the area of the first differing byte (an entry with its name, or the central directory or end record that `pack` writes anew), lists the entries whose content had to be rewritten, and says when no entry content differs (the difference is structural). The command is documented in CLI.md with its exit codes.
 - Every command that writes a file refuses an existing target unless `--overwrite` is given (was: only `extract` and `bev --unpack` cared): `loc dump -o`, `tex convert`, `geom glb`, `geom obj` now answer `... already exists; pass --overwrite` (exit 1), and `audio export` keeps the existing target files and reports them (`Decoded N stream(s), M existing kept ...`).
 

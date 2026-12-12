@@ -37,6 +37,8 @@ pub mod packsinfo;
 pub mod pak;
 pub mod picture;
 pub mod preview;
+#[cfg(test)]
+mod roundtrip;
 pub mod skeleton;
 pub mod soundbind;
 pub mod svg;

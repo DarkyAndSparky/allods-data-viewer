@@ -28,7 +28,7 @@ Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (t
 | `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG writing | planned (M2); in practice PNG is written by our own code |
 | `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
 | `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
-| `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`) |
+| `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
 | `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | parallel export | planned (not in the project: batch export is not written yet) |
 | `indicatif` | 0.18.6 | 2026-07-01 | MIT | console progress | planned |
 | `globset` | 0.4.21 | 2026-10-27 | Unlicense OR MIT | `--glob` patterns | planned |
@@ -43,7 +43,7 @@ Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (t
 | Package | Version | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
 | `insta` | 1.49.0 | 2026-10-03 | Apache-2.0 | snapshots of CLI output (not in the project yet) |
-| `proptest` | 1.12.0 | 2026-10-10 | MIT OR Apache-2.0 | property checks, round-trip tests (roadmap R-4; not in the project yet) |
+| `proptest` | 1.12.0 | 2026-10-10 | MIT OR Apache-2.0 | property checks, round-trip tests of R-4 (**in the project**, dev-dependency of core since 0.1.119) |
 | `criterion` | 0.8.2 | 2026-02-04 | Apache-2.0 OR MIT | speed measurements (not in the project yet) |
 | `tempfile` | 3.27.0 | 2026-03-11 | MIT OR Apache-2.0 | temporary folders in tests (**in the project**) |
 | `assert_cmd` | 2.2.2 | 2026-05-11 | MIT OR Apache-2.0 | tests of the built `adv` |
