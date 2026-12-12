@@ -5,6 +5,28 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.117
+
+Documentation.
+
+### Added
+- `SUPPORTED-VERSIONS.md`: passports of the maintainer's clients (versions, file and pak counts); 17.0 is build 17.0.01.85.
+
+## 0.1.116
+
+### Fixed
+- Textures of a client that has only `Mini` packs (`Characters.Mini.pak`, `Items.Mini.pak`, as the maintainer's 7.0) were never found, so models "From the database" stayed blank. A Mini pak is now indexed unless a pak without `Mini` stands beside it.
+
+### Not verified
+- Not run in the viewer. The hi level of a Mini pak is in the same pak (`X.(Texture).hi.bin`), as the sample files show.
+
+## 0.1.115
+
+Documentation.
+
+### Added
+- `REFERENCES.md`, `TOOLS-STUDY.md`: the exporter module by module, `var_dump`; ROADMAP F-12 and F-13.
+
 ## 0.1.114
 
 ### Added

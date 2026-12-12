@@ -40,11 +40,41 @@ the p0pmann fork of EditorTools ([REFERENCES.md](REFERENCES.md)) has struct layo
 | 11.0.12 | `9826C85DC87CC68D` | `BaseLoceng_eu.pak` | no |
 | 15.0.3.23 x64 | `30DC552D6D16BA41E85192E4` | `BaseLocrus_x64.pak` | no |
 | 15.0.3.23 x86 | `ACF95ECB521B5F0BE85192E4` | `BaseLocrus_x86.pak` | no |
-| 17.0 | `CC022E5973040000C60FA437` | `BaseLocall_x64.pak` | no (the fork has 17.0.01.49, another id) |
+| 17.0 (17.0.01.85) | `CC022E5973040000C60FA437` | `BaseLocall_x64.pak` | no (the fork has 17.0.01.49, another id) |
 | 18.0.0.17 | `070142AC7E0400008F3A5B83` | `BaseLocall.pak` | no |
 | Warp (2020-02-19) | `C03B7B092F31F705` | `BaseLocWarprus.pak` | no |
 | Cloud Pirates | `B077EC9F77A40AA0` | `BaseLoc*.pak` | parse only (1.7.7) |
 | Cloud Pirates 1.5 | `84670E415B98AC0E` | `BaseLoc*.pak` | no |
+
+## Client passports (collected 2026-12-12)
+
+From `collect-client-info`: file lists of the maintainer's folders (without `Mods`, `Cache`, `Logs`). Sizes are of
+all files. "Mini" and "HiRes" count paks with these words in the name. The game version is read from
+`Profiles/game.version` where there is one.
+
+| Client | Game version | Files | GB | Paks | Mini | HiRes |
+|---|---|---|---|---|---|---|
+| 1.0.02 | 1.0.02.8 (`ver3`) | 170 | 2.2 | 130 | 0 | 0 |
+| 1.1 (client, server, helper) | 1.1.00.41 (`ver4`) | 13725 | 6.2 | 283 | 0 | 0 |
+| 2.0 | 2.0.06.65.1 | 272 | 4.3 | 230 | 0 | 0 |
+| 3.0 (client, server) | 3.0.00.89 | 39958 | 8.0 | 445 | 0 | 0 |
+| 4.0.2 | none | 1575 | 6.6 | 1489 | 67 | 269 |
+| 5.0 | none | 1678 | 8.1 | 1611 | 68 | 261 |
+| 7.0 (client, server) | none (the app reads 7.0.00.76) | 740179 | 36.3 | 2276 | 114 | 361 |
+| 10 (EN) | 10.0.00.40.2 | 955 | 11.1 | 895 | 194 | 162 |
+| 11.0.12 | 11.0.00.12.1 | 994 | 11.5 | 940 | 200 | 167 |
+| 15.0.3.23 | 15.0.03.23 | 805 | 14.7 | 673 | 195 | 165 |
+| 17.0 | 17.0.01.85 | 989 | 17.0 | 711 | 212 | 176 |
+| 18.0.0.17 | 18.0.00.17 | 806 | 17.2 | 719 | 211 | 180 |
+| Warp 2020-02-19 | 11.0.00.37 | 194 | 5.0 | 174 | 137 | 1 |
+| Cloud Pirates | 1.7.7 | 313 | 3.9 | 221 | 191 | 0 |
+| Cloud Pirates 1.5 | 1.5.32 | 145 | 3.5 | 92 | 62 | 0 |
+
+Notes:
+- **17.0 is 17.0.01.85**, a third build next to the two of the fork (.49 and .55).
+- **7.0 has 111 `Mini` paks with no full twin** (`Characters.Mini.pak`, `Items.Mini.pak`, `Maps.Mini.pak`, ...) and 8
+  `.h.pak` files. Before 0.1.116 the viewer skipped Mini paks and found no textures there.
+- The `Editor` folder has 5 paks and 756 249 files; `Helper` has 1187 files (revision 168362, PDB files).
 
 ## Features by generation
 

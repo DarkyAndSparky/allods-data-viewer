@@ -85,6 +85,8 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | ID | Work | Class | Note |
 |---|---|---|---|
 | F-1 | Resource database export to JSON/XML (porting stage P3) | Partial | 7.0 `Texture` and `Geometry` to JSON (0.1.105 to 0.1.107); other types, other versions and XML open |
+| F-12 | Character assembly (7.0): parts by the hidden lists, body texture from `TexturePatch`; replaces the first-variant rule | Open | `VisualItem` is read (0.1.114); `VisCharacterTemplate` is not; method in TOOLS-STUDY |
+| F-13 | Clip per state: `VisObjectTemplate` states to `SkeletalAnimation` script ids | Open | method in TOOLS-STUDY (1.1 offsets) |
 | F-10 | 1.1 texture size: the reader uses `+52`/`+56`, which the PDB names `realWidth`/`realHeight` (`width` is `+28`, `height` `+68`) | Waits | `+52`/`+56` matched 1834 real `.bin` textures on 1.1.00.41; check whether the two pairs ever differ (`Check-Texture11.ps1`) |
 | F-11 | Find the hi-res file in the `.h.pak` beside the pack | Partial | preview does it since 0.1.111; check on the 7.0 client; export not checked |
 | F-2 | Material tracks (UV scroll, transparency) into glTF (P2) | Open | decoded since 0.1.85 (`adv anim`), not exported |

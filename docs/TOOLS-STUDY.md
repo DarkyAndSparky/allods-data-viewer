@@ -61,6 +61,37 @@ Read only; nothing was built or run. All points are **claimed**.
 - allods-unpacker14.0.01.77: needs a running, patched client. Out of scope. XDB files that the
   maintainer already has from such a run could serve as a comparison sample for our own reader.
 
+## Update 2026-12-11: allods-resource-exporter, module by module
+
+Version 0.3.1, MIT, 6107 lines of Python, offsets for **1.1.02.0** only. **claimed** until checked on our data. Nothing
+was ported yet; a port needs a `NOTICE` entry in the same commit.
+
+| Module | What it does | Use for us |
+|---|---|---|
+| `model_compiler` | picks the visible parts and paints the body texture (see below) | **first**: character assembly |
+| `npc_animation_plan` | clip ids: `VisObjectTemplate` states (+40, 52 byte entries, clip reference +44) to `SkeletalAnimation.scriptID` (+48); gaits idle, walk, run from an animation set | **first**: binding clips to states |
+| `visual_actions` | action tree of a creature (`VisActionList`, `CreatureEffectsAction`, channels); effect locators `Global`, `Head`, `Chest`, `Slot_*` | effects; later |
+| `particles`, `particle_export`, `particle_atlas` | 1.1 `ParticleSets` as cached tracks (see [tools-audit](reference/tools-audit.md)); sprites from the particle atlas | track F, effects |
+| `trail` | `TrailTemplate`: texture +24, speeds +36 to +44, fade and decay times +48 to +56, colour +60 (ARGB); a trail hangs on `VisObjectTemplate` +204 | effects; later |
+| `animation`, `skeleton`, `gltf` | clip decoding, skeleton, skinned GLB | we have these; compare the duplicate-name rule (it keeps duplicate bone names and weights only the used ones) |
+| `geometry`, `textures` | mesh and BC1/2/3 decoding | we have these |
+| `creatures`, `scene`, `static_scene`, `model_catalog` | map creatures and their states, scene and object export, spawn tables | roadmap maps (A, M tracks) |
+| `terrain*`, `collision` | terrain, native clipping, collision meshes | maps; we have collision |
+| `localization`, `text_resources` | `pack.loc` and texts | we have these |
+| `ui`, `ui_inventory`, `raw_ui`, `portraits`, `source_icon` | UI trees, atlases, portraits | UI layer, later |
+| `sky_*`, `zone_lighting`, `lighting_profile` | sky, lights, shader inspection | out of scope for now |
+| `source_index`, `xml_sources`, `bundles`, `pipeline`, `cli`, `outputs`, `publication`, `archives` | dependency graph, recipes, output guards, a check against publishing game files | ideas: `adv deps`, output guards |
+| `item_catalog`, `ability_catalog` | item and spell presentation | after the item export |
+
+**Character assembly, as the exporter does it** (1.1 offsets in brackets; 7.0 offsets must be taken from the fork and
+checked): all parts of the model are candidates; the hidden-part lists of the template's default item [+480], the
+variation items, [+144] and the worn items are removed for the character's sex (plus the unisex list); the shapes of each
+item's `armorShapes` are added; parts whose material is hidden are dropped. The body texture is the skin with every
+`TexturePatch` of the items drawn over it by rectangle, alpha blended, the patch size equal to the rectangle (otherwise
+an error). Items that bring their own scene go to a locator (`Head`, `Slot_*`) and are not merged.
+
+**Sounds are not covered by this tool at all.**
+
 ## 2. AllodsOnlineDatabaseUnpacker (no license, C#, 2020, client 1.1.02.0 only)
 
 Loads the game's **own native DLLs** (`Main`, `libdb`) through P/Invoke and reads objects

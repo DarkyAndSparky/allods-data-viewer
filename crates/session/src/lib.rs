@@ -365,7 +365,9 @@ fn collect_base_paks(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
 
 /// `.pak` archives, plain `.zip` files (mods, add-ons), `.tar`, `.tar.gz`, `.tgz` and `.gz` files
 /// are entered like folders.
-/// Collects every `.pak` below `dir` (up to three levels deep) except the HiRes and Mini variants.
+/// Collects every `.pak` below `dir` (up to three levels deep) except the HiRes variants and the
+/// Mini variants that repeat a pak beside them. A Mini pak alone is kept: the 7.0 client of the
+/// maintainer holds `Characters.Mini.pak` and `Items.Mini.pak` with no full version.
 fn collect_all_paks(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     if depth > 3 {
         return;
@@ -373,12 +375,20 @@ fn collect_all_paks(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
+    let mut here = Vec::new();
     for e in rd.flatten() {
         let p = e.path();
         let name = e.file_name().to_string_lossy().to_ascii_lowercase();
         if p.is_dir() {
             collect_all_paks(&p, depth + 1, out);
-        } else if name.ends_with(".pak") && !name.contains("hires") && !name.contains("mini") {
+        } else if name.ends_with(".pak") && !name.contains("hires") {
+            here.push((p, name));
+        }
+    }
+    let names: Vec<String> = here.iter().map(|(_, n)| n.clone()).collect();
+    for (p, name) in here {
+        let full = name.replace(".mini.pak", ".pak");
+        if !name.contains("mini") || (full != name && !names.contains(&full)) {
             out.push(p);
         }
     }
@@ -2843,6 +2853,23 @@ mod tests {
             s.base_pak().expect("found").file_name().expect("name"),
             "Bin.pak"
         );
+    }
+
+    #[test]
+    fn a_mini_pak_is_indexed_only_when_it_stands_alone() {
+        let dir = tempfile::tempdir().expect("tmp");
+        pak(&dir.path().join("Alone.Mini.pak"), &[("a.txt", b"x")]);
+        pak(&dir.path().join("Twin.pak"), &[("b.txt", b"x")]);
+        pak(&dir.path().join("Twin.Mini.pak"), &[("b.txt", b"x")]);
+        pak(&dir.path().join("Big.HiRes.pak"), &[("c.txt", b"x")]);
+        let mut found = Vec::new();
+        collect_all_paks(dir.path(), 0, &mut found);
+        let mut names: Vec<_> = found
+            .iter()
+            .map(|p| p.file_name().expect("name").to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Alone.Mini.pak", "Twin.pak"]);
     }
 
     #[test]
