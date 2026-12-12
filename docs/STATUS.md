@@ -1,7 +1,7 @@
 # Status
 
 Snapshot of what works, per area. Written 2026-12-05 for version 0.1.96; areas touched since then updated 2026-12-10 for
-0.1.109 (the maintainer's Windows build tested 0.1.93). Rows not touched are as of 0.1.96. The plan is [ROADMAP.md](ROADMAP.md); what was tried on which client generation is
+0.1.109; header refreshed 2026-12-12 for 0.1.118 (rows not retested against real clients keep their earlier level). The plan is [ROADMAP.md](ROADMAP.md); what was tried on which client generation is
 [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md); the format rules are in [formats/README.md](formats/README.md).
 Words: `verified` = checked on real files; `draft` = implemented, little data; `unchecked` = taken from an older
 document and not rechecked in this pass.
@@ -21,7 +21,7 @@ document and not rechecked in this pass.
 | Skeletons and animations | decoder, glTF, player, material tracks decoded | tracks not in glTF; pose semantics | read only | [formats/skeletal-animation.md](formats/skeletal-animation.md) |
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 722 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| CLI | 16 commands, see [CLI.md](CLI.md) (reference of 2026-12-06; the drift test is D-1) | `verify-roundtrip`, `doctor`, `audio scan` do not exist | | |
+| CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack`; the drift test is D-1) | `verify-roundtrip`, `doctor`, `audio scan` do not exist; commands added from 0.1.102 to 0.1.118 are not yet in CLI.md | | |
 | Quality | fmt, clippy `-D warnings`, 292 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has

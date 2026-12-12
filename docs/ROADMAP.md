@@ -1,6 +1,6 @@
 # Roadmap
 
-Live plan of Allods Data Viewer. Written 2026-12-05 for version 0.1.96; replaces `ROADMAP.md` (short table),
+Live plan of Allods Data Viewer. Written 2026-12-05 for version 0.1.96, header refreshed 2026-12-12 for 0.1.118; replaces `ROADMAP.md` (short table),
 `ROADMAP-DETAILED.md`, `SPEC-audit-and-modding.md`, `GAPS.md`, `FORMATS-PLAN.md` and `DECISIONS.md`
 (now in [archive](archive/README.md), which says where each part went). What works today, per area:
 [STATUS.md](STATUS.md). Why things were decided: [adr/README.md](adr/README.md).
