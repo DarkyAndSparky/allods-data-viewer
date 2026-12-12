@@ -22,7 +22,7 @@ document and not rechecked in this pass.
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 818 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack` (0.1.111) and `verify-roundtrip` (0.1.119); the drift test is D-1) | `doctor` and `audio scan` do not exist; commands added from 0.1.102 to 0.1.118 except `verify-roundtrip` are not yet in CLI.md | | |
-| Quality | fmt, clippy `-D warnings`, 292 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
+| Quality | fmt, clippy `-D warnings`, 293 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has
 

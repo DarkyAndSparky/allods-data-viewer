@@ -350,7 +350,8 @@ fn decode_celt(data: &[u8], rate: u32, channels: usize, samples: u64) -> Result<
 }
 
 /// Name of an FSB5 codec number (the bank-level mode of the header).
-fn codec_name(mode: u32) -> &'static str {
+#[must_use]
+pub fn codec_name(mode: u32) -> &'static str {
     match mode {
         1 => "PCM 8-bit",
         2 => "PCM 16-bit",

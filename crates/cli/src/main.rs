@@ -77,9 +77,12 @@ enum Command {
         /// Print a JSON document instead of text.
         #[arg(long)]
         json: bool,
-        /// Write the unpacked file to this path (an existing file is not overwritten).
+        /// Write the unpacked file to this path (an existing file is refused without `--overwrite`).
         #[arg(long, value_name = "PATH")]
         unpack: Option<PathBuf>,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
     },
     /// Read an animation clip (`X.(SkeletalAnimation).bin`): frame rate, frames, bone names and
     /// the material tracks (texture scrolling, transparency). `--json` for a document.
@@ -194,9 +197,12 @@ enum GeomCommand {
     Glb {
         /// Geometry `.bin` file (zlib compressed or already inflated).
         file: PathBuf,
-        /// Output `.glb` file.
+        /// Output `.glb` file (an existing file is refused without `--overwrite`).
         #[arg(short, long)]
         output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
         /// Vertex size in bytes instead of the guess (24, 28, 32 or 36).
         #[arg(long)]
         stride: Option<usize>,
@@ -208,9 +214,12 @@ enum GeomCommand {
     Obj {
         /// Geometry `.bin` file (zlib compressed or already inflated).
         file: PathBuf,
-        /// Output `.obj` file.
+        /// Output `.obj` file (an existing file is refused without `--overwrite`).
         #[arg(short, long)]
         output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
         /// Vertex size in bytes instead of the guess (24, 28, 32 or 36).
         #[arg(long)]
         stride: Option<usize>,
@@ -312,9 +321,12 @@ enum AudioCommand {
     Export {
         /// A `.fsb` or `.bsb` file.
         file: PathBuf,
-        /// Output folder.
+        /// Output folder (existing target files are refused without `--overwrite`).
         #[arg(short, long)]
         output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
         /// Use this `vgmstream-cli` instead of the built-in decoder (also `ADV_VGMSTREAM`).
         #[arg(long)]
         vgmstream: Option<PathBuf>,
@@ -364,9 +376,12 @@ enum TexCommand {
         /// Mip level for PNG; default is the largest level available.
         #[arg(long)]
         mip: Option<i32>,
-        /// Output file.
+        /// Output file (an existing file is refused without `--overwrite`).
         #[arg(short, long)]
         output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
     },
 }
 
@@ -382,9 +397,12 @@ enum LocCommand {
         /// Output format: `csv`, `tsv` or `json`.
         #[arg(long, default_value = "csv")]
         format: String,
-        /// Write to this file instead of stdout.
+        /// Write to this file instead of stdout (an existing file is refused without `--overwrite`).
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
         /// Start a CSV/TSV file with a UTF-8 byte order mark (for Excel).
         #[arg(long)]
         bom: bool,
@@ -635,7 +653,32 @@ fn load_loc(path: &Path, entry: Option<&str>) -> Result<LocFile, String> {
         return adv_core::loc::parse_loc(&data, &limits).map_err(err);
     }
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    read_loc(BufReader::new(file), &limits).map_err(err)
+    match read_loc(BufReader::new(file), &limits) {
+        Ok(loc) => Ok(loc),
+        Err(e) => {
+            // The reader sees the archive header as an absurd item count; name the real fix.
+            if open(path).is_ok() {
+                Err(format!(
+                    "{}: this is a .pak archive; pass --entry <name> (see `adv list {})`",
+                    path.display(),
+                    path.display()
+                ))
+            } else {
+                Err(err(e))
+            }
+        }
+    }
+}
+
+/// Single-output writers refuse to replace an existing file unless `--overwrite` is given.
+fn refuse_existing(path: &Path, overwrite: bool) -> Result<(), String> {
+    if !overwrite && path.symlink_metadata().is_ok() {
+        return Err(format!(
+            "{} already exists; pass --overwrite to replace it",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 fn search_items(label: &str, items: &[LocItem], q: &str, keys: bool, left: &mut usize) {
@@ -1176,7 +1219,8 @@ fn run(command: Command) -> Result<u8, String> {
             println!("Total size: {total} bytes");
             println!("Skipped: {}", pak.skipped().len());
             warn_skipped(&pak);
-            Ok(0)
+            // The same code as `--json`: skipped entries make the result partial.
+            Ok(u8::from(!pak.skipped().is_empty()) * 2)
         }
         Command::Tree {
             pak: path,
@@ -1459,15 +1503,22 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(0)
         }
-        Command::Bev { file, json, unpack } => {
+        Command::Bev {
+            file,
+            json,
+            unpack,
+            overwrite,
+        } => {
             let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let limits = Limits::default();
             let fail = |e: adv_core::error::Error| format!("{}: {e}", file.display());
             if let Some(out) = &unpack {
+                refuse_existing(out, overwrite)?;
                 let data = adv_core::bev::unpack(&raw, &limits).map_err(fail)?;
                 let mut f = std::fs::OpenOptions::new()
                     .write(true)
-                    .create_new(true)
+                    .create_new(!overwrite)
+                    .truncate(overwrite)
                     .open(out)
                     .map_err(|e| format!("{}: {e}", out.display()))?;
                 std::io::Write::write_all(&mut f, &data).map_err(|e| e.to_string())?;
@@ -1643,7 +1694,13 @@ fn run(command: Command) -> Result<u8, String> {
                         println!("Vertices with bone weights: {used} of {}", skin.len());
                     }
                 }
-                GeomCommand::Glb { output, anim, .. } => {
+                GeomCommand::Glb {
+                    output,
+                    anim,
+                    overwrite,
+                    ..
+                } => {
+                    refuse_existing(&output, overwrite)?;
                     let glb = if let Some(a) = anim {
                         let raw = std::fs::read(&a).map_err(|e| format!("{}: {e}", a.display()))?;
                         let data = adv_core::geometry::inflate(&raw, &Limits::default())
@@ -1663,7 +1720,10 @@ fn run(command: Command) -> Result<u8, String> {
                         .map_err(|e| format!("{}: {e}", output.display()))?;
                     println!("Wrote {}", output.display());
                 }
-                GeomCommand::Obj { output, .. } => {
+                GeomCommand::Obj {
+                    output, overwrite, ..
+                } => {
+                    refuse_existing(&output, overwrite)?;
                     let name = file
                         .file_name()
                         .map_or_else(|| "model".to_owned(), |n| n.to_string_lossy().into_owned());
@@ -1792,12 +1852,18 @@ fn run(command: Command) -> Result<u8, String> {
             command: AudioCommand::List { file },
         } => {
             let bank = load_bank(&file)?;
+            let codec = if bank.fsb4 {
+                // FSB4 stores sample flags here, not an FSB5 codec number.
+                bank.mode.to_string()
+            } else {
+                format!("{} ({})", bank.mode, adv_core::fsb::codec_name(bank.mode))
+            };
             println!(
                 "Streams: {} ({} version {}, codec mode {})",
                 bank.streams.len(),
                 if bank.fsb4 { "FSB4" } else { "FSB5" },
                 bank.version,
-                bank.mode
+                codec
             );
             for (i, s) in bank.streams.iter().enumerate() {
                 let rate = s.frequency.map_or("?".to_owned(), |f| f.to_string());
@@ -1816,6 +1882,7 @@ fn run(command: Command) -> Result<u8, String> {
                 AudioCommand::Export {
                     file,
                     output,
+                    overwrite,
                     vgmstream,
                     format,
                 },
@@ -1829,7 +1896,7 @@ fn run(command: Command) -> Result<u8, String> {
             }
             let Some(tool) = external else {
                 let bank = parse_bank(&bytes, &Limits::default()).map_err(|e| e.to_string())?;
-                let (mut done, mut failed) = (0usize, 0usize);
+                let (mut done, mut failed, mut skipped) = (0usize, 0usize, 0usize);
                 for (i, s) in bank.streams.iter().enumerate() {
                     let safe: String = s
                         .name
@@ -1848,6 +1915,11 @@ fn run(command: Command) -> Result<u8, String> {
                         "wav"
                     };
                     let target = output.join(format!("{safe}_{}.{ext}", i + 1));
+                    if !overwrite && target.symlink_metadata().is_ok() {
+                        eprintln!("exists, skipped: {}", target.display());
+                        skipped += 1;
+                        continue;
+                    }
                     let encoded = bank.decode(&bytes, i).and_then(|pcm| {
                         if format == AudioFormat::Mp3 {
                             pcm.to_mp3()
@@ -1867,7 +1939,15 @@ fn run(command: Command) -> Result<u8, String> {
                         }
                     }
                 }
-                println!("Decoded {done} stream(s) to {}", output.display());
+                println!(
+                    "Decoded {done} stream(s){} to {}",
+                    if skipped > 0 {
+                        format!(", {skipped} existing kept")
+                    } else {
+                        String::new()
+                    },
+                    output.display()
+                );
                 return Ok(u8::from(failed > 0));
             };
             // vgmstream reads a plain .fsb, so a .bsb is inflated into a temporary file.
@@ -1941,8 +2021,10 @@ fn run(command: Command) -> Result<u8, String> {
                     format,
                     mip,
                     output,
+                    overwrite,
                 },
         } => {
+            refuse_existing(&output, overwrite)?;
             let desc = if size.is_none() || dxt.is_none() || crop {
                 Some(match &db {
                     Some(d) => desc_from_db(d, &file, db_id)?,
@@ -2050,6 +2132,7 @@ fn run(command: Command) -> Result<u8, String> {
                     entry,
                     format,
                     output,
+                    overwrite,
                     bom,
                 },
         } => {
@@ -2057,6 +2140,7 @@ fn run(command: Command) -> Result<u8, String> {
             let bytes = render(&loc, &format, bom)?;
             match output {
                 Some(p) => {
+                    refuse_existing(&p, overwrite)?;
                     std::fs::write(&p, bytes).map_err(|e| format!("{}: {e}", p.display()))?
                 }
                 None => std::io::stdout()

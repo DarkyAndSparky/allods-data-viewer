@@ -153,10 +153,49 @@ mod pak_commands {
         assert_eq!(out.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&out.stderr).contains("error:"));
     }
+
+    #[test]
+    fn skipped_entries_exit_2_in_text_and_json() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("t.pak");
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(&path).expect("create"));
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zw.start_file("ok.txt", opts).expect("start");
+        zw.write_all(b"ok").expect("write");
+        // A name that `VPath` rejects, so the entry is listed in `skipped`.
+        zw.start_file("../evil.txt", opts).expect("start");
+        zw.write_all(b"evil").expect("write");
+        zw.finish().expect("finish");
+
+        let out = adv().args(["info"]).arg(&path).output().expect("run");
+        assert_eq!(out.status.code(), Some(2), "text mode must match --json");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("Skipped: 1"), "{text}");
+
+        let out = adv()
+            .args(["info", "--json"])
+            .arg(&path)
+            .output()
+            .expect("run");
+        assert_eq!(out.status.code(), Some(2));
+
+        let out = adv()
+            .args(["info"])
+            .arg(make_pak(dir.path()))
+            .output()
+            .expect("run");
+        assert_eq!(out.status.code(), Some(0), "a clean pak is exit 0");
+    }
 }
 
 mod loc_commands {
     use std::process::Command;
+
+    fn adv() -> Command {
+        Command::new(env!("CARGO_BIN_EXE_adv"))
+    }
 
     /// Minimal layout 2 payload with the given texts (see docs/formats/loc.md).
     fn v2(texts: &[&str]) -> Vec<u8> {
@@ -221,6 +260,75 @@ mod loc_commands {
         std::fs::write(&bad, b"garbage garbage garbage").expect("write");
         let out = adv().args(["loc", "dump"]).arg(&bad).output().expect("run");
         assert_eq!(out.status.code(), Some(1));
+    }
+
+    #[test]
+    fn dump_of_a_pak_names_the_archive() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zw.start_file("texts.loc", opts).expect("start");
+        zw.write_all(&v2(&["inside"]).len().to_le_bytes())
+            .expect("write");
+        zw.finish().expect("finish");
+
+        let out = adv().args(["loc", "dump"]).arg(&pak).output().expect("run");
+        assert_eq!(out.status.code(), Some(1));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("this is a .pak archive"), "{err}");
+        assert!(err.contains("--entry"), "{err}");
+    }
+
+    #[test]
+    fn dump_to_an_existing_file_needs_overwrite() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("t.loc");
+        std::fs::write(&file, v2(&["one"])).expect("write");
+        let out = dir.path().join("out.csv");
+        let adv = || Command::new(env!("CARGO_BIN_EXE_adv"));
+
+        let ok = adv()
+            .args(["loc", "dump", "-o"])
+            .arg(&out)
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert!(
+            ok.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ok.stderr)
+        );
+        let first = std::fs::read(&out).expect("read");
+
+        let refused = adv()
+            .args(["loc", "dump", "-o"])
+            .arg(&out)
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert_eq!(refused.status.code(), Some(1));
+        let err = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            err.contains("already exists") && err.contains("--overwrite"),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(&out).expect("read"), first, "not touched");
+
+        let replaced = adv()
+            .args(["loc", "dump", "-o"])
+            .arg(&out)
+            .arg("--overwrite")
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert!(
+            replaced.status.success(),
+            "{}",
+            String::from_utf8_lossy(&replaced.stderr)
+        );
     }
 }
 
@@ -328,6 +436,10 @@ mod audio_commands {
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(text.contains("Streams: 1") && text.contains("48000 Hz") && text.contains("Hello"));
+        assert!(
+            text.contains("codec mode 15 (Vorbis)"),
+            "the codec must be named, not just numbered: {text}"
+        );
 
         let out = adv()
             .args(["audio", "export", "--vgmstream", "no-such-tool-xyz", "-o"])
@@ -399,7 +511,7 @@ mod audio_commands {
 
         std::fs::remove_file(dir.path().join("U.(UITexture).xdb")).expect("rm");
         let out = adv()
-            .args(["tex", "convert", "-o"])
+            .args(["tex", "convert", "--overwrite", "-o"])
             .arg(&png)
             .arg(&file)
             .output()
@@ -411,7 +523,7 @@ mod audio_commands {
         let odd = dir.path().join("V.(UITexture).bin");
         std::fs::write(&odd, super::tex_commands::bin(&[(0, &[0u8; 24])])).expect("write");
         let out = adv()
-            .args(["tex", "convert", "-o"])
+            .args(["tex", "convert", "--overwrite", "-o"])
             .arg(&png)
             .arg(&odd)
             .output()
@@ -630,6 +742,21 @@ mod db_commands {
             .output()
             .expect("run");
         assert_eq!(again.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
+        assert_eq!(std::fs::read(&unpacked).expect("read"), plain);
+        let replaced = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["bev"])
+            .arg("--unpack")
+            .arg(&unpacked)
+            .arg("--overwrite")
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert!(
+            replaced.status.success(),
+            "{}",
+            String::from_utf8_lossy(&replaced.stderr)
+        );
         assert_eq!(std::fs::read(&unpacked).expect("read"), plain);
     }
 
@@ -669,6 +796,7 @@ mod db_commands {
 }
 
 mod geom_commands {
+    use crate::v2_bytes;
     use std::process::Command;
 
     fn sample() -> Vec<u8> {
@@ -748,6 +876,93 @@ mod geom_commands {
             .expect("run");
         assert_eq!(out.status.code(), Some(1));
     }
+
+    #[test]
+    fn a_loc_file_is_refused_and_obj_needs_overwrite() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let adv = || Command::new(env!("CARGO_BIN_EXE_adv"));
+
+        // The .loc magic must not be guessed into a stride answer.
+        let loc = dir.path().join("t.loc");
+        std::fs::write(&loc, v2_bytes(&["one", "two"])).expect("write");
+        let out = adv()
+            .args(["geom", "info"])
+            .arg(&loc)
+            .output()
+            .expect("run");
+        assert_eq!(out.status.code(), Some(1));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("localization"), "{err}");
+
+        let f = dir.path().join("M.(Geometry).bin");
+        std::fs::write(&f, sample()).expect("write");
+        let obj = dir.path().join("m.obj");
+        let ok = adv()
+            .args(["geom", "obj"])
+            .arg(&f)
+            .arg("-o")
+            .arg(&obj)
+            .output()
+            .expect("run");
+        assert!(
+            ok.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ok.stderr)
+        );
+
+        let refused = adv()
+            .args(["geom", "obj"])
+            .arg(&f)
+            .arg("-o")
+            .arg(&obj)
+            .output()
+            .expect("run");
+        assert_eq!(refused.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&refused.stderr).contains("already exists"),
+            "{}",
+            String::from_utf8_lossy(&refused.stderr)
+        );
+
+        let replaced = adv()
+            .args(["geom", "obj"])
+            .arg(&f)
+            .arg("-o")
+            .arg(&obj)
+            .arg("--overwrite")
+            .output()
+            .expect("run");
+        assert!(
+            replaced.status.success(),
+            "{}",
+            String::from_utf8_lossy(&replaced.stderr)
+        );
+    }
+}
+
+/// Minimal layout 2 `.loc` bytes (the same as in the loc tests).
+pub fn v2_bytes(texts: &[&str]) -> Vec<u8> {
+    let mut area = Vec::new();
+    let mut desc = Vec::new();
+    for t in texts {
+        desc.push((t.encode_utf16().count() as u64, area.len() as u64));
+        let mut s: Vec<u8> = t.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        s.extend_from_slice(&[0, 0]);
+        while !s.len().is_multiple_of(8) {
+            s.push(0);
+        }
+        area.extend_from_slice(&s);
+    }
+    let mut out = Vec::new();
+    out.extend_from_slice(&0x2689_119Fu64.to_le_bytes());
+    out.extend_from_slice(&((texts.len() * 2) as u64).to_le_bytes());
+    for (l, o) in desc {
+        out.extend_from_slice(&l.to_le_bytes());
+        out.extend_from_slice(&o.to_le_bytes());
+    }
+    out.extend_from_slice(&[0u8; 12]);
+    out.extend_from_slice(&area);
+    out
 }
 
 #[test]

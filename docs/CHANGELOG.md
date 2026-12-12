@@ -9,9 +9,14 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ### Added
 - `adv verify-roundtrip` explains a differing result: the report names the area of the first differing byte (an entry with its name, or the central directory or end record that `pack` writes anew), lists the entries whose content had to be rewritten, and says when no entry content differs (the difference is structural). The command is documented in CLI.md with its exit codes.
+- Every command that writes a file refuses an existing target unless `--overwrite` is given (was: only `extract` and `bev --unpack` cared): `loc dump -o`, `tex convert`, `geom glb`, `geom obj` now answer `... already exists; pass --overwrite` (exit 1), and `audio export` keeps the existing target files and reports them (`Decoded N stream(s), M existing kept ...`).
 
 ### Fixed
 - `adv verify-roundtrip` prints where the work files are kept also when a step fails hard (previously the pointer was printed only on the compare paths). A crashed run no longer blocks the next one through a stale temporary folder (the temporary folder is named like the `--keep` folder now). The reported byte offset is the first differing byte even when the two files also differ in length.
+- `adv loc dump x.pak` without `--entry` now says `this is a .pak archive; pass --entry <name>` instead of an unreadable `limit exceeded` message.
+- `adv info` exits 2 also in text mode when entries were skipped (previously 0; `--json` already exited 2).
+- `adv geom info` (and `geom glb`, `geom obj`) refuse a `.loc` file by its magic instead of answering with a guessed vertex stride.
+- `adv audio list` names the codec of the bank, for example `codec mode 15 (Vorbis)` (FSB4 headers store sample flags, so there the number stays).
 
 ## 0.1.118
 

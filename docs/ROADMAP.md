@@ -78,7 +78,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | D-1 | Complete CLI reference: every command with purpose, input, output, flags, exit codes and an example | M | - | **Written in 0.1.102** (`CLI.md`, from running the program); left: a test that fails when `adv --help` and `CLI.md` disagree, and examples for `tex`, `geom`, `anim`, `blobs`, `db` on real data |
 | D-2 | CLI against app parity table, kept in STATUS | S | D-1 | every capability is "both", "CLI only" or "app only" with a reason |
 | D-3 | `adv doctor` and a diagnostics page: client folder, samples, external tools (with where to get them), versions; `--json`, exit codes | M | - | each check names the fix |
-| D-4 | Fix the rough edges listed at the end of `CLI.md` (a misleading error for `loc dump x.pak`, `info` exit code, `geom info` accepting any file, inconsistent handling of existing output, `audio list` showing the bank codec as a number only in the header) | S | D-1 | each has a test and the note is removed from `CLI.md` |
+| D-4 | Fix the rough edges listed at the end of `CLI.md` (a misleading error for `loc dump x.pak`, `info` exit code, `geom info` accepting any file, inconsistent handling of existing output, `audio list` showing the bank codec as a number only in the header) | S | D-1 | **Written in 0.1.119**: `loc dump` names the archive, `info` exits 2 in both modes when entries are skipped, `geom` rejects a `.loc` by its magic, every writer refuses an existing target without `--overwrite`, and `audio list` names the codec (for example `codec mode 15 (Vorbis)`). Each has a test; the rough-edge list is removed from `CLI.md` |
 
 ### F. Formats and databases (milestones M6 to M9, M11)
 

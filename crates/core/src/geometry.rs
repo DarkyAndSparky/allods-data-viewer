@@ -146,6 +146,13 @@ pub fn declared_stride(xdb: &str) -> Option<usize> {
 /// # Errors
 /// Returns an error for truncated or inconsistent data.
 pub fn parse(d: &[u8], stride: Option<usize>) -> Result<Geometry> {
+    // A `.loc` starts with the same u32-sized head, but a different magic; a geometry never
+    // does. Rejecting it here keeps `geom info` from answering with a guessed stride.
+    if d.first_chunk::<8>() == Some(&0x2689_119Fu64.to_le_bytes()) {
+        return Err(Error::format(
+            "this is a localization (.loc) file, not a geometry",
+        ));
+    }
     let vb = u32_at(d, 4)? as usize;
     let v_end = 8usize
         .checked_add(vb)
@@ -826,6 +833,16 @@ fn animation_json(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_loc_file_is_refused_by_its_magic() {
+        let mut d = Vec::new();
+        d.extend_from_slice(&0x2689_119Fu64.to_le_bytes());
+        d.extend_from_slice(&2u64.to_le_bytes());
+        d.extend_from_slice(&[0u8; 64]);
+        let e = parse(&d, None).expect_err("a .loc is not a geometry");
+        assert!(e.to_string().contains("localization"), "{e}");
+    }
 
     #[test]
     fn declared_stride_is_read_from_the_declaration() {
