@@ -3,7 +3,7 @@
 `adv` is the command line tool of Allods Data Viewer. Run it as `cargo run -p adv-cli -- <command> ...` or as the built
 `target/release/adv` (`adv.exe` on Windows). Without arguments it prints `Allods Data Viewer <version> (core <version>)`.
 Written on 2026-12-06 for version 0.1.101 from the output of the program (see "How this was checked" at the end);
-the `pack` section was added in 0.1.111. The command list below is not complete: commands added after 0.1.101
+the `pack` section was added in 0.1.111, `verify-roundtrip` in 0.1.119. The command list below is not complete: commands added after 0.1.101
 (e.g. `db sound`, 3D and parts-related additions through 0.1.118) are not documented yet — closing that gap is part of D-1.
 What the app can do that the CLI cannot, and the reverse: [STATUS.md](STATUS.md) section 4.
 
@@ -52,7 +52,7 @@ Prints the `Texture` records of a 7.0 database as a JSON array. **Output:** enum
 |---|---|
 | 0 | done |
 | 1 | an error; or `verify` found a problem; or some streams of `audio export` failed |
-| 2 | partial: `extract` (some entries skipped, kept because they exist, or failed); `info --json` with skipped entries |
+| 2 | partial: `extract` (some entries skipped, kept because they exist, or failed); `info --json` with skipped entries; `verify-roundtrip` (bytes differ or cycle incomplete) |
 
 ## Archives
 
@@ -101,13 +101,23 @@ $ adv extract T.pak -o out          # again: "kept existing: 4", exit 2
 $ adv extract T.pak -o out --overwrite
 ```
 
+### `adv verify-roundtrip <PAK> [--keep DIR]`
+Runs `extract-all` and `pack` on a copy of the archive and compares the repacked result with the original byte for byte.
+The original is never modified: everything happens under a temporary folder that is removed after a clean cycle; `--keep DIR`
+creates the work folder under `DIR` and keeps it. **Output:** `Round trip OK: N entries, output identical`; on a difference
+`Round trip DIFFERS: first difference at byte B` and the area of that byte (an entry with its name, or the central directory
+or end record that `pack` writes anew), the entries whose content `pack` had to rewrite if any, and `Work files kept: <path>`
+when the folder stays; if `extract-all` or `pack` failed, `Round trip INCOMPLETE: extract-all exit A, pack exit B` and the byte
+comparison is skipped. Zip64 and multi-disk archives are refused (as in `extract-all`). **Exit:** 0 a clean cycle; 2 the bytes
+differ or the cycle is incomplete; 1 a hard error (the message is on stderr).
+
 ### `adv search <PATH> <QUERY> [--keys] [--limit N]`
 Case-insensitive search in `.loc` texts (or keys with `--keys`) in a file, a pak or a folder (a folder is searched with its subfolders). **Input:** `PATH` is a `.loc`, a pak
 or a folder. **Output:** one hit per line: `<file>[!<entry>]<TAB><id><TAB><key><TAB><text>`. `--limit` stops after N hits (default 100).
 No hit is not an error: it prints nothing and exits 0. **Exit:** 0.
 ```
 $ adv search T.pak ok
-T.pak!Bin/pack.rus.loc	1	UI/Button.Ok.txt	OK
+T.pak!Bin/pack.rus.loc  1       UI/Button.Ok.txt        OK
 ```
 By default the query is looked for in the texts; with `--keys` in the keys. The same word can match one and not the other.
 
@@ -174,7 +184,7 @@ Reads an animation clip. **Output:** `Frame rate: R per second`, `Frames: N (S s
 with `name  (channels)`. **Exit:** 0, or 1.
 
 ### `adv blobs <FILE>`
-Lists the blocks of a geometry, animation or map chunk file. **Output:** a header `id	offset	size` and one tab separated row per blob.
+Lists the blocks of a geometry, animation or map chunk file. **Output:** a header `id   offset  size` and one tab separated row per blob.
 
 ## Resource databases
 

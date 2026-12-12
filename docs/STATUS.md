@@ -20,8 +20,8 @@ document and not rechecked in this pass.
 | Models | geometry to OBJ and GLB, with skeleton and clips; 7.0 and 1.1 texture binding | `Ship4_Hull`, `ElfFemale`; 18.0 binding; model complex in one file | read only | [formats/geometry-bin.md](formats/geometry-bin.md), [model-binding.md](formats/model-binding.md) |
 | Skeletons and animations | decoder, glTF, player, material tracks decoded | tracks not in glTF; pose semantics | read only | [formats/skeletal-animation.md](formats/skeletal-animation.md) |
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
-| Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 722 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack`; the drift test is D-1) | `verify-roundtrip`, `doctor`, `audio scan` do not exist; commands added from 0.1.102 to 0.1.118 are not yet in CLI.md | | |
+| Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 818 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack` (0.1.111) and `verify-roundtrip` (0.1.119); the drift test is D-1) | `doctor` and `audio scan` do not exist; commands added from 0.1.102 to 0.1.118 except `verify-roundtrip` are not yet in CLI.md | | |
 | Quality | fmt, clippy `-D warnings`, 292 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has

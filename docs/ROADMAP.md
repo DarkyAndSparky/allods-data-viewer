@@ -48,7 +48,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 |---|---|---|---|---|
 | R-1 | `adv extract-all` with a manifest (per entry: path, method, compressed size, CRC32, order, flags, dates, extra fields) | M | - | extracting a whole pak and reading the manifest back loses no field of the central directory. **Written in 0.1.109**; left: run on the paks of real clients (zip64 is refused) |
 | R-2 | `adv pack` writes a new `.pak` from a folder and a manifest; unchanged entries are copied as raw compressed streams; never overwrites; refuses the client folder without `--i-know` | M | R-1 | the pak of every test client survives extract-all, pack, compare **byte for byte**, or the difference is explained in the format note. **Written in 0.1.111** (needs `--source`); left: run on real paks |
-| R-3 | `adv verify-roundtrip` (the old C-04): runs R-1 and R-2 and compares | S | R-2 | exit code 0 for a clean cycle, 2 with the list of differing entries |
+| R-3 | `adv verify-roundtrip` (the old C-04): runs R-1 and R-2 and compares | S | R-2 | exit code 0 for a clean cycle, 2 with the list of differing entries. **Written in 0.1.119** (was in the code but not marked here); the dirty and incomplete cycles have tests, and the difference report names the area of the first differing byte |
 | R-4 | Round-trip tests per format (`proptest`) and a table of levels in STATUS | M | R-2 | each format in STATUS has a level and a test, or a stated reason for none |
 | R-5 | Patch pack (only changed files) | S | R-2 | a pack with 3 changed files holds 3 files |
 | R-6 | `.loc` writer for layout 1, then layout 2 from a template; TSV/JSON import (export exists: `adv loc dump`) | M+M | R-2 | dump, import, write gives a `.loc` the reader reads back with equal items |
@@ -78,7 +78,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | D-1 | Complete CLI reference: every command with purpose, input, output, flags, exit codes and an example | M | - | **Written in 0.1.102** (`CLI.md`, from running the program); left: a test that fails when `adv --help` and `CLI.md` disagree, and examples for `tex`, `geom`, `anim`, `blobs`, `db` on real data |
 | D-2 | CLI against app parity table, kept in STATUS | S | D-1 | every capability is "both", "CLI only" or "app only" with a reason |
 | D-3 | `adv doctor` and a diagnostics page: client folder, samples, external tools (with where to get them), versions; `--json`, exit codes | M | - | each check names the fix |
-| D-4 | Fix the rough edges listed at the end of `CLI.md` (a misleading error for `loc dump x.pak`, `info` exit code, `geom info` accepting any file, inconsistent handling of existing output) | S | D-1 | each has a test and the note is removed from `CLI.md` |
+| D-4 | Fix the rough edges listed at the end of `CLI.md` (a misleading error for `loc dump x.pak`, `info` exit code, `geom info` accepting any file, inconsistent handling of existing output, `audio list` showing the bank codec as a number only in the header) | S | D-1 | each has a test and the note is removed from `CLI.md` |
 
 ### F. Formats and databases (milestones M6 to M9, M11)
 
@@ -114,7 +114,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | Q-2 | One check script for the maintainer's machine: runs the checks, one log per step, `summary.txt`, everything zipped for the chat (model: `release-check.ps1` of das-forge-core) | S | with a `.sh` twin. **Written in 0.1.111** (`scripts/local/check-all`) |
 | Q-3 | Docs governance: tiers (guide, formats, internal, archive, adr), version markers stamped by `version.mjs`, generated dependency table, a docs-against-code check, links check in `check-repo` | M | link check done in 0.1.109; left: version markers, dependency table, docs against code; fixes stale status lines and the `DEPENDENCIES`/`THIRD-PARTY` duplicate |
 | Q-4 | Repository hygiene: `CODE_OF_CONDUCT`, `SUPPORT`, issue templates (bug, feature), release workflow with SBOM, signing decision | S | issue templates: only `format-question` exists |
-| Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 722 lines |
+| Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 818 lines (2026-12-12) |
 | Q-6 | Fuzz targets for the readers (old A-07) | M | no `fuzz/` folder |
 | Q-7 | Cancel long operations and report skipped files (old A-02) | M | no cancel in the Rust commands |
 | Q-8 | Pin GitHub Actions by SHA; Windows job for the web part (old A-09); run `third-party.test.mjs` in CI (it runs only the guard, `check-repo` and `version` tests now) | S | Rust matrix already has Windows |

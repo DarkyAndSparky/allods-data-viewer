@@ -5,6 +5,14 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.119 (unreleased)
+
+### Added
+- `adv verify-roundtrip` explains a differing result: the report names the area of the first differing byte (an entry with its name, or the central directory or end record that `pack` writes anew), lists the entries whose content had to be rewritten, and says when no entry content differs (the difference is structural). The command is documented in CLI.md with its exit codes.
+
+### Fixed
+- `adv verify-roundtrip` prints where the work files are kept also when a step fails hard (previously the pointer was printed only on the compare paths). A crashed run no longer blocks the next one through a stale temporary folder (the temporary folder is named like the `--keep` folder now). The reported byte offset is the first differing byte even when the two files also differ in length.
+
 ## 0.1.118
 
 ### Added

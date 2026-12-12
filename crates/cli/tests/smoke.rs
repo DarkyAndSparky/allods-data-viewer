@@ -855,3 +855,105 @@ fn verify_roundtrip_reports_clean_and_dirty_cycles() {
     );
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+#[test]
+fn verify_roundtrip_reports_a_structural_difference() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("adv-roundtrip-dirty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let pak = dir.join("t.pak");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+    zip.start_file("a/b.txt", zip::write::SimpleFileOptions::default())
+        .expect("start");
+    zip.write_all(b"hello").expect("write");
+    zip.finish().expect("finish");
+    // corrupt a field the readers tolerate but `pack` rebuilds: the size of the central
+    // directory in the end record; the round trip must differ and say where
+    let mut bytes = std::fs::read(&pak).expect("read");
+    let patch = bytes.len() - 22 + 12;
+    bytes[patch..patch + 4].copy_from_slice(&0u32.to_le_bytes());
+    std::fs::write(&pak, bytes).expect("write");
+    let out = adv()
+        .arg("verify-roundtrip")
+        .arg(&pak)
+        .output()
+        .expect("run");
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Round trip DIFFERS"), "{stdout}");
+    assert!(stdout.contains("central directory"), "{stdout}");
+    assert!(stdout.contains("no entry content differs"), "{stdout}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+#[test]
+fn verify_roundtrip_reports_an_incomplete_cycle() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("adv-roundtrip-incomplete-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let pak = dir.join("t.pak");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+    zip.start_file(
+        "a/b.txt",
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+    )
+    .expect("start");
+    zip.write_all(b"hello").expect("write");
+    zip.finish().expect("finish");
+    // break the stored data: extract fails on the CRC, so the cycle cannot complete
+    let mut bytes = std::fs::read(&pak).expect("read");
+    let data = bytes
+        .windows(5)
+        .position(|w| w == b"hello")
+        .expect("payload");
+    bytes[data] ^= 0xFF;
+    std::fs::write(&pak, bytes).expect("write");
+    let out = adv()
+        .arg("verify-roundtrip")
+        .arg(&pak)
+        .output()
+        .expect("run");
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Round trip INCOMPLETE"), "{stdout}");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+#[test]
+fn verify_roundtrip_hard_error_points_at_the_work_files() {
+    let dir = std::env::temp_dir().join(format!("adv-roundtrip-error-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let pak = dir.join("t.dat");
+    std::fs::write(&pak, b"junk, not an archive").expect("write");
+    let out = adv()
+        .arg("verify-roundtrip")
+        .arg(&pak)
+        .output()
+        .expect("run");
+    assert_eq!(out.status.code(), Some(1), "a hard error exits 1");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Work files kept"), "{stdout}");
+    let work = stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("Work files kept: "))
+        .expect("work path printed");
+    assert!(
+        std::fs::metadata(work).is_ok(),
+        "kept folder missing: {work}"
+    );
+    std::fs::remove_dir_all(work).expect("cleanup");
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
