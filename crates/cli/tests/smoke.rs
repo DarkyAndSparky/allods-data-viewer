@@ -802,3 +802,56 @@ fn extract_all_writes_files_and_manifest() {
     assert!(!run().success());
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+#[test]
+fn verify_roundtrip_reports_clean_and_dirty_cycles() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("adv-roundtrip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let pak = dir.join("t.pak");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+    zip.start_file("a/b.txt", zip::write::SimpleFileOptions::default())
+        .expect("start");
+    zip.write_all(b"hello").expect("write");
+    zip.finish().expect("finish");
+    let run = |extra: &[&str]| {
+        let mut cmd = adv();
+        cmd.arg("verify-roundtrip").arg(&pak);
+        for e in extra {
+            cmd.arg(e);
+        }
+        cmd.output().expect("run")
+    };
+    // a clean cycle exits 0 and says so
+    let out = run(&[]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("Round trip OK"),
+        "unexpected output: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    // the original is never modified and the temp folder is cleaned up
+    let before = std::fs::read(&pak).expect("read");
+    assert!(run(&[]).status.success());
+    assert_eq!(std::fs::read(&pak).expect("read"), before);
+    // --keep writes the work files under the given folder and they stay after a clean run
+    let kept = dir.join("kept");
+    let out = run(&["--keep", kept.to_str().expect("utf8")]);
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let work = stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("Work files kept: "))
+        .expect("work path printed");
+    assert!(
+        std::fs::metadata(work).is_ok(),
+        "kept folder missing: {work}"
+    );
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}

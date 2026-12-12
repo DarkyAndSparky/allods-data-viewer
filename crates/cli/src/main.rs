@@ -9,7 +9,7 @@ use adv_core::xdb::TextureDesc;
 use adv_core::{Entry, Layer, Limits, PakArchive};
 use clap::{Parser, Subcommand};
 use std::fs::File;
-use std::io::{BufReader, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -149,6 +149,14 @@ enum Command {
         /// New folder for `files/` and `manifest.json`; must not exist.
         #[arg(short, long)]
         output: PathBuf,
+    },
+    /// Run `extract-all` and `pack` on a copy and compare the result with the original.
+    VerifyRoundtrip {
+        /// Archive to check; it is never modified.
+        pak: PathBuf,
+        /// Folder for the work files; it is created here and removed at the end.
+        #[arg(long)]
+        keep: Option<PathBuf>,
     },
     /// Extract entries from a `.pak` archive into a folder.
     Extract {
@@ -887,6 +895,162 @@ fn extract_all(path: &Path, output: &Path) -> Result<u8, String> {
         directory.records.len()
     );
     Ok(if missing > 0 { 2 } else { 0 })
+}
+
+/// Byte-for-byte comparison that reports the first differing offset.
+fn compare_files(a: &Path, b: &Path) -> Result<Option<u64>, String> {
+    let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
+    let size_a = std::fs::metadata(a).map_err(|e| at(a, &e))?.len();
+    let size_b = std::fs::metadata(b).map_err(|e| at(b, &e))?.len();
+    if size_a != size_b {
+        return Ok(Some(size_a.min(size_b)));
+    }
+
+    let mut fa = File::open(a).map_err(|e| at(a, &e))?;
+    let mut fb = File::open(b).map_err(|e| at(b, &e))?;
+    let mut ba = [0u8; 64 * 1024];
+    let mut bb = [0u8; 64 * 1024];
+    let mut offset = 0u64;
+    loop {
+        let na = read_fill(&mut fa, &mut ba).map_err(|e| at(a, &e))?;
+        let nb = read_fill(&mut fb, &mut bb).map_err(|e| at(b, &e))?;
+        if na != nb {
+            return Ok(Some(offset + na.min(nb) as u64));
+        }
+        if na == 0 {
+            return Ok(None);
+        }
+        if let Some(d) = ba[..na].iter().zip(&bb[..nb]).position(|(x, y)| x != y) {
+            return Ok(Some(offset + d as u64));
+        }
+        offset += na as u64;
+    }
+}
+
+fn read_fill<R: Read>(r: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match r.read(&mut buf[filled..])? {
+            0 => break,
+            n => filled += n,
+        }
+    }
+    Ok(filled)
+}
+
+/// Runs `extract-all` and `pack` on a copy of `path` and compares the result byte for byte.
+/// The original is never modified: everything happens under a temporary folder (or `keep`).
+fn verify_roundtrip(path: &Path, keep: Option<&Path>) -> Result<u8, String> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("archive.pak")
+        .to_owned();
+    let work = match keep {
+        Some(dir) => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let dir = dir.join(format!("{name}.rt-{}-{stamp}", std::process::id()));
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            dir
+        }
+        None => std::env::temp_dir().join(format!("adv-roundtrip-{name}-{}", std::process::id())),
+    };
+    let copy = work.join(&name);
+    let folder = work.join("out");
+    let packed = work.join("repacked.pak");
+    let cleanup = |work: &Path, keep: Option<&Path>| {
+        if keep.is_none() {
+            let _ = std::fs::remove_dir_all(work);
+        }
+    };
+    std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    std::fs::copy(path, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
+    let extracted = extract_all(&copy, &folder)?;
+    let packed_code = pack_folder(&folder, &copy, &packed, true)?;
+    let outcome = match (extracted, packed_code) {
+        (0, 0) => match compare_files(&copy, &packed) {
+            Ok(None) => {
+                let entries = File::open(&copy)
+                    .ok()
+                    .and_then(|mut f| adv_core::zipdir::read(&mut f, &Limits::default()).ok())
+                    .map_or(0, |d| d.records.len());
+                println!("Round trip OK: {entries} entries, output identical");
+                Ok(0u8)
+            }
+            Ok(Some(offset)) => {
+                // the difference is inside an entry if some file was rewritten by pack
+                let changed = manifest_changed_entries(&folder.join("manifest.json"), &copy);
+                println!("Round trip DIFFERS: first difference at byte {offset}");
+                for line in changed {
+                    println!("  rewritten entry: {line}");
+                }
+                Ok(2u8)
+            }
+            Err(e) => return Err(e),
+        },
+        // extract-all or pack already reported what went wrong; do not hide it behind "identical"
+        (a, b) => {
+            println!(
+                "Round trip INCOMPLETE: extract-all exit {a}, pack exit {b}; \
+                 the byte comparison was skipped"
+            );
+            Ok(2u8)
+        }
+    };
+    match outcome {
+        Ok(0) if keep.is_none() => cleanup(&work, keep),
+        Ok(_) | Err(_) => println!("Work files kept: {}", work.display()),
+    }
+    outcome
+}
+
+/// Names of manifest entries whose file no longer matches the source record, so `pack`
+/// re-compressed them; an empty list means every stream was copied raw.
+fn manifest_changed_entries(manifest: &Path, source: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(manifest) else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Vec::new();
+    };
+    let Ok(mut original) = File::open(source) else {
+        return Vec::new();
+    };
+    let Ok(directory) = adv_core::zipdir::read(&mut original, &Limits::default()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (i, entry) in value["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        let Some(record) = directory.records.get(i) else {
+            continue;
+        };
+        let Some(name) = entry["file"].as_str() else {
+            continue;
+        };
+        let data = std::fs::read(
+            manifest
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join("files")
+                .join(name),
+        );
+        let changed = match &data {
+            Ok(d) => !adv_core::pack::unchanged(record, d),
+            Err(_) => true,
+        };
+        if changed {
+            out.push(name.to_owned());
+        }
+    }
+    out
 }
 
 fn open(path: &Path) -> Result<PakArchive<BufReader<File>>, String> {
@@ -1896,6 +2060,7 @@ fn run(command: Command) -> Result<u8, String> {
             i_know,
         } => pack_folder(&folder, &source, &output, i_know),
         Command::ExtractAll { pak, output } => extract_all(&pak, &output),
+        Command::VerifyRoundtrip { pak, keep } => verify_roundtrip(&pak, keep.as_deref()),
         Command::Extract {
             pak: path,
             output,
