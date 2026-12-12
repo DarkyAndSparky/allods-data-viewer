@@ -304,6 +304,30 @@ type TextureSizes = HashMap<String, (u32, u32)>;
 type TextureIndex = HashMap<String, Vec<(PathBuf, String)>>;
 type ModelBindings = HashMap<String, Vec<adv_core::binding::ElementBinding>>;
 
+/// One part of a model as the assembly panel lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartInfo {
+    /// Position in the model's element list.
+    pub index: usize,
+    /// Name of the part, such as `hair_3`.
+    pub name: String,
+    /// Virtual path of the texture the database gives it.
+    pub texture: Option<String>,
+    /// Whether the default look shows it.
+    pub shown: bool,
+}
+
+/// A choice of parts and textures for [`Session::glb_assembled`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Assembly {
+    /// Indices of the parts to draw.
+    pub shown: Vec<usize>,
+    /// Texture path chosen by hand for a part, by index.
+    pub textures: HashMap<usize, String>,
+    /// Use the sharp level of a texture when there is one.
+    pub hires: bool,
+}
+
 /// An opened data folder or single archive.
 pub struct Session {
     root: PathBuf,
@@ -1277,8 +1301,22 @@ impl Session {
     /// Fails when the file cannot be read; a file that cannot be shown in its kind still
     /// yields a hex dump.
     pub fn preview(&self, vpath: &str, opts: Options) -> Result<Preview, SessionError> {
+        self.preview_with(vpath, opts, true)
+    }
+
+    /// Like [`Session::preview`]; with `use_hi` false the sharp level file is left out.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Session::preview`].
+    pub fn preview_with(
+        &self,
+        vpath: &str,
+        opts: Options,
+        use_hi: bool,
+    ) -> Result<Preview, SessionError> {
         let data = self.read(vpath)?;
-        let hi = self.hi_sibling(vpath);
+        let hi = if use_hi { self.hi_sibling(vpath) } else { None };
         let name = vpath.rsplit('/').next().unwrap_or(vpath);
         if name.eq_ignore_ascii_case("game.version")
             && let Ok(v) = adv_core::gamever::parse(&data, &self.limits)
@@ -1312,6 +1350,89 @@ impl Session {
             }
         }
         Ok(full)
+    }
+
+    /// The parts of a model the database knows, with the texture each one has by default.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model has no database record.
+    pub fn model_parts(&self, vpath: &str) -> Result<Vec<PartInfo>, SessionError> {
+        let (elements, prefix) = self.bindings_of(vpath)?;
+        let names: Vec<&str> = elements.iter().map(|e| e.name.as_str()).collect();
+        let shown = adv_core::binding::default_look(&names);
+        Ok(elements
+            .iter()
+            .zip(shown)
+            .enumerate()
+            .map(|(index, (e, shown))| PartInfo {
+                index,
+                name: e.name.clone(),
+                texture: e.diffuse.as_deref().and_then(|name| {
+                    let stem = name.strip_suffix(".(texture).xdb")?;
+                    Some(self.texture_vpath(&prefix, stem))
+                }),
+                shown,
+            })
+            .collect())
+    }
+
+    /// A model as a binary glTF file built from a choice of parts and textures.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model or the clip cannot be read or the model has no database record.
+    pub fn glb_assembled(
+        &self,
+        vpath: &str,
+        clip: Option<&str>,
+        assembly: &Assembly,
+    ) -> Result<Vec<u8>, SessionError> {
+        let data = self.read(vpath)?;
+        let (elements, _) = self.bindings_of(vpath)?;
+        let parts_info = self.model_parts(vpath)?;
+        let mut cache: HashMap<String, Option<Vec<u8>>> = HashMap::new();
+        let mut parts = Vec::new();
+        for (index, e) in elements.iter().enumerate() {
+            if !assembly.shown.contains(&index) {
+                continue;
+            }
+            let path = assembly
+                .textures
+                .get(&index)
+                .cloned()
+                .or_else(|| parts_info.get(index).and_then(|p| p.texture.clone()));
+            let png = path.and_then(|path| {
+                cache
+                    .entry(path.clone())
+                    .or_insert_with(|| {
+                        match self
+                            .preview_with(&path, Options::default(), assembly.hires)
+                            .ok()?
+                        {
+                            Preview::Image { png, .. } if png.len() <= MAX_TEXTURE_PNG => Some(png),
+                            _ => None,
+                        }
+                    })
+                    .clone()
+            });
+            parts.push(adv_core::geometry::MeshPart {
+                index_begin: e.index_begin,
+                index_end: e.index_end,
+                png,
+            });
+        }
+        let clip_data = match clip {
+            Some(c) => Some((self.read(c)?, c.rsplit('/').next().unwrap_or(c).to_owned())),
+            None => None,
+        };
+        preview::mesh_glb_textured(
+            &data,
+            &parts,
+            clip_data.as_ref().map(|(d, n)| (d.as_slice(), n.as_str())),
+            &self.limits,
+        )
+        .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))
     }
 
     /// Packs a geometry `.bin` for the 3D viewer (see [`adv_core::preview::mesh_bytes`]).
@@ -2853,6 +2974,34 @@ mod tests {
             s.base_pak().expect("found").file_name().expect("name"),
             "Bin.pak"
         );
+    }
+
+    #[test]
+    fn the_sharp_level_can_be_left_out() {
+        let level = |id: u32, size: usize| {
+            let mut blob = [id.to_le_bytes(), u32::try_from(size).unwrap().to_le_bytes()].concat();
+            blob.extend(vec![0x55u8; size]);
+            let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            std::io::Write::write_all(&mut e, &blob).expect("zlib");
+            e.finish().expect("zlib")
+        };
+        let dir = tempfile::tempdir().expect("tmp");
+        pak(
+            &dir.path().join("H.pak"),
+            &[
+                ("t.(Texture).bin", &level(1, 8)),
+                ("t.(Texture).hi.bin", &level(0, 32)),
+            ],
+        );
+        let s = Session::open(dir.path()).expect("open");
+        let size = |hi| match s
+            .preview_with("H.pak/t.(Texture).bin", Options::default(), hi)
+            .expect("preview")
+        {
+            Preview::Image { width, .. } => width,
+            other => panic!("not an image: {other:?}"),
+        };
+        assert_eq!((size(false), size(true)), (4, 8));
     }
 
     #[test]

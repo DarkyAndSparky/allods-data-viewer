@@ -601,6 +601,69 @@ async fn get_textured_glb(
     Ok(Response::new(bytes))
 }
 
+/// A part of a model for the assembly panel.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PartDto {
+    index: usize,
+    name: String,
+    texture: Option<String>,
+    shown: bool,
+}
+
+/// What the panel asks for.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AssemblyDto {
+    shown: Vec<usize>,
+    textures: std::collections::HashMap<usize, String>,
+    hires: bool,
+}
+
+/// The parts of a model with their default textures.
+#[tauri::command]
+async fn get_model_parts(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<PartDto>, AppError> {
+    let s = state.session()?;
+    blocking(move || {
+        let parts = s.model_parts(&path).map_err(AppError::from)?;
+        Ok(parts
+            .into_iter()
+            .map(|p| PartDto {
+                index: p.index,
+                name: p.name,
+                texture: p.texture,
+                shown: p.shown,
+            })
+            .collect())
+    })
+    .await
+}
+
+/// A model built from a choice of parts and textures (and optionally one clip) as a glTF file.
+#[tauri::command]
+async fn get_assembled_glb(
+    state: State<'_, AppState>,
+    path: String,
+    clip: Option<String>,
+    assembly: AssemblyDto,
+) -> Result<Response, AppError> {
+    let s = state.session()?;
+    let bytes = blocking(move || {
+        let choice = adv_session::Assembly {
+            shown: assembly.shown,
+            textures: assembly.textures,
+            hires: assembly.hires,
+        };
+        s.glb_assembled(&path, clip.as_deref(), &choice)
+            .map_err(AppError::from)
+    })
+    .await?;
+    Ok(Response::new(bytes))
+}
+
 /// One sound stream ready to play: a WAV file, or an MP3 file for streams that the bank keeps as
 /// MP3 frames (the front end tells them apart by the first bytes).
 #[tauri::command]
@@ -723,6 +786,8 @@ pub fn run() {
             get_clips,
             get_animated_glb,
             get_textured_glb,
+            get_model_parts,
+            get_assembled_glb,
             get_audio,
             video_open,
             video_frames,

@@ -872,3 +872,21 @@ body.busy::before {
   height: 1.1rem;
   border-width: 0.18rem;
 }
+
+.parts {
+  flex-basis: 100%;
+}
+
+.parts .partlist {
+  max-height: 16rem;
+  overflow: auto;
+  margin-top: 0.5rem;
+}
+
+.parts .partrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.15rem 0;
+}

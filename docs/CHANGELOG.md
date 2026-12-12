@@ -5,6 +5,14 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.118
+
+### Added
+- Model view: a "Parts and textures" panel. It lists the parts the database knows for the model, lets you switch each part on or off, choose a texture for each part from the textures beside the model, and turn the sharp (hi-res) levels on or off.
+
+### Not verified
+- The panel and the two new desktop commands were not run: the desktop crate cannot be built where this was written. The session part has tests (`preview_with`). Run `scripts/local/check-all` before using it.
+
 ## 0.1.117
 
 Documentation.

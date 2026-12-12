@@ -11,6 +11,21 @@ export interface Item {
   kind: Kind;
 }
 
+/** A part of a model: name, the texture the database gives it and whether the default look shows it. */
+export interface ModelPart {
+  index: number;
+  name: string;
+  texture: string | null;
+  shown: boolean;
+}
+
+/** A choice of parts and textures for an assembled model. */
+export interface Assembly {
+  shown: number[];
+  textures: Record<number, string>;
+  hires: boolean;
+}
+
 export interface Census {
   files: number;
   paks: number;
@@ -175,6 +190,9 @@ export function makeApi(invoke: Invoke) {
     animatedGlb: (path: string, clip: string) => invoke<ArrayBuffer>("get_animated_glb", { path, clip }),
     texturedGlb: (path: string, clip: string | null, texture: string | null) =>
       invoke<ArrayBuffer>("get_textured_glb", { path, clip, texture }),
+    modelParts: (path: string) => invoke<ModelPart[]>("get_model_parts", { path }),
+    assembledGlb: (path: string, clip: string | null, assembly: Assembly) =>
+      invoke<ArrayBuffer>("get_assembled_glb", { path, clip, assembly }),
     audio: (path: string, index: number) => invoke<ArrayBuffer>("get_audio", { path, index }),
     videoOpen: (path: string) => invoke<VideoInfo>("video_open", { path }),
     videoAudio: (path: string) => invoke<ArrayBuffer>("video_audio", { path }),

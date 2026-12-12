@@ -2,7 +2,7 @@ import pkg from "../package.json";
 import { renderAbout } from "./about";
 import thirdParty from "./third-party.json";
 import { createPlayer, type Player } from "./player";
-import { insideApp, makeApi, trackBusy, type Census, type GameVersion, toAppError, type Api, type AppError, type Invoke, type Item, type Kind, type LocPage, type Preview } from "./api";
+import { insideApp, makeApi, trackBusy, type Census, type GameVersion, toAppError, type Api, type AppError, type Invoke, type Item, type Kind, type LocPage, type Preview, type ModelPart } from "./api";
 import { tauriDialogs, withExtension, type Dialogs } from "./dialogs";
 import { h } from "./dom";
 import { formatBytes } from "./format";
@@ -500,6 +500,8 @@ export class App {
     const play = h("button", { class: "btn", text: this.tr("animPause"), attrs: { type: "button", disabled: "" } });
     const loop = h("input", { attrs: { type: "checkbox", id: "animLoop", checked: "" } });
     let paused = false;
+    /** The choice made in the parts panel; null until the panel is opened. */
+    let assembly: { shown: Set<number>; textures: Map<number, string>; hires: boolean } | null = null;
     /** Shows the model the way the two switches ask: plain mesh, textured, animated, or both. */
     const refresh = async (): Promise<void> => {
       paused = false;
@@ -513,7 +515,15 @@ export class App {
       }
       status.textContent = this.tr(tex.checked ? "texLoading" : "animLoading");
       try {
-        const buf = tex.checked ? await api.texturedGlb(path, clip, texSelect.value === "" ? null : texSelect.value) : await api.animatedGlb(path, clip ?? "");
+        const buf = tex.checked
+          ? assembly !== null
+            ? await api.assembledGlb(path, clip, {
+                shown: [...assembly.shown].sort((a, b) => a - b),
+                textures: Object.fromEntries(assembly.textures),
+                hires: assembly.hires,
+              })
+            : await api.texturedGlb(path, clip, texSelect.value === "" ? null : texSelect.value)
+          : await api.animatedGlb(path, clip ?? "");
         await viewer.playGlb(buf, tex.checked);
         if (clip === null) play.setAttribute("disabled", "");
         else play.removeAttribute("disabled");
@@ -531,10 +541,16 @@ export class App {
     };
     tex.addEventListener("change", () => void refresh());
     texSelect.addEventListener("change", () => {
+      assembly = null;
       if (!tex.checked) tex.checked = true;
       void refresh();
     });
     bar.append(h("label", {}, tex, this.tr("texApply")));
+    bar.append(this.partsPanel(path, (state) => {
+      assembly = state;
+      if (!tex.checked) tex.checked = true;
+      void refresh();
+    }));
     // Textures lying next to the model (and in a sibling "Textures" folder): other skins of the
     // same model, or textures the database does not bind.
     void this.siblingTextures(path).then((found) => {
@@ -560,6 +576,86 @@ export class App {
       bar.append(h("label", {}, this.tr("animClip") + ": ", select), play, h("label", {}, loop, this.tr("animLoop")));
     }
     bar.append(status);
+  }
+
+  /**
+   * The "Parts and textures" panel: a list of the parts of the model with a switch and a texture
+   * choice for each, and a switch for the sharp textures. It reports every change as a full state.
+   */
+  private partsPanel(
+    path: string,
+    changed: (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean }) => void,
+  ): HTMLElement {
+    const api = this.api;
+    const box = h("details", { class: "parts" }, h("summary", { text: this.tr("partsTitle") })) as HTMLDetailsElement;
+    if (!api) return box;
+    let loaded = false;
+    box.addEventListener("toggle", () => {
+      if (!box.open || loaded) return;
+      loaded = true;
+      void (async () => {
+        let parts: ModelPart[] = [];
+        try {
+          parts = await api.modelParts(path);
+        } catch (e) {
+          console.error(e);
+        }
+        if (parts.length === 0) {
+          box.append(h("p", { class: "muted", text: this.tr("partsNone") }));
+          return;
+        }
+        const state = {
+          shown: new Set(parts.filter((p) => p.shown).map((p) => p.index)),
+          textures: new Map<number, string>(),
+          hires: true,
+        };
+        const options = await this.siblingTextures(path);
+        const boxes: HTMLInputElement[] = [];
+        const rows = parts.map((p) => {
+          const check = h("input", { attrs: { type: "checkbox" } });
+          check.checked = p.shown;
+          check.addEventListener("change", () => {
+            if (check.checked) state.shown.add(p.index);
+            else state.shown.delete(p.index);
+            changed(state);
+          });
+          boxes.push(check);
+          const pick = h("select", { attrs: { "aria-label": this.tr("texPick") } });
+          const own = p.texture?.split("/").pop()?.replace(/\.\(Texture\)\.bin$/i, "") ?? "";
+          pick.append(h("option", { text: own === "" ? this.tr("texAuto") : `${own} (${this.tr("partsDefault")})`, attrs: { value: "" } }));
+          for (const t of options) {
+            pick.append(h("option", { text: t.split("/").pop()?.replace(/\.\(Texture\)\.bin$/i, "") ?? t, attrs: { value: t } }));
+          }
+          pick.addEventListener("change", () => {
+            if (pick.value === "") state.textures.delete(p.index);
+            else state.textures.set(p.index, pick.value);
+            changed(state);
+          });
+          return h("div", { class: "partrow" }, h("label", {}, check, p.name), pick);
+        });
+        const hires = h("input", { attrs: { type: "checkbox" } });
+        hires.checked = true;
+        hires.addEventListener("change", () => {
+          state.hires = hires.checked;
+          changed(state);
+        });
+        const setAll = (on: boolean): void => {
+          state.shown = new Set(on ? parts.map((p) => p.index) : []);
+          for (const b of boxes) b.checked = on;
+          changed(state);
+        };
+        const all = h("button", { class: "btn", text: this.tr("partsAll"), attrs: { type: "button" } });
+        const none = h("button", { class: "btn", text: this.tr("partsNothing"), attrs: { type: "button" } });
+        all.addEventListener("click", () => setAll(true));
+        none.addEventListener("click", () => setAll(false));
+        box.append(
+          h("div", { class: "toolbar" }, h("label", {}, hires, this.tr("partsHires")), all, none),
+          h("div", { class: "partlist" }, ...rows),
+        );
+        changed(state);
+      })();
+    });
+    return box;
   }
 
   /** Texture files in the folder of a model and in its sibling `Textures` folder, at most 300. */
