@@ -34,6 +34,18 @@
 - Such an entry starts with `0x78` followed by `0x01`, `0x5E`, `0x9C` or `0xDA`.
 - An entry that does not start with one of these pairs is plain data.
 - An entry that starts like zlib but fails to inflate should be treated as plain data.
+- **A stored entry can carry the CRC of the inflated content instead of the CRC of the
+  stored bytes** (seen 2026-12-14 on the round trip). The map paks of client 4.0.2
+  (`Maps/*.Client.pak`, `*.HiRes.pak`: SplatMap, lightmap, terrainDump and friends)
+  are written as method 0 with both directory sizes set to the compressed size, but the
+  payload is a zlib stream and the CRC32 (local header and central directory alike)
+  matches the data **after** the zlib layer is removed. Example
+  (`2ndCircle_040_044_4_4.Client.pak`, `0_6_SplatMap_0.(Texture).bin`): 13 848 stored
+  bytes, CRC `d4b781f7`, which is the CRC of the 131 080 inflated bytes. Standard zip
+  tools (and Python `zipfile`) report such an entry as a CRC error; since 0.1.121 the
+  reader falls back to the inflated bytes and accepts the entry when their CRC agrees
+  (`adv-core::pak::read`). Every entry of those paks follows this rule, so a whole-pak
+  check of the affected paks is clean again.
 
 ## Samples seen
 

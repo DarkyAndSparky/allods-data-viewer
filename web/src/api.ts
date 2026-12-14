@@ -26,6 +26,13 @@ export interface Assembly {
   hires: boolean;
 }
 
+/** One row of the diagnostics report (`adv doctor`, the same checks as the CLI). */
+export interface DoctorCheck {
+  check: string;
+  status: string;
+  message: string;
+}
+
 export interface Census {
   files: number;
   paks: number;
@@ -174,7 +181,8 @@ export function makeApi(invoke: Invoke) {
       }),
     fileKinds: (paths: string[]) => invoke<[string, Kind][]>("file_kinds", { paths }),
     gameVersion: () => invoke<GameVersion | null>("game_version"),
-    census: () => invoke<Census>("census"),
+    doctor: (path: string) => invoke<DoctorCheck[]>("doctor", { path }),
+  census: () => invoke<Census>("census"),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),
     search: (query: string, scope?: string) => invoke<string[]>("search", { query, scope: scope ?? null }),

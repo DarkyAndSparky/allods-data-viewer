@@ -118,6 +118,21 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     o.selected = code === lang;
     langSel.append(o);
   }
+  // The colour theme: the person's own choice wins over the system preference
+  // (the same rule as the language).
+  const themeSel = h("select", { class: "lang", attrs: { "aria-label": ui.tr("themeLabel") } });
+  const theme = saved("theme") ?? "system";
+  for (const [code, key] of [["system", "themeSystem"], ["dark", "themeDark"], ["light", "themeLight"]] as const) {
+    const o = h("option", { text: t(lang, key), attrs: { value: code } });
+    o.selected = code === theme;
+    themeSel.append(o);
+  }
+  themeSel.addEventListener("change", () => {
+    const v = themeSel.value;
+    save("theme", v);
+    if (v === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = v;
+  });
   langSel.addEventListener("change", () => {
     ui.relanguage();
   });
@@ -163,6 +178,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     fileBtn,
     clearBtn,
     h("span", { class: "spring" }),
+    themeSel,
     langSel,
     aboutBtn,
   );
@@ -175,8 +191,9 @@ export async function toggleFullscreen(): Promise<void> {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     const win = getCurrentWindow();
     await win.setFullscreen(!(await win.isFullscreen()));
-  } catch {
-    /* outside the app window there is nothing to toggle */
+  } catch (e) {
+    // A missing window permission fails silently otherwise; the message names the cause.
+    console.error("fullscreen toggle failed:", e);
   }
 }
 

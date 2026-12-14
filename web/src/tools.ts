@@ -1,5 +1,7 @@
+import { toAppError } from "./api";
 import { h } from "./dom";
-import type { Key } from "./i18n";
+import { tf, type Key } from "./i18n";
+import { save, saved } from "./state";
 import type { Ui } from "./ctx";
 
 /**
@@ -7,6 +9,7 @@ import type { Ui } from "./ctx";
  * yet; each entry lists the CLI command it will wrap (roadmap track G).
  */
 export function toolsPane(ui: Ui): HTMLElement {
+  const doctor = doctorPanel(ui);
   const entries: [Key, string][] = [
     ["toolUnpack", "adv extract / extract-all"],
     ["toolRepack", "adv pack (R-2, R-5)"],
@@ -20,7 +23,10 @@ export function toolsPane(ui: Ui): HTMLElement {
     ["toolGameVer", "game.version editor"],
     ["toolDoctor", "adv doctor (D-3)"],
   ];
-  const rows = entries.map(([key, cmd]) =>
+  // The diagnostics row is replaced by the wired panel below.
+  const rows = entries
+    .filter(([key]) => key !== "toolDoctor")
+    .map(([key, cmd]) =>
     h(
       "div",
       { class: "tool-row" },
@@ -33,6 +39,48 @@ export function toolsPane(ui: Ui): HTMLElement {
     { class: "tools" },
     h("h2", { text: ui.tr("toolsTitle") }),
     h("p", { class: "muted", text: ui.tr("toolsNote") }),
+    doctor,
     ...rows,
+  );
+}
+
+/** The diagnostics tool: the first tool that is wired, through the same checks as `adv doctor`. */
+function doctorPanel(ui: Ui): HTMLElement {
+  const input = h("input", {
+    class: "path",
+    attrs: { type: "text", placeholder: ui.tr("toolDoctorPath"), "aria-label": ui.tr("toolDoctorPath"), spellcheck: "false" },
+  });
+  input.value = saved("path") ?? "";
+  const run = h("button", { class: "btn", text: ui.tr("toolDoctorRun"), attrs: { type: "button" } });
+  run.disabled = !ui.api;
+  const report = h("div", { class: "doctor-report" });
+  run.addEventListener("click", () => {
+    if (!ui.api) return;
+    save("path", input.value);
+    report.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
+    ui.api
+      .doctor(input.value.trim())
+      .then((checks) => {
+        report.replaceChildren(
+          ...checks.map((c) =>
+            h(
+              "div",
+              { class: `tool-row doctor-${c.status}` },
+              h("span", { class: `chip${c.status === "fail" ? " active" : ""}`, text: c.status }),
+              h("span", {}, h("strong", { text: c.check }), " — ", c.message),
+            ),
+          ),
+        );
+      })
+      .catch((e) => {
+        report.replaceChildren(h("p", { class: "muted", text: String(toAppError(e).detail) }));
+      });
+  });
+  return h(
+    "details",
+    { class: "parts", attrs: { open: "" } },
+    h("summary", { text: ui.tr("toolDoctor") }),
+    h("div", { class: "tool-row" }, input, run),
+    report,
   );
 }

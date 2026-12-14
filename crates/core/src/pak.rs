@@ -103,6 +103,26 @@ fn map_zip(err: zip::result::ZipError) -> Error {
     }
 }
 
+/// True when the zip layer rejected the entry because its CRC did not match.
+fn is_zip_crc_error(err: &zip::result::ZipError) -> bool {
+    let zip::result::ZipError::Io(e) = err else {
+        return false;
+    };
+    is_crc_io(e)
+}
+
+fn is_crc_io(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::InvalidData
+        && e.to_string().to_ascii_lowercase().contains("checksum")
+}
+
+/// CRC32 of the bytes (via `flate2`, which the workspace already depends on).
+fn crc32_slice(d: &[u8]) -> u32 {
+    let mut c = flate2::Crc::new();
+    c.update(d);
+    c.sum()
+}
+
 impl<R: Read + Seek> PakArchive<R> {
     /// Opens an archive and validates every entry name and size.
     ///
@@ -210,17 +230,67 @@ impl<R: Read + Seek> PakArchive<R> {
     /// inflates cleanly; otherwise the data is returned as is (and reported as
     /// [`Layer::Raw`]). The ZIP CRC is checked in both cases.
     ///
+    /// A stored entry whose payload is a zlib stream may carry the CRC of the *inflated*
+    /// content instead of the CRC of the stored bytes (the map paks of client 4.0.2 are
+    /// written this way: method 0, both directory sizes are the compressed size, and the CRC
+    /// matches the data after the zlib layer is removed). For such an entry the reader falls
+    /// back to the decoded bytes, and the report names the entry.
+    ///
     /// # Errors
     ///
     /// Fails on I/O errors, a CRC mismatch, or when a size limit is exceeded.
     pub fn read(&mut self, entry: &Entry, layer: Layer) -> Result<(Vec<u8>, Layer)> {
-        let mut file = self.zip.by_index(entry.index).map_err(map_zip)?;
-        let mut raw = Vec::new();
         let cap = self.limits.max_entry_size;
-        (&mut file)
-            .take(cap + 1)
-            .read_to_end(&mut raw)
-            .map_err(map_io)?;
+        let mut raw = Vec::new();
+        let failure = match self.zip.by_index(entry.index) {
+            Ok(mut file) => match (&mut file).take(cap + 1).read_to_end(&mut raw) {
+                Ok(_) => None,
+                Err(e) if is_crc_io(&e) => Some(zip::result::ZipError::Io(e)),
+                Err(e) => return Err(map_io(e)),
+            },
+            Err(e) => Some(e),
+        };
+        if let Some(e) = failure {
+            if is_zip_crc_error(&e) {
+                // The zip crate checks the CRC over the bytes it returns; the failed attempt
+                // has filled `raw` already, so the fresh read starts from an empty buffer.
+                raw.clear();
+                // Unwrap the second layer ourselves and compare the CRC with the inflated
+                // content.
+                let mut file = self.zip.by_index_raw(entry.index).map_err(map_zip)?;
+                (&mut file)
+                    .take(cap + 1)
+                    .read_to_end(&mut raw)
+                    .map_err(map_io)?;
+                if raw.len() as u64 > cap {
+                    return Err(Error::limit(format!("{} exceeds {cap} bytes", entry.path)));
+                }
+                if looks_like_zlib(&raw) {
+                    let infl_cap = self.limits.max_inflated_size;
+                    let mut out = Vec::new();
+                    let result = ZlibDecoder::new(raw.as_slice())
+                        .take(infl_cap + 1)
+                        .read_to_end(&mut out);
+                    if result.is_ok()
+                        && out.len() as u64 <= infl_cap
+                        && crc32_slice(&out) == entry.crc32
+                    {
+                        // The stored bytes are what the archive holds; hand them back for a
+                        // raw read and the inflated content for a decoded one.
+                        return if layer == Layer::Raw {
+                            Ok((raw, Layer::Raw))
+                        } else {
+                            Ok((out, Layer::Decoded))
+                        };
+                    }
+                }
+                return Err(Error::crc(format!(
+                    "{}: stored bytes do not match the directory CRC and the zlib fallback does not either",
+                    entry.path
+                )));
+            }
+            return Err(map_zip(e));
+        }
         if raw.len() as u64 > cap {
             return Err(Error::limit(format!("{} exceeds {cap} bytes", entry.path)));
         }
@@ -372,6 +442,37 @@ mod tests {
             .position(|w| w == b"hello world")
             .expect("find");
         bytes[pos] ^= 0xFF;
+        let mut pak = open(bytes);
+        let e = pak.entries()[0].clone();
+        assert!(matches!(pak.read(&e, Layer::Raw), Err(Error::Crc(_))));
+    }
+
+    /// The map paks of client 4.0.2: a stored entry whose bytes are a zlib stream and whose
+    /// directory CRC (and sizes) refer to the inflated content, not the stored bytes.
+    #[test]
+    fn stored_entry_with_the_crc_of_the_inflated_content_reads() {
+        let inner: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
+        let wrapped = zlib(&inner);
+        let mut bytes = make_zip(&[("Maps/m/lightmap.bin", &wrapped, false)]);
+        let want = crc32_slice(&inner);
+        // The local header holds the CRC at +14, the central directory entry at +16.
+        bytes[14..18].copy_from_slice(&want.to_le_bytes());
+        let cd = bytes
+            .windows(4)
+            .position(|w| w == b"PK\x01\x02")
+            .expect("cd");
+        bytes[cd + 16..cd + 20].copy_from_slice(&want.to_le_bytes());
+        let mut pak = open(bytes.clone());
+        let e = pak.entries()[0].clone();
+        // A raw read hands back the stored bytes (the zlib stream), a decoded one the content.
+        let (data, layer) = pak.read(&e, Layer::Raw).expect("read");
+        assert_eq!(data, wrapped);
+        assert_eq!(layer, Layer::Raw);
+        let (data, layer) = pak.read(&e, Layer::Decoded).expect("decoded");
+        assert_eq!(data, inner);
+        assert_eq!(layer, Layer::Decoded);
+        // A genuinely wrong CRC is still an error.
+        bytes[cd + 16..cd + 20].copy_from_slice(&0xdead_beef_u32.to_le_bytes());
         let mut pak = open(bytes);
         let e = pak.entries()[0].clone();
         assert!(matches!(pak.read(&e, Layer::Raw), Err(Error::Crc(_))));

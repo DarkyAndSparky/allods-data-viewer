@@ -45,7 +45,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
   ui.closeViewer();
   ui.revoke();
   ui.setScope(path);
-  ui.view.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
+  ui.view.replaceChildren(h("div", { class: "view-body" }, h("p", { class: "muted", text: ui.tr("loading") })));
   try {
     let items = await ui.api.listDir(path);
     if (ui.folderView !== path) return;
@@ -125,7 +125,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
       b.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
       list.append(h("li", {}, b));
     }
-    ui.view.replaceChildren(crumbs(ui, path, true), head, list);
+    ui.view.replaceChildren(h("div", { class: "view-body" }, crumbs(ui, path, true), head, list));
     for (const watch of pending) watch();
   } catch (e) {
     if (ui.folderView === path) {

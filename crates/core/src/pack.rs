@@ -31,11 +31,37 @@ fn copy<R: Read + Seek, W: Write>(r: &mut R, out: &mut W, from: u64, to: u64) ->
 }
 
 /// Whether `data` is what the directory record describes (size and CRC-32).
+///
+/// The map paks of client 4.0.2 write stored entries whose payload is a zlib stream and whose
+/// CRC refers to the inflated content (`docs/formats/pak.md`); for those the raw bytes are
+/// accepted when their size matches the record and the inflated CRC agrees.
 #[must_use]
 pub fn unchanged(record: &Record, data: &[u8]) -> bool {
     let mut crc = Crc::new();
     crc.update(data);
-    crc.sum() == record.crc32 && data.len() as u64 == u64::from(record.size)
+    if crc.sum() == record.crc32 && data.len() as u64 == u64::from(record.size) {
+        return true;
+    }
+    // The stored-zlib quirk: sizes describe the stored bytes, the CRC the inflated content.
+    if data.len() as u64 == u64::from(record.size)
+        && record.compressed_size == record.size
+        && data.first() == Some(&0x78)
+        && matches!(data.get(1), Some(0x01 | 0x5E | 0x9C | 0xDA))
+    {
+        let cap = Limits::default().max_inflated_size;
+        let mut out = Vec::new();
+        if flate2::read::ZlibDecoder::new(data)
+            .take(cap + 1)
+            .read_to_end(&mut out)
+            .is_ok()
+            && out.len() as u64 <= cap
+        {
+            let mut crc = Crc::new();
+            crc.update(&out);
+            return crc.sum() == record.crc32;
+        }
+    }
+    false
 }
 
 /// Writes `source` to `out`, taking new contents for the directory indices in `replaced`.

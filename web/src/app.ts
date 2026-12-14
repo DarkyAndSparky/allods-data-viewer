@@ -94,6 +94,8 @@ export class App implements Ui {
 
   /** Builds the window. */
   mount(): void {
+    const theme = saved("theme");
+    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
     this.render();
   }
 
@@ -190,11 +192,15 @@ export class App implements Ui {
   }
 
   showHint(key: Key): void {
-    this.view.replaceChildren(h("p", { class: "muted", text: this.tr(key) }));
+    this.view.replaceChildren(
+      h("div", { class: "view-body centered" }, h("p", { class: "muted", text: this.tr(key) })),
+    );
   }
 
   showHintText(title: string, hint: string): void {
-    this.view.replaceChildren(h("h2", { text: title }), h("p", { class: "muted", text: hint }));
+    this.view.replaceChildren(
+      h("div", { class: "view-body centered" }, h("h2", { text: title }), h("p", { class: "muted", text: hint })),
+    );
   }
 
   clearError(): void {

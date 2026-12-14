@@ -13,7 +13,13 @@ import { imagePane } from "./image";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { clipPicker, partsPanel, siblingTextures, type ModelUi } from "./model";
+import { KIND_KEYS } from "../search";
 import type { Ui } from "../ctx";
+
+/** The preview kind in the terms of the census kinds, for the info panel label. */
+function previewKind(kind: string): string {
+  return kind === "image" ? "texture" : kind === "loc" || kind === "bev" || kind === "svg" ? "text" : kind;
+}
 
 /** The model controls (clip picker, parts panel) bound to the application state. */
 function modelUi(ui: Ui): ModelUi {
@@ -64,11 +70,18 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     actions.classList.add("actions");
     const body = await previewBody(ui, path, p, focusId);
     if (seq !== ui.previewSeq) return;
+    // The info panel to the right: the file name, its kind and the export buttons.
+    const kindKey = KIND_KEYS[previewKind(p.kind)];
+    const info = h(
+      "aside",
+      { class: "infopanel" },
+      h("h2", { class: "file-title", text: baseName(path) }),
+      h("p", { class: "muted", text: kindKey ? ui.tr(kindKey) : "" }),
+      h("div", { class: "info-actions" }, actions),
+    );
     ui.view.replaceChildren(
       crumbs(ui, path, false),
-      h("h2", { class: "file-title", text: baseName(path) }),
-      body,
-      actions,
+      h("div", { class: "view-split" }, h("div", { class: "view-body" }, body), info),
     );
   } catch (e) {
     if (seq === ui.previewSeq) {

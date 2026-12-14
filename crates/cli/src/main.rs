@@ -69,6 +69,16 @@ enum Command {
         /// File (zlib compressed or already inflated).
         file: PathBuf,
     },
+    /// Check a game folder (or a `.pak`): does it open, are the archives readable, is the game
+    /// version known, is the external audio decoder available. Every problem names its fix.
+    Doctor {
+        /// The folder to check (the client root, `data`, `data/Packs` or a `.pak`).
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Print a JSON document instead of text.
+        #[arg(long)]
+        json: bool,
+    },
     /// Read a `.bev` FMOD event project: project name, wave banks, categories and the names found
     /// in it. `--unpack` writes the inflated file; `--json` prints a document.
     Bev {
@@ -674,10 +684,10 @@ fn scan_bank_bytes(
             if bank.fsb4 {
                 *bank_flags.entry(bank.mode).or_default() += 1;
                 let mut seen: Vec<String> = Vec::new();
-                for s in &bank.streams {
+                for st in &bank.streams {
                     let key = format!(
                         "FSB4 sample {}",
-                        adv_core::fsb4::mode_name(s.mode, adv_core::fsb4::is_mpeg(&raw, s))
+                        adv_core::fsb4::mode_name(st.mode, adv_core::fsb4::is_mpeg(&raw, st))
                     );
                     let row = rows.entry(key.clone()).or_default();
                     row.streams += 1;
@@ -1711,6 +1721,30 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(0)
         }
+        Command::Doctor { path, json } => {
+            let checks = adv_session::doctor::run(&path);
+            if json {
+                let doc = serde_json::json!({
+                    "schema": 1,
+                    "path": path.display().to_string(),
+                    "checks": checks.iter().map(|c| serde_json::json!({
+                        "check": c.name, "status": c.status.name(), "message": c.message,
+                    })).collect::<Vec<_>>(),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                for c in &checks {
+                    println!("{:<5} {:>12}  {}", c.status.name(), c.name, c.message);
+                }
+            }
+            let failed = checks
+                .iter()
+                .any(|c| c.status == adv_session::doctor::Status::Fail);
+            Ok(u8::from(failed) * 2)
+        }
         Command::Bev {
             file,
             json,
@@ -2057,6 +2091,9 @@ fn run(command: Command) -> Result<u8, String> {
             Ok(0)
         }
         Command::Audio {
+            command: AudioCommand::Scan { folder, json },
+        } => audio_scan(&folder, json),
+        Command::Audio {
             command: AudioCommand::List { file },
         } => {
             let bank = load_bank(&file)?;
@@ -2085,9 +2122,6 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(0)
         }
-        Command::Audio {
-            command: AudioCommand::Scan { folder, json },
-        } => audio_scan(&folder, json),
         Command::Audio {
             command:
                 AudioCommand::Export {

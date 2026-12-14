@@ -3,7 +3,14 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**.md"]
+
+# A newer push to the same branch replaces the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -40,8 +47,10 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --workspace
+      - name: Test (locked, so Cargo.lock cannot drift)
+        run: cargo test --workspace --locked
+      - name: Version agreement (Cargo.toml, Cargo.lock, web/package.json)
+        run: node scripts/ci/version.mjs check
 
   web:
     name: Web (Node ${{ matrix.node }})

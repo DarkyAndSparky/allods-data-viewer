@@ -4,6 +4,10 @@ import { createInstance, type i18n as I18n } from "i18next";
 export type Lang = "en" | "ru";
 
 const en = {
+  themeLabel: "Colour theme",
+  themeSystem: "System",
+  themeDark: "Dark",
+  themeLight: "Light",
   tabView: "Viewer",
   tabTools: "Tools",
   fullscreenTip: "Fullscreen (F11)",
@@ -20,6 +24,8 @@ const en = {
   toolDb: "Resource database browser",
   toolGameVer: "game.version editor",
   toolDoctor: "Diagnostics",
+  toolDoctorRun: "Run diagnostics",
+  toolDoctorPath: "Folder with the game data",
   about: "About",
   statusVersion: "App {{version}}",
   statusGame: "Game data: {{version}}",
@@ -230,6 +236,10 @@ const en = {
 };
 
 const ru = {
+  themeLabel: "Цветовая тема",
+  themeSystem: "Системная",
+  themeDark: "Тёмная",
+  themeLight: "Светлая",
   tabView: "Просмотр",
   tabTools: "Инструменты",
   fullscreenTip: "Во весь экран (F11)",
@@ -246,6 +256,8 @@ const ru = {
   toolDb: "Браузер базы ресурсов",
   toolGameVer: "Редактор game.version",
   toolDoctor: "Диагностика",
+  toolDoctorRun: "Запустить диагностику",
+  toolDoctorPath: "Папка с данными игры",
   about: "О программе",
   statusVersion: "Программа {{version}}",
   statusGame: "Данные игры: {{version}}",
@@ -409,8 +421,8 @@ const ru = {
   foundCount: "Найдено: {{count}}",
   pageOf: "{{from}}–{{to}} из {{total}} (страница {{page}} из {{pages}})",
   resultsLimit: "Показаны только первые {{count}} совпадений; уточните запрос.",
-  openFolder: "Открыть папку…",
-  openFile: "Открыть файл .pak…",
+  openFolder: "Папка…",
+  openFile: "Файл .pak…",
   saveRaw: "Сохранить файл как…",
   savePng: "Сохранить как PNG…",
   saveWav: "Сохранить WAV…",

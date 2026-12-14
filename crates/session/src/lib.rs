@@ -1887,6 +1887,9 @@ impl Session {
     }
 }
 
+pub mod doctor;
+pub mod tools;
+
 #[cfg(test)]
 mod tests {
     use super::*;

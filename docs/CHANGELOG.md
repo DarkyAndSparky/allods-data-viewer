@@ -5,6 +5,20 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.121 (unreleased)
+
+### Added
+- `adv doctor [PATH] [--json]` and the "Diagnostics" tool of the Tools tab (D-3, the pattern is DAS-Forge's `runDoctor`): one list of checks (`adv_session::doctor::run`) that both faces call. The checks name their fix: the folder opens, the `.pak` archives are found (with a warning for zip64), `game.version` is readable, `vgmstream-cli` is available (`ADV_VGMSTREAM` or PATH). Exit 2 when a check fails; warnings only inform.
+- Colour themes (the DAS-Forge rule: the person's own choice wins over the system): every colour of `style.css` now goes through a variable, and the light palette follows the system preference automatically; a select in the header pins Dark or Light, and the choice survives restarts.
+- `web/scripts/a11y.mjs`: accessibility checks of the built UI in dark, light and system themes with Playwright — `html lang`, named buttons, contrast 4.5:1, the 24 px header targets and the visible focus ring (the pattern is DAS-Forge's `client-a11y.mjs`). Run by hand: `npm run build && node scripts/a11y.mjs`.
+- End-to-end tests of the window against an in-memory backend (`app.e2e.test.ts` with `mock-backend.ts` and the `jsdom` dev dependency; the pattern comes from Duplicati's page tests): the real `App` mounts, opens the mock folder, and the tests click through the tree, the texture preview with its info panel, the search, the sound bank streams, the diagnostics panel and the tab switching. 63 web tests now.
+- CI (patterns taken from Duplicati and DAS-Forge): Rust tests run with `--locked` so `Cargo.lock` cannot drift; the `version.mjs check` step runs on every push; `docs/**`-only changes skip CI; a concurrency group cancels superseded pull-request runs.
+- `node scripts/ci/version.mjs release`: the release gate — versions agree **and** the newest CHANGELOG section is the current version and not marked "(unreleased)". The archive procedure (docs/VERSIONING.md) runs it before packing; the every-push CI keeps `check`.
+- Issue templates for bugs and feature requests beside the existing format-question one, with blank issues disabled (Q-4).
+
+### Fixed
+- Map paks of client 4.0.2 (and their HiRes variants) read again: their entries are stored (method 0) with the payload being a zlib stream, and the directory CRC refers to the inflated content, not the stored bytes, so every standard zip reader (and `adv verify` up to 0.1.120) reported all of their entries as checksum errors — on one client 789 paks of 1 491 failed. `adv-core::pak::read` now falls back to the inflated bytes and accepts the entry when their CRC agrees (`formats/pak.md` documents the quirk; regression test with a synthetic archive); `pack` keeps such entries byte for byte, so the whole client round-trips (1 490 of 1 490 paks).
+
 ## 0.1.120
 
 ### Added
@@ -20,8 +34,6 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 ## 0.1.119
 
 ### Added
-- FSB4 CELT identified (A-6): the mode `0x08000000` streams of 2.0 and 3.0 are CELT packets in the FSB5 framing. The reader aligns CELT streams to 32 bytes (FMOD pads without counting it in `data_len`; checked 37/37 on 2.0 `Chargen.bsb`), reads the libcelt version from the sample extradata (`0x80000009` = 0.6.1, written into the first header of a bank only) and reports it in errors. The CELT decoder gained the post-filter of libcelt (octave, pitch, gain, tap set, and the comb filter with history), so FSB4 CELT of 0.11.0 decodes natively; 0.6.1 (all FSB4 CELT seen so far) has a different bitstream (pitch prefilter) and is refused with a message naming `--vgmstream`, which decodes it (checked on 2.0 banks, 37 and 90 streams, vgmstream r2168). Documented in `formats/fsb4.md` and STATUS.
-- `adv audio scan <folder>` (A-1): counts the FSB codec modes over every sound bank of a folder — loose `.fsb`/`.bsb` files and the bank entries inside every `.pak`/`.zip` archive. The table plus `--json` (with the full error list) is the input for the codec decisions of A-2/A-3 and the STATUS table. FSB4 banks are counted per sample mode with its name (`FSB4 sample 0x00500020 (IMA ADPCM)`, `adv_core::fsb4::mode_name`); their bank flags are counted separately because their meaning is not established. Documented in CLI.md; a smoke test covers a loose bank, a bank inside a pak and a bank that fails to parse.
 - Round-trip property tests per format (R-4): `proptest` in core proves that `pack` writes an unchanged archive byte for byte and that replaced entries read back with every other directory field kept, that the WAV, PNG and DDS writers give back what went in, and that a GLB carries its position, UV and index buffers unchanged. STATUS.md gained the reversibility levels table (section 5) that names a level and a test, or the reason for none, for every format.
 - `adv verify-roundtrip` explains a differing result: the report names the area of the first differing byte (an entry with its name, or the central directory or end record that `pack` writes anew), lists the entries whose content had to be rewritten, and says when no entry content differs (the difference is structural). The command is documented in CLI.md with its exit codes.
 - Every command that writes a file refuses an existing target unless `--overwrite` is given (was: only `extract` and `bev --unpack` cared): `loc dump -o`, `tex convert`, `geom glb`, `geom obj` now answer `... already exists; pass --overwrite` (exit 1), and `audio export` keeps the existing target files and reports them (`Decoded N stream(s), M existing kept ...`).

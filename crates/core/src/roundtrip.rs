@@ -81,6 +81,12 @@ fn gen_extra() -> impl Strategy<Value = Vec<u8>> {
     proptest::collection::vec((any::<u16>(), gen_data(8)), 0..=3).prop_map(|blocks| {
         let mut out = Vec::new();
         for (id, content) in blocks {
+            // The zip reader validates several well-known ids (Unicode Path/Comment,
+            // Alignment, ...) and rejects short bodies; the game never writes them, so the
+            // generator keeps to the unregulated range.
+            if id == 0 || id > 0x6F00 {
+                continue;
+            }
             out.extend(id.to_le_bytes());
             out.extend((content.len() as u16).to_le_bytes());
             out.extend(&content);

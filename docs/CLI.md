@@ -178,6 +178,21 @@ decode a codec we do not have. **Output:** `Decoded N stream(s) to <DIR>` (with 
 skipped or failed stream on stderr. A target file that already exists is kept unless `--overwrite`. **Exit:** 0; 1 when a stream failed
 or the external tool is missing (`cannot run ...: install vgmstream-cli and pass --vgmstream`).
 
+### `adv doctor [PATH] [--json]`
+Checks a game folder (the client root, `data`, `data/Packs` or a `.pak` — whatever the viewer opens) and prints one row per
+check: `ok`/`warn`/`fail`, the check name and a message; a problem message names its fix. Checks: the folder opens
+(`folder`), the `.pak` archives are found, with a count and a warning for every zip64 archive (`packs`), `game.version`
+is found and readable (`game-version`), `vgmstream-cli` is reachable through `ADV_VGMSTREAM` or `PATH`, with the install
+hint when it is not (`vgmstream`; the built-in decoders work without it). **Exit:** 2 when a check fails, otherwise 0
+(warnings only inform). The Tools tab "Diagnostics" panel calls the same checks.
+```
+$ adv doctor "allods 7.0/Allods Revelation 7.0"
+ok         folder  allods 7.0/Allods Revelation 7.0 opens as game data
+ok          packs  1969 .pak archive(s) found
+ok    game-version  game version 7.0.00.76
+warn     vgmstream  vgmstream-cli not found; the built-in decoders (Vorbis, CELT, IMA ADPCM, PCM) still work, ...
+```
+
 ### `adv bev <FILE> [--json] [--unpack PATH] [--overwrite]`
 Reads an FMOD event project (`.bev`, FEV1): project name, format version, wave banks, categories, event groups and events, the names
 found in the file, wave file names and the sound definitions with their playlists (see [formats/fev1.md](formats/fev1.md)). **Output:**

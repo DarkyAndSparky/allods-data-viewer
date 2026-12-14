@@ -78,6 +78,23 @@ export function problems() {
   );
 }
 
+/**
+ * Release readiness of the changelog: the newest `## X.Y.Z` section must be this version and
+ * must not be marked "(unreleased)". The release archive is built only after this passes
+ * (docs/VERSIONING.md); the every-push CI keeps running `check`, which does not look here.
+ */
+export function releaseProblems() {
+  const v = current();
+  const text = readFileSync(path.join(root, 'docs', 'CHANGELOG.md'), 'utf8');
+  const section = /^## ([^\n]+)\n/m.exec(text)?.[1]?.trim();
+  if (!section) return ['docs/CHANGELOG.md has no "## X.Y.Z" section'];
+  if (section !== v) {
+    return [`docs/CHANGELOG.md newest section is "${section}", expected "${v}" (run version:set and write the section)`];
+  }
+  if (/unreleased/i.test(section)) return [`docs/CHANGELOG.md section "${section}" is still marked unreleased`];
+  return [];
+}
+
 function main(argv) {
   const [cmd, arg] = argv;
   if (cmd === 'get') return console.log(current());
@@ -88,6 +105,14 @@ function main(argv) {
       process.exit(1);
     }
     return console.log(`version ${current()}: all files agree`);
+  }
+  if (cmd === 'release') {
+    const bad = [...problems(), ...releaseProblems()];
+    if (bad.length > 0) {
+      console.error(`not release-ready:\n${bad.join('\n')}`);
+      process.exit(1);
+    }
+    return console.log(`version ${current()}: release-ready (versions agree, changelog section is final)`);
   }
   if (cmd === 'set') {
     if (!SEMVER.test(arg ?? '')) {
@@ -106,7 +131,7 @@ function main(argv) {
     }
     return console.log(`version ${arg} written`);
   }
-  console.error('usage: node scripts/ci/version.mjs get | check | set X.Y.Z');
+  console.error('usage: node scripts/ci/version.mjs get | check | set X.Y.Z | release');
   process.exit(2);
 }
 

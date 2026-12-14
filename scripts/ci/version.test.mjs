@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { targets, problems, current } from './version.mjs';
+import { targets, problems, current, releaseProblems } from './version.mjs';
 
 test('every target finds the version in the real files', () => {
   assert.match(current(), /^\d+\.\d+\.\d+$/);
@@ -27,4 +27,11 @@ test('Cargo.toml write updates the package and the internal dependencies', () =>
   const out = toml.write(text, '0.1.2');
   assert.equal(out.match(/0\.1\.2/g).length, 2);
   assert.match(out, /serde = \{ version = "0\.1\.1" \}/);
+});
+
+test('releaseProblems names the changelog section when it is not the version', () => {
+  // The real changelog belongs to a newer version while this check runs on any commit; only
+  // the shape of the message is asserted, so the test does not depend on the release state.
+  const bad = releaseProblems();
+  for (const line of bad) assert.match(line, /CHANGELOG/);
 });

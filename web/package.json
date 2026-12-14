@@ -15,6 +15,8 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.0",
     "@types/three": "^0.187.0",
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

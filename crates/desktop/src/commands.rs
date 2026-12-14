@@ -715,6 +715,31 @@ async fn video_frames(
     Ok(Response::new(bytes))
 }
 
+/// One row of the `doctor` report (see `adv_session::doctor`).
+#[derive(Debug, Serialize)]
+pub struct DoctorCheck {
+    pub check: String,
+    pub status: String,
+    pub message: String,
+}
+
+/// Runs the doctor checks on a folder (the same function `adv doctor` calls).
+#[tauri::command]
+async fn doctor(path: String) -> Result<Vec<DoctorCheck>, AppError> {
+    blocking(move || {
+        let checks = adv_session::doctor::run(&PathBuf::from(&path));
+        Ok(checks
+            .into_iter()
+            .map(|c| DoctorCheck {
+                check: c.name.to_owned(),
+                status: c.status.name().to_owned(),
+                message: c.message,
+            })
+            .collect())
+    })
+    .await
+}
+
 /// Writes a file or its converted form to a place the user chose in the save dialog.
 ///
 /// `format` is `raw` (the file as stored), `png` (a picture), `wav` (one sound stream, chosen
@@ -796,7 +821,8 @@ pub fn run() {
             census,
             find_kind,
             game_version,
-            complete_path
+            complete_path,
+            doctor
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
