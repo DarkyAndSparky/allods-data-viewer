@@ -317,6 +317,15 @@ enum AudioCommand {
         /// A `.fsb` or `.bsb` file.
         file: PathBuf,
     },
+    /// Count the FSB codec modes over every sound bank in a folder, including banks
+    /// inside `.pak` archives. Banks that fail to parse are counted as errors.
+    Scan {
+        /// A client folder (or any folder) to walk.
+        folder: PathBuf,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
     /// Decode all streams to WAV (built-in decoders: Vorbis, CELT, IMA ADPCM, PCM; `--vgmstream` uses an external tool).
     Export {
         /// A `.fsb` or `.bsb` file.
@@ -636,6 +645,205 @@ fn unwrap_bank_file(path: &Path) -> Result<Vec<u8>, String> {
 fn load_bank(path: &Path) -> Result<adv_core::fsb::Bank, String> {
     let bytes = unwrap_bank_file(path)?;
     parse_bank(&bytes, &Limits::default()).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Banks and streams seen for one codec mode.
+#[derive(Default)]
+struct ScanRow {
+    banks: u64,
+    streams: u64,
+}
+
+/// Parses one bank from its bytes and adds it to the table. An FSB5 bank gives one row (its
+/// codec is in the bank header); an FSB4 bank gives one row per sample mode its streams use,
+/// and its bank flags go to `bank_flags` (their meaning is not established, so they are counted
+/// but not named).
+fn scan_bank_bytes(
+    bytes: &[u8],
+    where_: &str,
+    limits: &Limits,
+    rows: &mut std::collections::BTreeMap<String, ScanRow>,
+    bank_flags: &mut std::collections::BTreeMap<u32, u64>,
+    banks_total: &mut u64,
+    errors: &mut Vec<String>,
+) {
+    let parsed = unwrap_bank(bytes, limits).and_then(|raw| Ok((parse_bank(&raw, limits)?, raw)));
+    match parsed {
+        Ok((bank, raw)) => {
+            *banks_total += 1;
+            if bank.fsb4 {
+                *bank_flags.entry(bank.mode).or_default() += 1;
+                let mut seen: Vec<String> = Vec::new();
+                for s in &bank.streams {
+                    let key = format!(
+                        "FSB4 sample {}",
+                        adv_core::fsb4::mode_name(s.mode, adv_core::fsb4::is_mpeg(&raw, s))
+                    );
+                    let row = rows.entry(key.clone()).or_default();
+                    row.streams += 1;
+                    if !seen.contains(&key) {
+                        seen.push(key);
+                        row.banks += 1;
+                    }
+                }
+            } else {
+                let row = rows
+                    .entry(format!(
+                        "FSB5 mode {} ({})",
+                        bank.mode,
+                        adv_core::fsb::codec_name(bank.mode)
+                    ))
+                    .or_default();
+                row.banks += 1;
+                row.streams += bank.streams.len() as u64;
+            }
+        }
+        Err(e) => errors.push(format!("{where_}: {e}")),
+    }
+}
+
+/// `adv audio scan`: counts FSB codec modes over every sound bank of a folder, reading
+/// `.fsb`/`.bsb` files directly and the bank entries inside every archive. The folder
+/// is only read; nothing is written.
+fn audio_scan(folder: &Path, json: bool) -> Result<u8, String> {
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    let limits = Limits::default();
+    let mut rows: std::collections::BTreeMap<String, ScanRow> = std::collections::BTreeMap::new();
+    let mut bank_flags: std::collections::BTreeMap<u32, u64> = std::collections::BTreeMap::new();
+    let mut banks_total = 0u64;
+    let mut archives = 0u64;
+    let mut errors: Vec<String> = Vec::new();
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) => {
+                errors.push(format!("{}: {e}", dir.display()));
+                continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(e) => {
+                    errors.push(format!("{}: {e}", dir.display()));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let name = path.to_string_lossy().to_lowercase();
+            if name.ends_with(".fsb") || name.ends_with(".bsb") {
+                match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        scan_bank_bytes(
+                            &bytes,
+                            &path.display().to_string(),
+                            &limits,
+                            &mut rows,
+                            &mut bank_flags,
+                            &mut banks_total,
+                            &mut errors,
+                        );
+                    }
+                    Err(e) => errors.push(format!("{}: {e}", path.display())),
+                }
+            } else if name.ends_with(".pak") || name.ends_with(".zip") {
+                let mut arc = match open(&path) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        errors.push(format!("{}: {e}", path.display()));
+                        continue;
+                    }
+                };
+                archives += 1;
+                let bank_entries: Vec<Entry> = arc
+                    .entries()
+                    .iter()
+                    .filter(|e| {
+                        let ename = e.path.as_str().to_lowercase();
+                        ename.ends_with(".fsb") || ename.ends_with(".bsb")
+                    })
+                    .cloned()
+                    .collect();
+                for e in bank_entries {
+                    let where_ = format!("{}#{}", path.display(), e.path.as_str());
+                    match arc.read(&e, Layer::Decoded) {
+                        Ok((bytes, _)) => {
+                            scan_bank_bytes(
+                                &bytes,
+                                &where_,
+                                &limits,
+                                &mut rows,
+                                &mut bank_flags,
+                                &mut banks_total,
+                                &mut errors,
+                            );
+                        }
+                        Err(err) => errors.push(format!("{where_}: {err}")),
+                    }
+                }
+            }
+        }
+    }
+    let streams_total: u64 = rows.values().map(|r| r.streams).sum();
+    let flags: Vec<_> = bank_flags
+        .iter()
+        .map(|(f, n)| serde_json::json!({ "flags": f, "hex": format!("{f:#010x}"), "banks": n }))
+        .collect();
+    let mut modes: Vec<_> = rows.iter().collect();
+    modes.sort_by(|a, b| a.0.cmp(b.0));
+    if json {
+        let doc = serde_json::json!({
+            "schema": 1,
+            "folder": folder.display().to_string(),
+            "archives": archives,
+            "banks": banks_total,
+            "streams": streams_total,
+            "modes": modes.iter().map(|(k, r)| serde_json::json!({
+                "mode": k, "banks": r.banks, "streams": r.streams,
+            })).collect::<Vec<_>>(),
+            "fsb4_bank_flags": flags,
+            "error_count": errors.len(),
+            "errors": errors,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("Folder: {}", folder.display());
+        println!("Archives scanned: {archives}; banks: {banks_total}; streams: {streams_total}");
+        println!();
+        println!("{:<48} {:>8} {:>9}", "codec mode", "banks", "streams");
+        for (k, r) in &modes {
+            println!("{k:<48} {:>8} {:>9}", r.banks, r.streams);
+        }
+        if !bank_flags.is_empty() {
+            println!();
+            println!("FSB4 bank flags (counted, meaning not established):");
+            for (f, n) in &bank_flags {
+                println!("  {f:#010x}  {n:>8} banks");
+            }
+        }
+        if !errors.is_empty() {
+            println!();
+            println!(
+                "Errors: {} (first {} shown)",
+                errors.len(),
+                errors.len().min(20)
+            );
+            for e in errors.iter().take(20) {
+                println!("  {e}");
+            }
+        }
+    }
+    Ok(0)
 }
 
 fn load_loc(path: &Path, entry: Option<&str>) -> Result<LocFile, String> {
@@ -1877,6 +2085,9 @@ fn run(command: Command) -> Result<u8, String> {
             }
             Ok(0)
         }
+        Command::Audio {
+            command: AudioCommand::Scan { folder, json },
+        } => audio_scan(&folder, json),
         Command::Audio {
             command:
                 AudioCommand::Export {

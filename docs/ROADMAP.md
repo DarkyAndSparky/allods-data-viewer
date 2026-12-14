@@ -58,10 +58,11 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 
 | ID | Work | Size | Depends | Done when |
 |---|---|---|---|---|
-| A-1 | `adv audio scan <folder>`: counts FSB codec modes over every bank of a client, as a table and `--json` | S | - | the maintainer ran it over all clients; the result is a table in STATUS |
-| A-2 | FSB5 PCM 8, 24, 32 bit and float (modes 1, 3, 4, 5) and MPEG (mode 11, reuses the FSB4 MP3 path) | S | - | each decodes a synthetic bank; a real bank if the scan finds one |
-| A-3 | Other modes (6 GC ADPCM, 8 VAG, 9 HE-VAG, 10 XMA, 13 ATRAC9, 14 XWMA): implement only those that the scan finds; the rest: detect, save raw, fall back to `vgmstream` | per mode | A-1 | decided per mode after the scan |
+| A-1 | `adv audio scan <folder>`: counts FSB codec modes over every bank of a client, as a table and `--json` | S | - | **Done in 0.1.119**: loose banks and banks inside archives; FSB4 is counted per sample mode with the bits this project has identified. Run over all 17 client folders on 2026-12-13; the table is [STATUS.md](STATUS.md) section 3 |
+| A-2 | FSB5 PCM 8, 24, 32 bit and float (modes 1, 3, 4, 5) and MPEG (mode 11, reuses the FSB4 MP3 path) | S | - | **Out (2026-12-13)**: the scan found none of these modes in any client. Reopen when a client that has one appears |
+| A-3 | Other modes (6 GC ADPCM, 8 VAG, 9 HE-VAG, 10 XMA, 13 ATRAC9, 14 XWMA): implement only those that the scan finds; the rest: detect, save raw, fall back to `vgmstream` | per mode | A-1 | **Out (2026-12-13)**: none of these modes is in any client; an unknown mode still gives an error that names the codec, and `--vgmstream` remains the way out |
 | A-4 | Listening check of CELT (6 channels), IMA and PCM16 | S | - | the maintainer confirms by ear (waits: maintainer) |
+| A-6 | FSB4 CELT (`0x08000000`): the codec is identified (2026-12-14, see `formats/fsb4.md`); what is left is the native decode of libcelt **0.6.1** | L | - | the ~17 000 streams of 2.0 (2 959), 3.0 (3 205) and the banks of 4.0.2, 5.0, 7.0 decode with the built-in decoder. Today: the reader names the lib (extradata `0x80000009` = 0.6.1, `0x80000010` = 0.11.0) and decodes 0.11.0 itself (post-filter implemented); 0.6.1 gives an error naming `--vgmstream`, which decodes it (checked on 2.0 `Chargen.bsb`/`Interface.bsb`, vgmstream r2168). 0.6.1 is BSD; porting is licence-clean ([ADR-0001](adr/0001-license-clean-room.md)) |
 | A-5 | Streams that show 8000 Hz / 0:00 / 2 ch (for example `GibberlingMale_deathFatalityEngineer_01`) | S | - | the cause is found in the sample header |
 
 ### I. Pictures
@@ -128,7 +129,7 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | M0 | Skeleton, tests, CI, licence | **Done** | CI on Linux and Windows (Rust) |
 | M1 | `.pak` and both `.loc` layouts; `list`, `extract`, `search`, `loc dump`, `verify` | **Done** | the three old `.loc` files give 21 693, 150 587 and 301 590 items; extract gives the CRC32 of the archive |
 | M2 | Textures to DDS and PNG | **Partial** | DXT1/3/5 done; raw 16/32 bit and L8 selectable; ICO, DDS, PNG, JPEG, GIF, BMP, TGA and CUR viewing. Gap: formats of unknown type, WebP (I-1) |
-| M3 | Sound banks: list, play, WAV and MP3 export | **Partial** | FSB5 Vorbis, CELT, IMA, PCM16 (4 of 15 modes); FSB4 IMA, PCM, MP3. Gap: A-1 to A-4 |
+| M3 | Sound banks: list, play, WAV and MP3 export | **Partial** | every FSB5 bank of every client is in a mode we decode (Vorbis, CELT, IMA, PCM16; scan of 2026-12-13); FSB4 IMA, PCM, MP3, CELT 0.11.0. Gap: FSB4 CELT 0.6.1 of 2.0 and 3.0 decodes through `--vgmstream` only (A-6), A-4, A-5 |
 | M4 | Video `.ogv` | **Partial** | header, extract, in-window playback (0.1.63). MKV remux later; no MP4 (would re-encode) |
 | M5 | Desktop app | **Done** | Windows build used by the maintainer since 0.1.3; visual checks of the newest UI wait for the maintainer |
 | M6 | Resource databases to JSON/XML | **Partial** | 64-bit V2 and 32-bit readers; `adv db`; no export (F-1); no Geometry/Material object image for 18.0 |
@@ -166,7 +167,7 @@ object card (geometry, animations, textures, sounds in one view); match replicas
 
 | What | For |
 |---|---|
-| Run `adv audio scan` over all clients (after A-1) | A-2, A-3 |
+
 | Ear check of CELT, IMA, PCM16 | A-4 |
 | Samples: maps; 18.0 database objects; `Geometry` and `SkeletalAnimation` of more clients | F-5, F-7 |
 | Real TGA and CUR files | I-2 |

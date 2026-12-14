@@ -5,9 +5,23 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
-## 0.1.119 (unreleased)
+## 0.1.120
 
 ### Added
+- Tabs in the header: "Viewer" (the previous window) and "Tools" (a scaffold for the future workbench: unpack, pack, round trip, converters, the `game.version` editor and diagnostics; every entry names the `adv` command it will wrap, the plan is roadmap track G). The chosen tab is remembered.
+- Fullscreen: the window opens maximized and remembers its size and position across runs; `F11` or the header button toggles the real fullscreen.
+
+### Changed
+- `web/src/app.ts` (1 818 lines, roadmap Q-5) is split into 15 modules (`ctx`, `state`, `saveas`, `layout`, `search`, `tree`, `folder`, `tools`, `previews/{index,model,loc,image,audio,video}`); `app.ts` keeps only the state and the wiring. A ratchet test in `invariants.test.ts` forbids any file in `web/src` to grow past 540 lines, and the limit only moves down. No behavior change intended.
+
+### Not verified
+- The new layout and the fullscreen are not run in the desktop window yet; run `scripts/local/run-app` before using.
+
+## 0.1.119
+
+### Added
+- FSB4 CELT identified (A-6): the mode `0x08000000` streams of 2.0 and 3.0 are CELT packets in the FSB5 framing. The reader aligns CELT streams to 32 bytes (FMOD pads without counting it in `data_len`; checked 37/37 on 2.0 `Chargen.bsb`), reads the libcelt version from the sample extradata (`0x80000009` = 0.6.1, written into the first header of a bank only) and reports it in errors. The CELT decoder gained the post-filter of libcelt (octave, pitch, gain, tap set, and the comb filter with history), so FSB4 CELT of 0.11.0 decodes natively; 0.6.1 (all FSB4 CELT seen so far) has a different bitstream (pitch prefilter) and is refused with a message naming `--vgmstream`, which decodes it (checked on 2.0 banks, 37 and 90 streams, vgmstream r2168). Documented in `formats/fsb4.md` and STATUS.
+- `adv audio scan <folder>` (A-1): counts the FSB codec modes over every sound bank of a folder — loose `.fsb`/`.bsb` files and the bank entries inside every `.pak`/`.zip` archive. The table plus `--json` (with the full error list) is the input for the codec decisions of A-2/A-3 and the STATUS table. FSB4 banks are counted per sample mode with its name (`FSB4 sample 0x00500020 (IMA ADPCM)`, `adv_core::fsb4::mode_name`); their bank flags are counted separately because their meaning is not established. Documented in CLI.md; a smoke test covers a loose bank, a bank inside a pak and a bank that fails to parse.
 - Round-trip property tests per format (R-4): `proptest` in core proves that `pack` writes an unchanged archive byte for byte and that replaced entries read back with every other directory field kept, that the WAV, PNG and DDS writers give back what went in, and that a GLB carries its position, UV and index buffers unchanged. STATUS.md gained the reversibility levels table (section 5) that names a level and a test, or the reason for none, for every format.
 - `adv verify-roundtrip` explains a differing result: the report names the area of the first differing byte (an entry with its name, or the central directory or end record that `pack` writes anew), lists the entries whose content had to be rewritten, and says when no entry content differs (the difference is structural). The command is documented in CLI.md with its exit codes.
 - Every command that writes a file refuses an existing target unless `--overwrite` is given (was: only `extract` and `bev --unpack` cared): `loc dump -o`, `tex convert`, `geom glb`, `geom obj` now answer `... already exists; pass --overwrite` (exit 1), and `audio export` keeps the existing target files and reports them (`Decoded N stream(s), M existing kept ...`).

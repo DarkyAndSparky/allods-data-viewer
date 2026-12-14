@@ -15,6 +15,13 @@ const files = Object.entries(modules).map(([name, text]) => ({ name: name.slice(
 const hits = (re: RegExp): string[] =>
   [...new Set(files.filter((f) => re.test(f.text)).map((f) => f.name))].sort();
 
+/**
+ * The file-size ratchet (roadmap Q-5): no source file may grow past the limit, and the limit
+ * only moves down. Set to 540 after the app.ts split (2026-12-14); the largest file is
+ * i18n.ts, whose size is mostly the translation tables.
+ */
+const LINE_LIMIT = 540;
+
 describe("dangerous constructs", () => {
   it("no eval, new Function or string timers", () => {
     expect(hits(/\beval\(|new Function\(|set(?:Timeout|Interval)\(\s*["'`]/)).toEqual([]);
@@ -22,7 +29,7 @@ describe("dangerous constructs", () => {
 
   it("innerHTML and friends only where the markup is built from escaped text", () => {
     const allowed: Record<string, string> = {
-      "app.ts": "About dialog: renderAbout escapes every value (about.test.ts)",
+      "layout.ts": "About dialog: renderAbout escapes every value (about.test.ts)",
     };
     expect(hits(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/)).toEqual(
       Object.keys(allowed).sort(),
@@ -36,5 +43,12 @@ describe("dangerous constructs", () => {
 
   it("every tauri command invoked from the web is a plain string name", () => {
     expect(hits(/invoke\(\s*[^"'\s]/)).toEqual([]);
+  });
+
+  it("no source file grows past the ratchet", () => {
+    const tooLong = files
+      .map((f) => ({ name: f.name, lines: f.text.split("\n").length }))
+      .filter((f) => f.lines > LINE_LIMIT);
+    expect(tooLong).toEqual([]);
   });
 });

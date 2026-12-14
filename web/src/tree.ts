@@ -1,0 +1,115 @@
+import { toAppError, type Item } from "./api";
+import { h } from "./dom";
+import { formatBytes } from "./format";
+import { tf, type Key } from "./i18n";
+import { isJunkName, joinPath } from "./paths";
+import { filterItems, sortItems, withKinds } from "./view";
+import type { Ui } from "./ctx";
+import { KIND_KEYS, learnKinds } from "./search";
+
+/** Rebuilds the tree from the root. */
+export async function loadRoot(ui: Ui): Promise<void> {
+  ui.tree.replaceChildren(h("div", { class: "root", text: `${ui.tr("opened")}: ${ui.rootLabel}` }));
+  const list = h("ul", { attrs: { role: "group" } });
+  ui.tree.append(list);
+  await fill(ui, list, "");
+}
+
+async function fill(ui: Ui, list: HTMLElement, path: string): Promise<void> {
+  if (!ui.api) return;
+  list.replaceChildren(h("li", { class: "muted", text: ui.tr("loading") }));
+  try {
+    let items = await ui.api.listDir(path);
+    const unknown = items
+      .filter((i) => !i.is_dir && i.kind === "other")
+      .map((i) => joinPath(path, i.name))
+      .filter((p) => !ui.kinds.has(p));
+    if (ui.show !== "all" || ui.sort === "kind") await learnKinds(ui, unknown);
+    if (ui.hideJunk) items = items.filter((i) => !(i.is_dir && isJunkName(i.name)));
+    items = sortItems(filterItems(withKinds(items, ui.kinds, path), ui.show), ui.sort);
+    list.replaceChildren();
+    if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr("emptyFolder") }));
+    for (const item of items) list.append(row(ui, item, joinPath(path, item.name)));
+  } catch (e) {
+    list.replaceChildren();
+    ui.showError(toAppError(e));
+  }
+}
+
+/** Arrow keys in the tree: Up/Down move, Right opens or enters a folder, Left closes it or goes to its parent. */
+export function onTreeKey(ui: Ui, e: KeyboardEvent): void {
+  const cur = e.target;
+  if (!(cur instanceof HTMLElement) || !cur.classList.contains("node")) return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const nodes = [...ui.tree.querySelectorAll<HTMLElement>(".node")].filter((n) => n.closest("ul[hidden]") === null);
+  const i = nodes.indexOf(cur);
+  const isDir = cur.classList.contains("dir");
+  const expanded = cur.getAttribute("aria-expanded") === "true";
+  let next: HTMLElement | undefined;
+  switch (e.key) {
+    case "ArrowDown": next = nodes[i + 1]; break;
+    case "ArrowUp": next = nodes[i - 1]; break;
+    case "Escape":
+      e.preventDefault();
+      ui.deselect();
+      return;
+    case "Home": next = nodes[0]; break;
+    case "End": next = nodes[nodes.length - 1]; break;
+    case "ArrowRight":
+      if (isDir && !expanded) cur.click();
+      else if (isDir) next = nodes[i + 1];
+      break;
+    case "ArrowLeft":
+      if (isDir && expanded) cur.click();
+      else next = cur.closest("ul")?.parentElement?.querySelector<HTMLElement>(":scope > .node") ?? undefined;
+      break;
+    default: return;
+  }
+  e.preventDefault();
+  next?.focus();
+}
+
+function row(ui: Ui, item: Item, path: string): HTMLElement {
+  const li = h("li", { attrs: { role: "treeitem" } });
+  const kindKey = KIND_KEYS[item.kind];
+  const meta =
+    item.is_pak ? ui.tr("archive")
+    : item.is_dir ? (item.files !== null ? tf(ui.lang, "files", { count: item.files }) : "")
+    : [kindKey ? ui.tr(kindKey) : "", item.size !== null ? formatBytes(item.size, ui.lang) : ""]
+        .filter((s) => s !== "")
+        .join(", ");
+  const label = h(
+    "button",
+    { class: `node ${item.is_dir ? "dir" : "file"}`, attrs: { type: "button", title: item.name } },
+    h("span", { class: "twisty", text: item.is_dir ? "▸" : "·" }),
+    h("span", { class: "name", text: item.name }),
+    h("span", { class: "meta", text: meta }),
+  );
+  li.append(label);
+  if (item.is_dir) {
+    const sub = h("ul", { attrs: { role: "group", hidden: "" } });
+    li.append(sub);
+    let loaded = false;
+    label.setAttribute("aria-expanded", "false");
+    label.addEventListener("click", () => {
+      const open = sub.hidden;
+      sub.hidden = !open;
+      label.setAttribute("aria-expanded", String(open));
+      ui.setScope(path);
+      const twisty = label.querySelector(".twisty");
+      if (twisty) twisty.textContent = open ? "▾" : "▸";
+      if (open && !loaded) {
+        loaded = true;
+        void fill(ui, sub, path);
+      }
+    });
+    label.addEventListener("dblclick", () => void ui.showFolder(path));
+  } else {
+    label.addEventListener("click", () => {
+      ui.tree.querySelector(".node.selected")?.classList.remove("selected");
+      label.classList.add("selected");
+      void ui.select(path);
+    });
+  }
+  return li;
+}

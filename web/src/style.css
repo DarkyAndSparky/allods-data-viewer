@@ -52,7 +52,57 @@ body {
   color: var(--gold);
   font-size: 1.25rem;
   letter-spacing: 0.02em;
-  margin-right: auto;
+}
+
+.topbar .spring {
+  flex: 1;
+}
+
+/* The viewer and the tools workbench; the main area shows exactly one of them. */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.tab {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  padding: 0.3rem 0.9rem;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--gold);
+}
+
+.tab.active {
+  color: var(--gold);
+  border-color: var(--border);
+  border-bottom-color: var(--gold);
+  background: #23252e;
+}
+
+main.split[hidden],
+.tools[hidden] {
+  display: none;
+}
+
+.tools {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.5rem;
+}
+
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.25rem 0;
 }
 
 .btn {

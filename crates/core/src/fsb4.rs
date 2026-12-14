@@ -17,7 +17,10 @@ const MODE_UNSIGNED: u32 = 0x80;
 /// `FSOUND_DELTA`; FMOD 4 sets it on MPEG streams (checked against the data, see [`mpeg_frames`]).
 const MODE_MPEG: u32 = 0x200;
 const MODE_IMA_ADPCM: u32 = 0x0040_0000;
-/// Mode bits that select a compressed or console codec (IMA ADPCM is handled separately).
+/// FMOD 3.33+ reuses this bit for `FSOUND_OGG`/`FSOUND_CELT`; the data of real streams starts
+/// with the CELT packet magic, so it is CELT (checked on client 2.0 banks, 2026-12-14).
+const MODE_CELT: u32 = 0x0800_0000;
+/// Mode bits that select a compressed or console codec (IMA ADPCM and CELT are handled separately).
 const MODE_OTHER_CODEC: u32 = 0xFFA0_0000;
 
 const STEPS: [i32; 89] = [
@@ -88,6 +91,12 @@ pub fn parse(d: &[u8], limits: &Limits) -> Result<Bank> {
         // three headers that each claim all 4096 data bytes of the bank) has no room for the
         // later streams; a stream that fits the data area on its own then shares the data from
         // its start, and a stream longer than the whole area is damaged.
+        // FSB4 CELT streams are 32-byte aligned by FMOD (checked on client 2.0 `Chargen.bsb`:
+        // 37/37 streams start with the CELT packet magic at `(data_pos + 31) & !31`, and the
+        // last stream ends at the exact bank length).
+        if mode & MODE_CELT != 0 {
+            data_pos = (data_pos + 31) & !31;
+        }
         let (offset, next) = match data_pos.checked_add(data_len).filter(|&e| e <= d.len()) {
             Some(end) => (data_pos, end),
             None if data_len > 0 && data_len <= d.len() - data_start => (data_start, data_pos),
@@ -96,6 +105,13 @@ pub fn parse(d: &[u8], limits: &Limits) -> Result<Bank> {
                     "data of stream {i} runs past end of file"
                 )));
             }
+        };
+        // CELT extradata (libcelt version) sits right after the 80-byte sample header
+        // (checked on client 2.0 `Chargen.bsb`: 84-byte headers, `0x80000009` at +80).
+        let celt_lib = if mode & MODE_CELT != 0 && size > 80 {
+            u32_at(h, 80).ok_or_else(bad)?
+        } else {
+            0
         };
         streams.push(Stream {
             name: String::from_utf8_lossy(&name_bytes[..end]).into_owned(),
@@ -106,6 +122,7 @@ pub fn parse(d: &[u8], limits: &Limits) -> Result<Bank> {
             data_len,
             vorbis_crc: None,
             mode,
+            celt_lib: Some(celt_lib).filter(|&v| v != 0),
         });
         data_pos = next;
         pos += size;
@@ -115,6 +132,21 @@ pub fn parse(d: &[u8], limits: &Limits) -> Result<Bank> {
         mode: bank_mode,
         streams,
         fsb4: true,
+    })
+    .map(|mut bank| {
+        // FMOD writes the CELT extradata into the first sample header only (like vgmstream
+        // notes); every CELT stream of the bank uses that libcelt version.
+        let lib = bank
+            .streams
+            .iter()
+            .find(|s| s.mode & MODE_CELT != 0 && s.celt_lib.is_some())
+            .and_then(|s| s.celt_lib);
+        for s in &mut bank.streams {
+            if s.mode & MODE_CELT != 0 && s.celt_lib.is_none() {
+                s.celt_lib = lib;
+            }
+        }
+        bank
     })
 }
 
@@ -192,6 +224,42 @@ fn starts_with_mpeg(data: &[u8]) -> bool {
     })
 }
 
+/// Name of the FSB4 sample mode flags, from the bits this project has seen on real streams
+/// ([`MODE_8BIT`], [`MODE_16BIT`], [`MODE_UNSIGNED`], `0x40` stereo, [`MODE_MPEG`],
+/// [`MODE_IMA_ADPCM`], [`MODE_CELT`]); for example `0x00500020 (IMA ADPCM, stereo)`. Bits not
+/// named here are not interpreted: their meaning is not established. The kind of codec follows
+/// the rule of [`decode`]: IMA ADPCM, then MPEG when the data starts with MP3 frames, then
+/// CELT, then raw PCM, else another codec bit is set.
+#[must_use]
+pub fn mode_name(mode: u32, is_mpeg: bool) -> String {
+    const STEREO: u32 = 0x40;
+    let codec = if mode & MODE_IMA_ADPCM != 0 {
+        "IMA ADPCM"
+    } else if is_mpeg {
+        "MPEG"
+    } else if mode & MODE_CELT != 0 {
+        "CELT"
+    } else if mode & MODE_OTHER_CODEC == 0 && mode & (MODE_8BIT | MODE_16BIT) != 0 {
+        if mode & MODE_16BIT != 0 {
+            "PCM 16-bit"
+        } else {
+            "PCM 8-bit"
+        }
+    } else if mode & MODE_OTHER_CODEC != 0 || mode & MODE_MPEG != 0 {
+        "other codec"
+    } else {
+        "unknown"
+    };
+    let mut parts = vec![codec.to_owned()];
+    if mode & STEREO != 0 {
+        parts.push("stereo".to_owned());
+    }
+    if mode & MODE_UNSIGNED != 0 {
+        parts.push("unsigned".to_owned());
+    }
+    format!("{mode:#010x} ({})", parts.join(", "))
+}
+
 /// True when the stream is MPEG audio stored as it is (MP3 frames).
 #[must_use]
 pub fn is_mpeg(bank_bytes: &[u8], s: &Stream) -> bool {
@@ -248,6 +316,17 @@ pub fn decode(bank_bytes: &[u8], s: &Stream) -> Result<Pcm> {
     let channels = s.channels as usize;
     let samples = if s.mode & MODE_IMA_ADPCM != 0 {
         decode_ima(data, channels, s.samples)
+    } else if s.mode & MODE_CELT != 0 {
+        // The same packet framing as FSB5 mode 12, but two incompatible libcelt versions exist
+        // (the version is in the sample header extradata, checked on client 2.0 `Chargen.bsb`).
+        if s.celt_lib == Some(0x8000_0009) {
+            return Err(Error::unsupported(
+                "this FSB4 stream is libcelt 0.6.1, which is not decoded here yet; the bank can still be saved as a file or decoded with --vgmstream",
+            ));
+        }
+        // 0.11.0 (`0x80000010`) and banks without extradata: the decoder handles the
+        // post-filter these streams carry.
+        crate::fsb::decode_celt(data, rate, channels, s.samples)?
     } else if s.mode & MODE_OTHER_CODEC == 0 && s.mode & (MODE_8BIT | MODE_16BIT) != 0 {
         decode_pcm(data, channels, s.samples, s.mode)
     } else if is_mpeg(bank_bytes, s) {
@@ -655,6 +734,58 @@ mod tests {
         let b = parse(&d, &Limits::default()).expect("parse");
         let e = decode(&d, &b.streams[0]).expect_err("unsupported");
         assert!(e.to_string().contains("0x00200020"), "{e}");
+    }
+
+    #[test]
+    fn mode_names_follow_the_flags_seen_on_real_streams() {
+        assert_eq!(mode_name(0x0050_0020, false), "0x00500020 (IMA ADPCM)");
+        assert_eq!(
+            mode_name(0x2040_2040, false),
+            "0x20402040 (IMA ADPCM, stereo)"
+        );
+        assert_eq!(mode_name(0x1000_2240, true), "0x10002240 (MPEG, stereo)");
+        // The MPEG bit without MP3 frames is not called MPEG.
+        assert_eq!(
+            mode_name(0x1000_2240, false),
+            "0x10002240 (other codec, stereo)"
+        );
+        assert_eq!(mode_name(0x0008_0130, false), "0x00080130 (PCM 16-bit)");
+        assert_eq!(mode_name(0x0010_2130, false), "0x00102130 (PCM 16-bit)");
+        assert_eq!(
+            mode_name(0x0000_0008 | MODE_UNSIGNED, false),
+            "0x00000088 (PCM 8-bit, unsigned)"
+        );
+        assert_eq!(mode_name(0x0800_0000, false), "0x08000000 (CELT)");
+        assert_eq!(mode_name(0x0800_0400, false), "0x08000400 (CELT)");
+        assert_eq!(mode_name(0, false), "0x00000000 (unknown)");
+    }
+
+    #[test]
+    fn celt_streams_decode_like_in_fsb5() {
+        // The packet framing is the one of FSB5 mode 12: the data starts with the packet
+        // magic, then the packet size, then the packet. The packets here are silence of the
+        // test encoder (see fsb::tests::celt_stream), as in the synthetic FSB5 tests.
+        let mut data = crate::fsb::CELT_PACKET_MAGIC.to_le_bytes().to_vec();
+        data.extend_from_slice(&40u32.to_le_bytes());
+        data.extend_from_slice(&[0u8; 40]);
+        data.extend_from_slice(&crate::fsb::CELT_PACKET_MAGIC.to_le_bytes());
+        data.extend_from_slice(&40u32.to_le_bytes());
+        data.extend_from_slice(&[0u8; 40]);
+        let d = build(&[("c", MODE_CELT, 44_100, 1, 1024, data)]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        let pcm = decode(&d, &b.streams[0]).expect("decode");
+        assert_eq!(
+            (pcm.rate, pcm.channels, pcm.samples.len()),
+            (44_100, 1, 1024)
+        );
+    }
+
+    #[test]
+    fn celt_mode_without_packets_is_an_error() {
+        let d = build(&[("c", MODE_CELT, 44_100, 1, 64, vec![0u8; 64])]);
+        let b = parse(&d, &Limits::default()).expect("parse");
+        let e = decode(&d, &b.streams[0]).expect_err("no packets");
+        assert!(e.to_string().contains("no CELT packets"), "{e}");
     }
 
     #[test]

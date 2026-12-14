@@ -22,7 +22,7 @@ document and not rechecked in this pass.
 | Skeletons and animations | decoder, glTF, player, material tracks decoded | tracks not in glTF; pose semantics | read only | [formats/skeletal-animation.md](formats/skeletal-animation.md) |
 | Client and server version | `game.version` `ver3` and `ver5`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, previews of all above, 3D view, player, save as | newest UI not visually checked; `app.ts` 1 818 lines | | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack` (0.1.111) and `verify-roundtrip` (0.1.119); the drift test is D-1) | `doctor` and `audio scan` do not exist; commands added from 0.1.102 to 0.1.118 except `verify-roundtrip` are not yet in CLI.md | | |
+| CLI | commands documented in [CLI.md](CLI.md) (reference of 2026-12-06 for 0.1.101, plus `pack` (0.1.111), `verify-roundtrip` (0.1.119) and `audio scan` (0.1.119); the drift test is D-1) | `doctor` does not exist; commands added from 0.1.102 to 0.1.118 except `verify-roundtrip` are not yet in CLI.md | | |
 | Quality | fmt, clippy `-D warnings`, 308 core tests, 41 session, 2 desktop, 55 web; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients the maintainer has
@@ -43,26 +43,59 @@ Folders in `Downloads\allodsclients` (screenshot 2026-12-05); coverage is taken 
 | `allods 15.0.3.23` | 15.0 | x64 database, partial |
 | `allods 17.0` | 17.0 | version id in `SUPPORTED-VERSIONS.md`; no layouts for this build |
 | `allods 18.0.0.17` | 18.0 | current client; builds 1139, 1147, 1148 |
+| `allods 9.0.01.89 FR` | 9.0 (French) | sound scanned 2026-12-14 (STATUS 3.1 note) |
+| `allods 16.0.01.78.2 FR` | 16.0 (French) | sound scanned 2026-12-14 (STATUS 3.1 note) |
 | `allods warp (19-02-2020)` | Warp | separate game; no `.xdb` |
 | `CloudPirates`, `CloudPirates 1.5` | 7.0 | 1.5 and 1.7 in `CLIENTS.md` |
 | `Editor`, `Helper` | map editor, dev kit | rows in `CLIENTS.md` |
 
-## 3. FSB5 codec modes
+## 3. Sound bank codec modes
 
-Mode number is in the bank header. `adv audio scan` (A-1) will say which exist in the clients.
+Found by `adv audio scan` over every folder of section 2 on 2026-12-13 (0.1.119, debug build): 11 091 archives, 13 060 banks, 329 904 streams; the run had
+one error (section 3.3).
 
-| Mode | Codec | State |
-|---|---|---|
-| 1, 3, 4, 5 | PCM 8, 24, 32 bit, float | not implemented (A-2) |
-| 2 | PCM 16 bit | **verified** on one bank of client 5.0 (0.1.93) |
-| 6 | GC ADPCM | not implemented; implement only if the scan finds it |
-| 7 | IMA ADPCM | **verified** against the Vorbis version of the same sounds, correlation 0.96 to 0.998 (0.1.93) |
-| 8, 9 | VAG, HE-VAG | not implemented; same rule |
-| 10, 14 | XMA, XWMA | not implemented; same rule |
-| 11 | MPEG | not implemented (A-2; the FSB4 MP3 path exists) |
-| 12 | CELT | **verified** (stereo against vgmstream; 6 channels against the stereo mix, 0.1.93) |
-| 13 | ATRAC9 | not implemented; same rule |
-| 15 | Vorbis | **verified** against vgmstream |
+### 3.1 FSB5 modes
+
+Mode number is in the bank header. Clients of FSB5 banks: 4.0.2, 5.0, 7.0, 7.0 family (Cloud Pirates, Warp), 10.0, 11.0.12, 15.0, 17.0, 18.0.
+Cells are banks (streams).
+
+| Mode | Codec | 4.0.2 | 5.0 | 7.0 | 10.0 | 11.0.12 | 15.0 | 17.0 | 18.0 | `CloudPirates` / `CloudPirates 1.5` | Warp | State |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1, 3, 4, 5 | PCM 8, 24, 32 bit, float | - | - | - | - | - | - | - | - | - | - | not in any client; A-2 not needed for them |
+| 2 | PCM 16 bit | 3 (7) | 1 (1) | - | - | - | - | - | - | - | - | **verified** on one bank of client 5.0 (0.1.93) |
+| 6, 8, 9, 10, 13, 14 | GC ADPCM, VAG, HE-VAG, XMA, ATRAC9, XWMA | - | - | - | - | - | - | - | - | - | - | not in any client (A-3: nothing to implement) |
+| 7 | IMA ADPCM | 423 (9 588) | 571 (12 661) | 57 (885) | 20 (290) | 20 (290) | 21 (299) | 14 (198) | 14 (198) | - / - | 21 (307) | **verified** against the Vorbis version of the same sounds, correlation 0.96 to 0.998 (0.1.93) |
+| 11 | MPEG | - | - | - | - | - | - | - | - | - | - | not in any client; the FSB4 MP3 path exists |
+| 12 | CELT | 114 (3 599) | 199 (7 715) | 78 (2 067) | 12 (534) | 12 (534) | 25 (1 073) | 24 (1 068) | 24 (1 068) | - / - | 12 (534) | **verified** (stereo against vgmstream; 6 channels against the stereo mix, 0.1.93) |
+| 15 | Vorbis | - | - | 2 673 (67 367) | 955 (22 535) | 961 (22 843) | 1 178 (29 419) | 1 415 (31 687) | 1 416 (32 758) | 154 (2 263) / 171 (2 497) | 1 118 (26 955) | **verified** against vgmstream |
+
+So every FSB5 bank of every client is in a mode we decode: A-2 and A-3 are closed by this scan (no sample exists to decode or test on).
+
+### 3.2 FSB4 sample modes
+
+An FSB4 bank carries its flags per sample; the mode value is printed by the scan with the bits this project has identified
+(`0x00400000` IMA ADPCM, `0x10` 16-bit, `0x40` stereo, `0x200` with MP3 frames: MPEG, `0x08000000` CELT, see [formats/fsb4.md](formats/fsb4.md)). Clients of FSB4 banks:
+1.0.2 (and the `Editor` folder, which holds the same 216 banks), 1.1, 2.0, 3.0, and a few banks in 4.0.2, 5.0 and 7.0. Cells are streams;
+`banks` is the number of banks that use the mode where they differ from one.
+
+| Sample mode | Codec | 1.0.2 | 1.1 | 2.0 | 3.0 | 4.0.2 / 5.0 / 7.0 | State |
+|---|---|---|---|---|---|---|---|
+| `0x00400000`, `0x20400000`, `0x80400000`, `0x00402020`, `0x00500020`, `0x00502020`, `0x20402040`, `0x20500040` | IMA ADPCM | 4 437 | 5 424 | 5 527 | 6 551 | 43 / - / - | IMA ADPCM **verified** on a real mono bank; stereo in 1.1 (0.1.89) |
+| `0x00000010`, `0x00001130`, `0x00009130`, `0x00080130`, `0x00100130`, `0x00102130`, `0x0010a130`, `0x00100150`, `0x00002150` | PCM 16 bit | 211 | 203 | 279 | 12 | 3 / - / - | draft (no real bank decoded in this pass) |
+| `0x00002240`, `0x00100220`, `0x10002240`, `0x10100220`, `0x10000200` | MPEG (MP3 frames) | 5 887 | 3 286 | 1 | 1 | - / - / - | **verified** on `Music_Astral.fsb` (0.1.89) |
+| `0x08000000` (also with `0x400`, `0x800`) | CELT | - | - | 2 959 | 3 205 | 16 / 16 / 48 streams in 1, 1, 3 banks | identified 2026-12-14: CELT packets (FSB5 mode 12 framing), 32-byte aligned; **libcelt 0.6.1** (sample extradata `0x80000009`), which decodes through `--vgmstream` (checked on 2.0 `Chargen.bsb`, 37 streams, r2168); the native port of 0.6.1 is [A-6](ROADMAP.md). 0.11.0 (`0x80000010`) is decoded by the built-in decoder since 0.1.119 |
+
+### 3.3 Notes of the scan
+
+- The FSB4 bank flags seen are `0x20` (1.0.2, `Editor`, part of 1.1) and `0x40` (the rest); their meaning is not established, the
+  scan counts them without naming them.
+- One archive failed: `Editor/data/SFX/Voice_Loc/eng.pak` (`Could not find EOCD`), so its banks, if any, are not in the table.
+- `Helper` holds no sound bank.
+- Two further clients scanned 2026-12-14 (0.1.119), zero errors; only the modes of the 3.1 table occur: `allods 9.0.01.89 FR`
+  — 1 394 archives, 985 banks, 23 332 streams (Vorbis 954 banks / 22 509 streams, CELT 12 / 534, IMA 19 / 289);
+  `allods 16.0.01.78.2 FR` — 706 archives, 1 276 banks, 31 642 streams (Vorbis 1 240 / 30 381, CELT 24 / 1 068,
+  IMA 12 / 193).
+- Raw results (`--json` per client) are kept by the maintainer outside the repository.
 
 ## 4. CLI against app
 

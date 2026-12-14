@@ -38,6 +38,22 @@ Stereo: blocks of the channels are assumed to alternate per 64 frames (not verif
 Raw PCM (draft): mode bit `0x10` = 16-bit, `0x08` = 8-bit (`0x80` unsigned) when no codec bit is set.
 Any other codec bit (for example MPEG `0x00200000`) is reported as unsupported with the mode value.
 
+**CELT: mode bit `0x08000000`** (`FSOUND_OGG`/`FSOUND_CELT` of FMOD 3.33+, identified 2026-12-14; a third of the streams
+of 2.0 and 3.0, one to three banks of 4.0.2, 5.0 and 7.0). The stream data is CELT packets in the FMOD framing: a
+packet starts with the BE `u32` magic `0x17C30DF3`, then the LE `u32` packet size, then the packet body; the packets
+are the same as in FSB5 mode 12. Two facts set FSB4 CELT apart:
+
+- **32-byte alignment.** FMOD aligns the start of every CELT stream to a 32-byte boundary, and the padding is not
+  counted in `data_len`. Checked on client 2.0 `Chargen.bsb`: all 37 streams start with the magic at
+  `(data_pos + 31) & !31` and the last stream ends exactly at the bank length. The reader aligns since 0.1.119.
+- **Two libcelt versions.** The sample header of a CELT stream is 84 bytes (not 80), and offset 80 holds the LE
+  `u32` libcelt version: `0x80000009` = libcelt **0.6.1**, `0x80000010` = 0.11.0. FMOD writes the extradata into the
+  first sample header of the bank only (vgmstream notes the same). Allods 2.0 and 3.0 are **0.6.1** (checked on
+  `Chargen.bsb` and `Interface.bsb` of 2.0); the bitstream of 0.6.1 differs from 0.11.0 (it has a pitch prefilter,
+  `pitch_index = ec_dec_uint(...)`, and no post-filter), so the built-in decoder (a port of 0.11.0 with the
+  post-filter) refuses 0.6.1 streams with a message naming `--vgmstream`. `adv audio export --vgmstream` decodes
+  both banks of 2.0 fully (37 and 90 streams, vgmstream r2168). Porting libcelt 0.6.1 is roadmap [A-6](../ROADMAP.md).
+
 ## `.bev`
 
 Status: `verified` for the container, project name, languages and the string table on two real files (`VoiceDialogs03.bev`, 28 874 bytes, and `Voice.bev` of Cloud Pirates); `unknown` for the event data.

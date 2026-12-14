@@ -473,6 +473,59 @@ mod audio_commands {
     }
 
     #[test]
+    fn scan_counts_banks_in_files_and_archives() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("loose.fsb"), fsb()).expect("write");
+        let pak = dir.path().join("t.pak");
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zw.start_file("SFX/x.bsb", opts).expect("start");
+        zw.write_all(&fsb()).expect("write");
+        zw.finish().expect("finish");
+        std::fs::write(dir.path().join("junk.fsb"), b"not a bank").expect("write");
+
+        let out = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["audio", "scan", "--json"])
+            .arg(dir.path())
+            .output()
+            .expect("run");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
+        assert_eq!(doc["banks"], 2, "{doc}");
+        assert_eq!(doc["streams"], 2, "{doc}");
+        assert_eq!(doc["error_count"], 1, "the junk file is an error: {doc}");
+        assert!(doc["archives"].as_u64().expect("archives") >= 1);
+        let modes = doc["modes"].as_array().expect("modes");
+        assert_eq!(modes.len(), 1, "{doc}");
+        assert!(
+            modes[0]["mode"]
+                .as_str()
+                .expect("mode")
+                .contains("FSB5 mode 15"),
+            "{doc}"
+        );
+
+        // The text table names the same counts.
+        let out = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["audio", "scan"])
+            .arg(dir.path())
+            .output()
+            .expect("run");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains("banks: 2") && text.contains("streams: 2"),
+            "{text}"
+        );
+        assert!(text.contains("FSB5 mode 15 (Vorbis)"), "{text}");
+    }
+
+    #[test]
     fn size_and_format_come_from_the_xdb() {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("U.(UITexture).bin");

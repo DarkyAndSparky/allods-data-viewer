@@ -37,6 +37,9 @@ pub struct Stream {
     pub vorbis_crc: Option<u32>,
     /// FSB4 sample mode flags (codec, channel layout); 0 for FSB5.
     pub mode: u32,
+    /// FSB4 CELT extradata (the libcelt version, `0x80000009` for 0.6.1 and `0x80000010` for
+    /// 0.11.0); `None` when the bank carries none.
+    pub celt_lib: Option<u32>,
 }
 
 impl Stream {
@@ -265,7 +268,7 @@ impl Bank {
 }
 
 /// Magic that starts every FMOD CELT packet.
-const CELT_PACKET_MAGIC: u32 = 0xf30d_c317;
+pub(crate) const CELT_PACKET_MAGIC: u32 = 0xf30d_c317;
 
 /// Splits FMOD's CELT stream (`magic`, `size`, packet) into packets.
 fn celt_packets(data: &[u8]) -> Result<Vec<&[u8]>> {
@@ -302,7 +305,12 @@ fn celt_layout(channels: usize) -> Vec<usize> {
 /// from the usual sizes as the one that explains the number of packets and samples. With more
 /// than two channels every frame is one packet per decoder, one after another, and the decoded
 /// channels follow each other in the output (pair 1 left, pair 1 right, pair 2 left, ...).
-fn decode_celt(data: &[u8], rate: u32, channels: usize, samples: u64) -> Result<Vec<i16>> {
+pub(crate) fn decode_celt(
+    data: &[u8],
+    rate: u32,
+    channels: usize,
+    samples: u64,
+) -> Result<Vec<i16>> {
     let packets = celt_packets(data)?;
     let layout = celt_layout(channels.max(1));
     let per_frame = layout.len() as u64;
@@ -463,6 +471,7 @@ pub fn parse_bank(d: &[u8], limits: &Limits) -> Result<Bank> {
             data_len: 0,
             vorbis_crc,
             mode: 0,
+            celt_lib: None,
         });
     }
     for i in 0..streams.len() {

@@ -146,6 +146,30 @@ Streams: 1 (FSB5 version 1, codec mode 2 (PCM 16-bit))
    1   22050 Hz  1ch      0.09 s  PlaceHolder
 ```
 
+### `adv audio scan <FOLDER> [--json]`
+Counts the FSB codec modes over every sound bank in a folder. Walks the folder, parses each `.fsb` or `.bsb` file it finds and each
+`.fsb`/`.bsb` entry of every `.pak` or `.zip` archive. The folder is only read; nothing is written. **Output:** `Folder: ...`,
+`Archives scanned: N; banks: M; streams: S`, then one row per codec mode: `FSB5 mode 15 (Vorbis)` (the codec of an FSB5 bank
+is in its header; `banks` counts the banks of that mode). An FSB4 bank has its flags in each sample, so it gives one row per sample
+mode, `FSB4 sample 0x00500020 (IMA ADPCM)` (codec, then `stereo`, `unsigned` where set; `banks` counts the banks that use the mode;
+bits this project has not identified are not interpreted). The FSB4 bank flags are counted below the table (`meaning not
+established`). Then the first 20 banks that failed to parse. `--json` is one document (`schema`, `folder`, `archives`, `banks`,
+`streams`, `modes`, `fsb4_bank_flags`, `error_count`, full `errors`). **Exit:** 0.
+```
+$ adv audio scan "allods 1.1/Allods Online/data/Packs"
+Folder: allods 1.1/Allods Online/data/Packs
+Archives scanned: 144; banks: 238; streams: 8913
+
+codec mode                                          banks   streams
+FSB4 sample 0x00100130 (PCM 16-bit)                    10       200
+FSB4 sample 0x00500020 (IMA ADPCM)                    176      5105
+FSB4 sample 0x10100220 (MPEG)                          34      3123
+
+FSB4 bank flags (counted, meaning not established):
+  0x00000020        40 banks
+  0x00000040       198 banks
+```
+
 ### `adv audio export <FILE> -o <DIR> [--format wav|mp3] [--overwrite] [--vgmstream PATH]`
 Decodes every stream to a file in `DIR` (`<name>_<n>.wav`, or `.mp3`). Built-in decoders: Vorbis, CELT (any channel count), IMA ADPCM,
 PCM 16 bit (see [formats/vorbis-fsb.md](formats/vorbis-fsb.md)); other codecs give an error that names the codec. `mp3` is 320 kbps
