@@ -1,0 +1,30 @@
+name: ShellCheck
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.sh"
+      - ".github/workflows/shellcheck.yml"
+  pull_request:
+    paths:
+      - "**.sh"
+      - ".github/workflows/shellcheck.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the shell scripts
+        run: |
+          found=0
+          while IFS= read -r -d '' f; do
+            shellcheck -S warning "$f" || found=1
+          done < <(find scripts -name '*.sh' -print0)
+          exit $found

@@ -99,19 +99,23 @@ An FSB4 bank carries its flags per sample; the mode value is printed by the scan
 
 ## 4. CLI against app
 
-Initial table, `unchecked`; D-2 makes it exact.
+Updated 2026-12-15 (0.1.121); still coarse, D-2 makes it exact.
 
 | Capability | CLI | App |
 |---|---|---|
 | Open folder or `.pak`, tree, kinds | `info`, `tree`, `list` | yes (`open_path`, `list_dir`, `file_kinds`, `census`) |
 | Search names and texts | `search` | yes (`search`, `search_text`, `find_kind`) |
 | `.loc` view and dump | `loc dump` | page view; save as |
-| Extract a file | `extract` (many), `extract-all` (whole pak) | one file (`save_as`) |
-| CRC check | `verify` | no |
+| Extract a file | `extract` (many) | one file (`save_as`) |
+| Extract a whole pak with manifest | `extract-all` | Tools tab "Unpack" (`tool_extract_all`), with progress and cancel |
+| CRC check | `verify` | Tools tab "Verify CRCs" (`tool_verify`), with progress and cancel |
+| Pack an extract-all folder | `pack` | Tools tab "Pack" (`tool_pack`) |
+| Extract-pack-compare cycle | `verify-roundtrip` | Tools tab "Verify round trip" (`tool_roundtrip`) |
+| Folder diagnostics | `doctor` | Tools tab "Diagnostics" (`doctor`); the same checks (`adv_session::doctor`) |
 | Texture to PNG or DDS | `tex` | preview and save |
-| Sound list, play, export | `audio list`, `audio export` | player; save WAV or MP3 |
+| Sound list, play, export | `audio list`, `audio export`, `audio scan` | player; save WAV or MP3; no scan |
 | Video | no | yes (`video_open`, `video_frames`, `video_audio`) |
-| Model OBJ or GLB, clips | `geom`, `anim` | yes (`get_mesh`, `get_clips`, `get_textured_glb`, `get_animated_glb`) |
+| Model OBJ or GLB, clips, parts | `geom`, `anim` | yes (`get_mesh`, `get_clips`, `get_textured_glb`, `get_animated_glb`, `get_model_parts`, `get_assembled_glb`) |
 | Databases | `db` | partly (version, sound and texture binding through previews) |
 | `.bev` | `bev` | preview |
 | Version of client or server | `db find` (client) | status bar (`game_version`) |

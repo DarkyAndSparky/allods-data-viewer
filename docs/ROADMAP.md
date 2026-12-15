@@ -40,7 +40,7 @@ the stream was edited.
 
 ## 2. Work queue
 
-Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items run alongside.
+Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items run alongside. G (the Tools workbench) opened 2026-12-14; R-1 to R-4 and D-4 are done, G-0 to G-5 are done (see the track).
 
 ### R. Reversibility and packing (milestone M10)
 
@@ -106,6 +106,31 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | E-1 | Layers and parameters of an event (observed on three events, see `formats/fev1.md`) | L | an event's layers read; the end of an event is found without the category search |
 | E-2 | Link event to sound definition (by name works for 7 of 10 events of one file) | M | all events of the four sample files have their playlist |
 | E-3 | Play buttons for the waves of a sound definition in the app | S | a playlist entry plays from its bank |
+
+
+### G. GUI parity and the Tools workbench (the two-tab window)
+
+Ordered by the owner (2026-12-14): the Viewer tab is the old window, the Tools tab is the workbench. The engine of
+every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI panel call the same code (D-2).
+
+| ID | Work | Size | Done when |
+|---|---|---|---|
+| G-0 | The two-tab window, fullscreen (maximize + remember, F11), the info panel, the module split of `app.ts` with the size ratchet | M | **Written in 0.1.120** |
+| G-1 | "Diagnostics" panel (`doctor`) | S | **Written in 0.1.121** |
+| G-2 | "Unpack a .pak" panel (R-1 engine, progress, cancel) | S | **Written in 0.1.121** |
+| G-3 | "Verify CRCs" panel (W-4 engine, progress, cancel) | S | **Written in 0.1.121** |
+| G-4 | "Pack" panel (R-2 engine) | S | **Written in 0.1.121** |
+| G-5 | "Verify round trip" panel (R-3 engine) | S | **Written in 0.1.121** |
+| G-6 | Patch pack in the GUI (R-5) | S | three changed files produce a pack with three files |
+| G-7 | Texture converter in bulk (W-5) | M | a folder of textures to PNG in one run |
+| G-8 | Audio export and scan in bulk (W-6) | M | a folder of banks to WAV, the scan table |
+| G-9 | Model export in bulk (W-7) | M | GLB/OBJ of many models in one run |
+| G-10 | Localization dump/import in the GUI (W-8, needs R-6) | M+M | dump, import, write give a `.loc` the reader reads back |
+| G-11 | Resource database browser (W-9, needs F-1) | M | browse and export JSON |
+| G-12 | `game.version` editor (W-10) | L | the first writer: a new file, L1-reversible, schema-driven forms, round-trip test |
+| G-13 | Console of `adv` commands in the Tools tab (the Duplicati/DAS-Forge pattern) | M | the CLI dispatcher runs captured; needs the `adv-cli` writers refactor |
+| G-14 | Progress and cancel for the viewer operations (search, census) | M | a long search shows a bar and stops |
+
 
 ### Q. Quality, process, repository
 

@@ -81,7 +81,17 @@ function trackedFiles() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const files = trackedFiles();
-  const found = [...problems(files), ...brokenLinks(files)];
+  let found = [...problems(files), ...brokenLinks(files)];
+  try {
+    execFileSync('node', ['scripts/ci/check-tracked.mjs'], { stdio: 'inherit' });
+  } catch {
+    found.push('check-tracked: a source file is ignored or missing from Git');
+  }
+  try {
+    execFileSync('node', ['scripts/ci/check-cli-docs.mjs'], { stdio: 'inherit' });
+  } catch {
+    found.push('check-cli-docs: a command of the tool has no section in docs/CLI.md');
+  }
   if (found.length) {
     console.error('check-repo: problems found\n' + found.map((p) => '  ' + p).join('\n'));
     process.exitCode = 1;

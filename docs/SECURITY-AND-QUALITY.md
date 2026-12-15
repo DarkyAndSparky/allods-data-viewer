@@ -2,7 +2,7 @@
 
 The threat model for a program that reads other people's files, limits, tests, speed budgets and CI.
 
-Already in the repository: `SECURITY.md`, `deny.toml`, `.github/workflows/security.yml`, `scripts/ci/check-repo.mjs`, `scripts/dev/guard.mjs`, the section "Parser rules" in `docs/engineering/WORKFLOW.md`. Numbers and budgets below are marked **proposal** unless the text says they were checked against the code; there are no measurements on real data yet. Translated from Russian on 2026-12-06; the statuses that could be checked then were updated (marked "checked 2026-12-06").
+Already in the repository: `SECURITY.md`, `deny.toml`, `.github/workflows/security.yml`, `scripts/ci/check-repo.mjs` (which runs `scripts/ci/check-tracked.mjs`: a source file on disk that Git ignores or never tracked fails the check — the guard against the lost-file incidents of 2026-12-14/15), `scripts/dev/guard.mjs`, `web/scripts/a11y.mjs` (manual accessibility run), the section "Parser rules" in `docs/engineering/WORKFLOW.md`. Numbers and budgets below are marked **proposal** unless the text says they were checked against the code; there are no measurements on real data yet. Translated from Russian on 2026-12-06; the statuses that could be checked then were updated (marked "checked 2026-12-06").
 
 ## 1. Threat model
 
@@ -91,8 +91,10 @@ Checking needs `criterion` and real paks: without them these numbers cannot be v
 
 | Job | OS | Status |
 | --- | --- | --- |
-| `cargo fmt`, `clippy -D warnings`, `cargo test` | Windows, Linux | in `ci.yml` (matrix over the two systems; checked 2026-12-06) |
+| `cargo fmt`, `clippy -D warnings`, `cargo test --locked` | Windows, Linux | in `ci.yml` (matrix over the two systems; checked 2026-12-06; `--locked` and the `version.mjs check` step added 0.1.121) |
 | `npm run typecheck`, `npm test`, `npm run build` | Linux | in `ci.yml` |
+| `check-repo` (now runs `check-tracked` inside), the guard tests, `third-party check`, `version check` | Linux | `security.yml`; a docs-only change skips `ci.yml` (`paths-ignore`, 0.1.121), a concurrency group cancels superseded runs |
+| ShellCheck of `scripts/**/*.sh` | Linux | `shellcheck.yml` (0.1.121, the Duplicati pattern) |
 | `check-repo`, the guard tests, `third-party check`, `version check` | Linux | `security.yml` |
 | `cargo deny`, `cargo audit`, `npm audit` | Linux | `security.yml` |
 | Build of the Tauri shell and an installer | Windows, Linux | milestone M5 and later; no release workflow yet (roadmap Q-4) |

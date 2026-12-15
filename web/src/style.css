@@ -45,6 +45,24 @@
   }
 }
 
+/* High contrast: pure black and white, WCAG AAA text sizes; a DAS-Forge theme the
+   a11y script also covers. */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --bg: #000;
+  --panel: #000;
+  --panel-2: #111;
+  --control: #1a1a1a;
+  --border: #fff;
+  --text: #fff;
+  --muted: #e5e5e5;
+  --gold: #ffd700;
+  --gold-strong: #ffec80;
+  --danger-bg: #500;
+  --ok-bg: #030;
+  --ok-border: #0f0;
+}
+
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f3eddc;

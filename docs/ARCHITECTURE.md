@@ -13,9 +13,19 @@
 | Crate | Role |
 |---|---|
 | `adv-core` | readers of all formats and the limits they obey; no UI, no file system layout |
-| `adv-session` | one tree over real folders and `.pak` archives (a `.pak` behaves like a folder), previews, the game version lookup |
-| `adv-desktop` | Tauri 2 commands over the session; contains no format code |
+| `adv-session` | one tree over real folders and `.pak` archives (a `.pak` behaves like a folder), previews, the game version lookup, `doctor` (D-3) and the long-operation engines of the Tools tab (`tools.rs`: extract-all, pack, verify, round trip — progress callback and a `Cancel` flag belong to the engine) |
+| `adv-desktop` | Tauri 2 commands over the session; contains no format code. Long Tools operations emit `tool-progress` events and stop on a shared `tool_cancel` flag |
 | `adv-cli` | the `adv` command line tool over the core |
+
+## The window
+
+The web UI (vanilla TypeScript, no framework) builds two tabs: **Viewer** — the file tree, search, previews of every
+kind, the sound dock and the status bar — and **Tools**, the workbench: the wired tools (Diagnostics, Unpack a `.pak`,
+Verify CRCs, Pack, Verify round trip) beside the planned ones. The viewer pane is three columns (tree / preview / info
+panel with the export buttons); the window opens maximized, remembers its size, and `F11` toggles the real fullscreen.
+`web/src/app.ts` is a thin coordinator over the modules (`ctx`, `layout`, `search`, `tree`, `folder`, `previews/*`,
+`saveas`, `tools`, `tools-jobs`); a ratchet test caps the size of every web file. The end-to-end tests
+(`app.e2e.test.ts`) drive the real `App` against the in-memory backend of `mock-backend.ts`.
 
 ## Principles
 
@@ -37,7 +47,10 @@ Rules that the code follows today (checked against it on 2026-12-06). The older 
 - **The zlib layer of `.pak`.** An entry whose first two bytes are `0x78` and one of `0x01`, `0x5E`, `0x9C`, `0xDA` has a second zlib layer and is inflated by default; an entry that starts like zlib but does not inflate is treated as plain data.
 - **Limits.** `Limits` caps the size of an entry, the inflated size, the compression ratio, the number of entries and the length of a path; formats that are read whole (a database, a `.loc`) are read into memory under these caps, large media is read on demand.
 - **Versioning.** The JSON output of the CLI has a `schema` field (now 1); fields are not removed within one number.
-- **Not implemented, only proposed in the old design:** a progress and cancel interface (roadmap Q-7), parallel batch export, long-path prefix handling for Windows, case-insensitive duplicate reporting on extraction.
+- **Long operations.** The engines of `adv-session/src/tools.rs` take a progress callback and a `Cancel` flag; the CLI
+  commands and the Tools-tab commands call the same functions (Duplicati's pattern: pause/cancel belongs to the engine).
+- **Not implemented, only proposed in the old design:** a progress and cancel interface for the viewer operations
+  (search, census; the Tools operations have it since 0.1.121), parallel batch export, long-path prefix handling for Windows, case-insensitive duplicate reporting on extraction.
 
 ## Stack
 

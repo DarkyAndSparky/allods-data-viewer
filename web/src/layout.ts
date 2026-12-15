@@ -122,7 +122,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   // (the same rule as the language).
   const themeSel = h("select", { class: "lang", attrs: { "aria-label": ui.tr("themeLabel") } });
   const theme = saved("theme") ?? "system";
-  for (const [code, key] of [["system", "themeSystem"], ["dark", "themeDark"], ["light", "themeLight"]] as const) {
+  for (const [code, key] of [["system", "themeSystem"], ["dark", "themeDark"], ["light", "themeLight"], ["contrast", "themeContrast"]] as const) {
     const o = h("option", { text: t(lang, key), attrs: { value: code } });
     o.selected = code === theme;
     themeSel.append(o);

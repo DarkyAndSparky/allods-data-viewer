@@ -72,10 +72,8 @@ enum Command {
     /// Check a game folder (or a `.pak`): does it open, are the archives readable, is the game
     /// version known, is the external audio decoder available. Every problem names its fix.
     Doctor {
-        /// The folder to check (the client root, `data`, `data/Packs` or a `.pak`).
         #[arg(default_value = ".")]
         path: PathBuf,
-        /// Print a JSON document instead of text.
         #[arg(long)]
         json: bool,
     },
@@ -1724,13 +1722,9 @@ fn run(command: Command) -> Result<u8, String> {
         Command::Doctor { path, json } => {
             let checks = adv_session::doctor::run(&path);
             if json {
-                let doc = serde_json::json!({
-                    "schema": 1,
-                    "path": path.display().to_string(),
-                    "checks": checks.iter().map(|c| serde_json::json!({
-                        "check": c.name, "status": c.status.name(), "message": c.message,
-                    })).collect::<Vec<_>>(),
-                });
+                let doc = serde_json::json!({"schema":1,"path":path.display().to_string(),
+                    "checks":checks.iter().map(|c| serde_json::json!({
+                        "check":c.name,"status":c.status.name(),"message":c.message})).collect::<Vec<_>>()});
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
