@@ -126,6 +126,21 @@ export function mockInvoke(): Invoke {
         return Promise.resolve([]);
       case "save_as":
         return Promise.resolve("mock");
+      case "tool_extract_all":
+        return Promise.resolve({
+          lines: [
+            "Entries: 5, not written: 0",
+            "manifest.json written",
+          ],
+          cancelled: false,
+        });
+      case "tool_verify":
+        return Promise.resolve({
+          lines: ["Verified: 1234, problems: 0"],
+          cancelled: false,
+        });
+      case "tool_cancel":
+        return Promise.resolve(true);
       case "doctor":
         return Promise.resolve([
           { check: "folder", status: "ok", message: "Mock Game opens as game data" },

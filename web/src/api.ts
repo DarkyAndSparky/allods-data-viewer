@@ -33,6 +33,12 @@ export interface DoctorCheck {
   message: string;
 }
 
+/** The report of a finished Tools operation. */
+export interface ToolReport {
+  lines: string[];
+  cancelled: boolean;
+}
+
 export interface Census {
   files: number;
   paks: number;
@@ -182,6 +188,27 @@ export function makeApi(invoke: Invoke) {
     fileKinds: (paths: string[]) => invoke<[string, Kind][]>("file_kinds", { paths }),
     gameVersion: () => invoke<GameVersion | null>("game_version"),
     doctor: (path: string) => invoke<DoctorCheck[]>("doctor", { path }),
+  /** Unpacks a whole .pak with the manifest; progress arrives as `tool-progress` events. */
+  toolExtractAll: (path: string, output: string) =>
+    invoke<ToolReport>("tool_extract_all", { path, output }),
+  /** Checks the CRC of every archive under the path. */
+  toolVerify: (path: string) => invoke<ToolReport>("tool_verify", { path }),
+  /** Asks the running Tools operation to stop. */
+  toolCancel: () => invoke<boolean>("tool_cancel", undefined),
+  /** Subscribes to the progress of a long Tools operation; a no-op outside the app. */
+  onToolProgress: async (
+    handler: (p: { tool: string; done: number; total: number; note: string }) => void,
+  ): Promise<void> => {
+    if (!insideApp()) return;
+    try {
+      const { listen } = await import("@tauri-apps/api/event");
+      await listen<{ tool: string; done: number; total: number; note: string }>("tool-progress", (e) =>
+        handler(e.payload),
+      );
+    } catch {
+      /* progress events are a convenience */
+    }
+  },
   census: () => invoke<Census>("census"),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),

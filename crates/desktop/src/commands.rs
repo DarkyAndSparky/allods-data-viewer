@@ -6,14 +6,17 @@ use adv_core::preview::{AudioStream, Options, Preview};
 use adv_session::{Item, Session, SessionError};
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use tauri::State;
 use tauri::ipc::Response;
+use tauri::{AppHandle, Emitter, State};
 
 /// The session the window currently looks at.
 #[derive(Default)]
 pub struct AppState {
     session: Mutex<Option<Arc<Session>>>,
+    /// Set when the user cancels a long Tools operation (unpack, verify).
+    pub tool_cancel: Arc<AtomicBool>,
 }
 
 /// An error for the UI: a stable code to translate plus the technical English detail.
@@ -740,6 +743,108 @@ async fn doctor(path: String) -> Result<Vec<DoctorCheck>, AppError> {
     .await
 }
 
+/// One progress tick of a long Tools operation, sent to the UI as `tool-progress`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ToolProgress {
+    pub tool: String,
+    pub done: u32,
+    pub total: u32,
+    pub note: String,
+}
+
+fn emit_progress(app: &AppHandle, tool: &str, done: u32, total: u32, note: &str) {
+    let _ = app.emit(
+        "tool-progress",
+        ToolProgress {
+            tool: tool.to_owned(),
+            done,
+            total,
+            note: note.to_owned(),
+        },
+    );
+}
+
+/// One finished long Tools operation: the report lines the front end lists.
+#[derive(Debug, Serialize)]
+pub struct ToolReport {
+    pub lines: Vec<String>,
+    pub cancelled: bool,
+}
+
+/// Unpacks a whole `.pak` with the manifest (the engine of `adv extract-all`).
+#[tauri::command]
+async fn tool_extract_all(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    output: String,
+) -> Result<ToolReport, AppError> {
+    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    blocking(move || {
+        let mut progress = |done: u32, total: u32, note: &str| {
+            emit_progress(&app, "unpack", done, total, note);
+        };
+        let report = adv_session::tools::extract_all_archive(
+            &PathBuf::from(&path),
+            &PathBuf::from(&output),
+            &mut progress,
+            &cancel,
+        )
+        .map_err(|e| AppError {
+            code: "failed",
+            detail: e,
+        })?;
+        let mut lines = report.collisions;
+        lines.extend(report.failed);
+        lines.extend(report.skipped);
+        lines.push(format!(
+            "Entries: {}, not written: {}",
+            report.entries, report.not_written
+        ));
+        Ok(ToolReport {
+            lines,
+            cancelled: report.cancelled,
+        })
+    })
+    .await
+}
+
+/// Checks the CRC of every entry of every `.pak` under `path` (the engine of `adv verify`).
+#[tauri::command]
+async fn tool_verify(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<ToolReport, AppError> {
+    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    blocking(move || {
+        let mut progress = |done: u32, total: u32, note: &str| {
+            emit_progress(&app, "verify", done, total, note);
+        };
+        let report = adv_session::tools::verify_crc(&PathBuf::from(&path), &mut progress, &cancel)
+            .map_err(|e| AppError {
+                code: "failed",
+                detail: e,
+            })?;
+        let mut lines = report.problems;
+        lines.push(format!("Verified: {}, problems: {}", report.ok, report.bad));
+        Ok(ToolReport {
+            lines,
+            cancelled: report.cancelled,
+        })
+    })
+    .await
+}
+
+/// Asks the running Tools operation to stop at the next entry boundary.
+#[tauri::command]
+fn tool_cancel(state: State<'_, AppState>) -> bool {
+    state
+        .tool_cancel
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    true
+}
+
 /// Writes a file or its converted form to a place the user chose in the save dialog.
 ///
 /// `format` is `raw` (the file as stored), `png` (a picture), `wav` (one sound stream, chosen
@@ -822,7 +927,10 @@ pub fn run() {
             find_kind,
             game_version,
             complete_path,
-            doctor
+            doctor,
+            tool_extract_all,
+            tool_verify,
+            tool_cancel
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

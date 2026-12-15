@@ -1,4 +1,5 @@
 import { toAppError } from "./api";
+import { wiredTools } from "./tools-jobs";
 import { h } from "./dom";
 import { tf, type Key } from "./i18n";
 import { save, saved } from "./state";
@@ -10,6 +11,7 @@ import type { Ui } from "./ctx";
  */
 export function toolsPane(ui: Ui): HTMLElement {
   const doctor = doctorPanel(ui);
+  const jobs = wiredTools(ui.api, (key) => ui.tr(key), (h) => ui.api?.onToolProgress(h) ?? Promise.resolve());
   const entries: [Key, string][] = [
     ["toolUnpack", "adv extract / extract-all"],
     ["toolRepack", "adv pack (R-2, R-5)"],
@@ -40,6 +42,7 @@ export function toolsPane(ui: Ui): HTMLElement {
     h("h2", { text: ui.tr("toolsTitle") }),
     h("p", { class: "muted", text: ui.tr("toolsNote") }),
     doctor,
+    ...jobs,
     ...rows,
   );
 }

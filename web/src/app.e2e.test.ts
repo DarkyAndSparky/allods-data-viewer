@@ -114,6 +114,29 @@ describe("the viewer window", () => {
     expect(app.host.querySelector(".doctor-warn")).toBeTruthy();
   });
 
+  it("runs the unpack and verify tools with progress panels", async () => {
+    const app = await openApp();
+    await vi_flush();
+    const tools = [...app.host.querySelectorAll<HTMLButtonElement>(".tab")].find((b) => b.textContent === "Tools");
+    tools!.click();
+    const input = (label: string): HTMLInputElement | null =>
+      app.host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    const pak = input("The .pak file");
+    const out = input("New output folder");
+    expect(pak && out, "the unpack inputs are there").toBeTruthy();
+    pak!.value = "Mock/SFX_Interface.pak";
+    out!.value = "Mock/out";
+    const run = [...app.host.querySelectorAll<HTMLButtonElement>("section.tools .btn")].find(
+      (b) => b.textContent === "Run",
+    );
+    expect(run).toBeTruthy();
+    run!.click();
+    await vi_flush();
+    const reports = app.host.querySelectorAll(".doctor-report");
+    const text = [...reports].map((r) => r.textContent ?? "").join("\n");
+    expect(text).toContain("Entries: 5, not written: 0");
+  });
+
   it("applies and remembers the chosen colour theme", async () => {
     const app = await openApp();
     await vi_flush();

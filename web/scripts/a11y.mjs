@@ -31,9 +31,16 @@ try {
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 const srv = http.createServer((q, r) => {
   const f = q.url === "/" ? "/index.html" : q.url.split("?")[0];
+  // The URL is untrusted input: resolve inside dist and refuse anything that escapes it.
+  const file = path.resolve(dist, "." + f);
+  if (!file.startsWith(dist + path.sep)) {
+    r.writeHead(403);
+    r.end();
+    return;
+  }
   try {
-    r.writeHead(200, { "content-type": types[path.extname(f)] ?? "application/octet-stream" });
-    r.end(readFileSync(path.join(dist, f)));
+    r.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream" });
+    r.end(readFileSync(file));
   } catch {
     r.writeHead(404);
     r.end();

@@ -8,17 +8,25 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// A cancellation flag the front end owns; the engine checks it between entries.
-#[derive(Default)]
-pub struct Cancel(AtomicBool);
+/// A cancellation flag the front end owns; the engine checks it between entries. Cloneable,
+/// so the front end keeps one `Arc` and hands a handle to every run.
+#[derive(Debug, Default, Clone)]
+pub struct Cancel(Arc<AtomicBool>);
 
 impl Cancel {
     /// A fresh, not-cancelled flag.
     #[must_use]
     pub fn new() -> Self {
-        Self(AtomicBool::new(false))
+        Self::default()
+    }
+
+    /// A handle over a flag the front end already holds.
+    #[must_use]
+    pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
+        Self(flag)
     }
 
     /// Asks the engine to stop at the next entry boundary.
