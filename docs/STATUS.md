@@ -126,7 +126,7 @@ reason instead of a test.
 
 | Format | Level | Test or reason |
 |---|---|---|
-| `.pak` (and plain zip) | L0 | proptest: packing an archive with no replacements is byte-identical, replaced entries read back with the new content and every other directory field survives. The full cycle also runs end to end through `adv verify-roundtrip` (0.1.119). Not yet run on the real paks of all clients |
+| `.pak` (and plain zip) | L0 | proptest: packing an archive with no replacements is byte-identical, replaced entries read back with the new content and every other directory field survives. **Run on the real paks (2026-12-15, `adv verify-roundtrip` over every `data/Packs` of section 2): 12 392 of 12 402 paks rebuild byte for byte, 6.9 GB of the largest client included.** The ten exceptions are one documented class each: 6 zip64 archives the reader refuses, 2 server paks with the extra directory tail (formats/pak.md), 1 server pak with a broken end record, 1 differs only in that same unannounced directory tail |
 | tar, gz, 7z, xz | none | readers only; `pack` writes `.pak` archives from `extract-all` folders and does not repack foreign containers |
 | `.loc` | L0 as stored | no writer yet (R-6); `loc dump` (csv, tsv, json) is a one-way export; the reader is tested against the three sample files |
 | Texture `.bin` to PNG | L1 for PNG | proptest: `write_png` decodes back to the same RGBA bytes. The DXT decode in front of it is lossy, so the original `.bin` stays (L2) |

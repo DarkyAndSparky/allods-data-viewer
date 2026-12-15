@@ -248,3 +248,435 @@ pub fn verify_crc(
 fn hex(data: &[u8]) -> String {
     data.iter().map(|b| format!("{b:02X}")).collect()
 }
+
+/// The result of [`pack_from_manifest`].
+#[derive(Debug, Default)]
+pub struct PackReport {
+    /// Directory entries of the archive.
+    pub entries: usize,
+    /// Entries whose extracted content replaced the original.
+    pub changed: usize,
+    /// True when the run stopped on the cancellation flag.
+    pub cancelled: bool,
+}
+
+/// Writes a new `.pak` from an `extract-all` folder and the original archive
+/// (roadmap R-2, the engine of `adv pack`). Unchanged entries are copied from the source
+/// byte for byte; the output file must not exist.
+///
+/// # Errors
+/// The source, manifest or a replaced file cannot be read, the folder is inside a client
+/// `data/Packs` without `i_know`, or the archive is not the one of this manifest.
+pub fn pack_from_manifest(
+    source: &Path,
+    folder: &Path,
+    output: &Path,
+    i_know: bool,
+    progress: Progress<'_>,
+    cancel: &Cancel,
+) -> Result<PackReport, String> {
+    let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
+    let full = std::path::absolute(output).map_err(|e| at(output, &e))?;
+    let lower = full
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    if lower.contains("/data/packs/") && !i_know {
+        return Err(at(
+            output,
+            &"inside a client folder; add --i-know to allow it",
+        ));
+    }
+    let manifest_path = folder.join("manifest.json");
+    let text = std::fs::read_to_string(&manifest_path).map_err(|e| at(&manifest_path, &e))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| at(&manifest_path, &e))?;
+    let entries = manifest["entries"]
+        .as_array()
+        .ok_or_else(|| at(&manifest_path, &"no entries"))?;
+    let mut original = File::open(source).map_err(|e| at(source, &e))?;
+    let directory =
+        adv_core::zipdir::read(&mut original, &Limits::default()).map_err(|e| at(source, &e))?;
+    if directory.records.len() != entries.len() {
+        return Err(at(source, &"not the archive of this manifest"));
+    }
+    let total = directory.records.len() as u32;
+    let mut replaced = HashMap::new();
+    for (i, (record, entry)) in directory.records.iter().zip(entries).enumerate() {
+        if cancel.is_cancelled() {
+            return Ok(PackReport {
+                cancelled: true,
+                ..Default::default()
+            });
+        }
+        progress(i as u32, total, &String::from_utf8_lossy(&record.name));
+        if entry["nameHex"].as_str() != Some(hex(&record.name).as_str())
+            || entry["crc32"].as_u64() != Some(u64::from(record.crc32))
+        {
+            return Err(at(source, &"not the archive of this manifest"));
+        }
+        let Some(name) = entry["file"].as_str() else {
+            continue;
+        };
+        let checked = adv_core::vpath::VPath::parse(name, Limits::default().max_path_len)
+            .map_err(|e| at(&manifest_path, &e))?;
+        let path = folder.join("files").join(checked.as_str());
+        let data = std::fs::read(&path).map_err(|e| at(&path, &e))?;
+        if !adv_core::pack::unchanged(record, &data) {
+            replaced.insert(i, data);
+        }
+    }
+    let changed = replaced.len();
+    let target = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)
+        .map_err(|e| at(output, &e))?;
+    let mut writer = std::io::BufWriter::new(target);
+    let result = adv_core::pack::pack(&mut original, &replaced, &mut writer)
+        .and_then(|()| Ok(std::io::Write::flush(&mut writer)?));
+    if let Err(e) = result {
+        drop(writer);
+        let _ = std::fs::remove_file(output);
+        return Err(at(output, &e));
+    }
+    progress(total, total, "pack");
+    Ok(PackReport {
+        entries: entries.len(),
+        changed,
+        cancelled: false,
+    })
+}
+
+/// The result of [`verify_roundtrip`]: the report lines in the order `adv verify-roundtrip`
+/// prints them, the exit code (0 identical, 2 differs or incomplete), and the work folder
+/// when it was kept for inspection.
+#[derive(Debug, Default)]
+pub struct RoundtripReport {
+    /// The report lines in the order `adv verify-roundtrip` prints them.
+    pub lines: Vec<String>,
+    /// 0 when the cycle is identical, 2 when it differs or is incomplete.
+    pub code: u8,
+    /// True when the run stopped on the cancellation flag.
+    pub cancelled: bool,
+    /// Set when the work files were kept (`--keep` or a non-zero result).
+    pub kept: Option<PathBuf>,
+}
+
+/// The engine of `adv verify-roundtrip` (roadmap R-3): extract the copy, pack it, compare
+/// byte for byte, and explain the first differing byte. The archive itself is never modified.
+///
+/// # Errors
+/// The archive cannot be read, or the work folder cannot be created.
+pub fn verify_roundtrip(
+    path: &Path,
+    keep: Option<&Path>,
+    progress: Progress<'_>,
+    cancel: &Cancel,
+) -> Result<RoundtripReport, String> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("archive.pak")
+        .to_owned();
+    let stamp = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    };
+    let work = match keep {
+        Some(dir) => {
+            let dir = dir.join(format!("{name}.rt-{}-{}", std::process::id(), stamp()));
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            dir
+        }
+        // the same stamping as --keep: a crashed run must not block the next one
+        None => std::env::temp_dir().join(format!(
+            "adv-roundtrip-{name}-{}-{}",
+            std::process::id(),
+            stamp()
+        )),
+    };
+    let copy = work.join(&name);
+    let folder = work.join("out");
+    let packed = work.join("repacked.pak");
+    let mut report = RoundtripReport::default();
+    std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    std::fs::copy(path, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
+    // a hard error also keeps the work files; the report below says where they are
+    let outcome = (|| -> Result<u8, String> {
+        let mut step = |done: u32, total: u32, note: &str| {
+            progress(done, total, note);
+        };
+        let extracted = extract_all_archive(&copy, &folder, &mut step, cancel)?;
+        if extracted.cancelled {
+            report.cancelled = true;
+            return Ok(2);
+        }
+        for line in extracted
+            .collisions
+            .iter()
+            .chain(&extracted.failed)
+            .chain(&extracted.skipped)
+        {
+            report.lines.push(line.clone());
+        }
+        report.lines.push(format!(
+            "Entries: {}, not written: {}",
+            extracted.entries, extracted.not_written
+        ));
+        let packed_report = pack_from_manifest(&copy, &folder, &packed, true, &mut step, cancel)?;
+        if packed_report.cancelled {
+            report.cancelled = true;
+            return Ok(2);
+        }
+        report.lines.push(format!(
+            "Entries: {}, changed: {}",
+            packed_report.entries, packed_report.changed
+        ));
+        match (extracted.not_written == 0, packed_report.changed) {
+            (true, _) => match compare_files(&copy, &packed) {
+                Ok(None) => {
+                    let entries = File::open(&copy)
+                        .ok()
+                        .and_then(|mut f| adv_core::zipdir::read(&mut f, &Limits::default()).ok())
+                        .map_or(0, |d| d.records.len());
+                    report.lines.push(format!(
+                        "Round trip OK: {entries} entries, output identical"
+                    ));
+                    Ok(0)
+                }
+                Ok(Some(offset)) => {
+                    report.lines.push(format!(
+                        "Round trip DIFFERS: first difference at byte {offset}"
+                    ));
+                    for line in difference_report(&folder.join("manifest.json"), &copy, offset) {
+                        report.lines.push(format!("  {line}"));
+                    }
+                    Ok(2)
+                }
+                Err(e) => Err(e),
+            },
+            // extract-all or pack already reported what went wrong; do not hide it behind "identical"
+            (false, _) => {
+                report.lines.push(
+                    "Round trip INCOMPLETE: extract-all or pack reported problems; \
+                     the byte comparison was skipped"
+                        .to_owned(),
+                );
+                Ok(2)
+            }
+        }
+    })();
+    match outcome {
+        Ok(0) if keep.is_none() => {
+            let _ = std::fs::remove_dir_all(&work);
+        }
+        code => {
+            report.code = code.unwrap_or(2);
+            report.kept = Some(work.clone());
+            report
+                .lines
+                .push(format!("Work files kept: {}", work.display()));
+        }
+    }
+    Ok(report)
+}
+
+/// Where a byte offset sits in an archive: inside one entry span (with the entry name), or
+/// in the central directory or end record that `pack` writes anew.
+fn locate_difference(source: &Path, offset: u64) -> (&'static str, Option<String>) {
+    use std::io::{Read, Seek, SeekFrom};
+    let unavailable = "archive; details unavailable";
+    let Ok(mut file) = File::open(source) else {
+        return (unavailable, None);
+    };
+    let Ok(directory) = adv_core::zipdir::read(&mut file, &Limits::default()) else {
+        return (unavailable, None);
+    };
+    let len = std::fs::metadata(source).map_or(0, |m| m.len());
+    let end_len = 22 + directory.comment.len() as u64;
+    let end_at = len.saturating_sub(end_len);
+    if file.seek(SeekFrom::Start(end_at + 16)).is_ok() {
+        let mut word = [0u8; 4];
+        if file.read_exact(&mut word).is_ok() {
+            let directory_at = u64::from(u32::from_le_bytes(word));
+            if offset >= directory_at {
+                return ("central directory or end record, not in any entry", None);
+            }
+            let mut order: Vec<usize> = (0..directory.records.len()).collect();
+            order.sort_by_key(|&i| directory.records[i].local_offset);
+            for (n, &i) in order.iter().enumerate() {
+                let start = u64::from(directory.records[i].local_offset);
+                let next = order.get(n + 1).map_or(directory_at, |&j| {
+                    u64::from(directory.records[j].local_offset)
+                });
+                if offset >= start && offset < next {
+                    let name = String::from_utf8_lossy(&directory.records[i].name);
+                    return ("entry span", Some(name.into_owned()));
+                }
+            }
+        }
+    }
+    ("entry data area", None)
+}
+
+/// Explanation lines for a byte difference found by [`verify_roundtrip`]: which area holds
+/// the first differing byte, and whether `pack` had to rewrite any entry. When no entry
+/// differs, the difference is structural: a field that `pack` rebuilds, not entry content.
+fn difference_report(manifest: &Path, source: &Path, offset: u64) -> Vec<String> {
+    let (region, entry) = locate_difference(source, offset);
+    let mut lines = vec![match entry {
+        Some(name) => format!("first difference is inside entry: {name} ({region})"),
+        None => format!("first difference is in the {region}"),
+    }];
+    let unavailable = |lines: &mut Vec<String>| {
+        lines.push(
+            "manifest.json is unreadable; whether pack rewrote an entry cannot be listed"
+                .to_owned(),
+        );
+    };
+    let Ok(text) = std::fs::read_to_string(manifest) else {
+        unavailable(&mut lines);
+        return lines;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        unavailable(&mut lines);
+        return lines;
+    };
+    let Some(entries) = value["entries"].as_array() else {
+        unavailable(&mut lines);
+        return lines;
+    };
+    let Ok(mut original) = File::open(source) else {
+        return lines;
+    };
+    let Ok(directory) = adv_core::zipdir::read(&mut original, &Limits::default()) else {
+        return lines;
+    };
+    let mut rewritten = 0usize;
+    for (i, entry) in entries.iter().enumerate() {
+        let Some(record) = directory.records.get(i) else {
+            continue;
+        };
+        let Some(name) = entry["file"].as_str() else {
+            continue;
+        };
+        let data = std::fs::read(
+            manifest
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join("files")
+                .join(name),
+        );
+        if let Ok(d) = data
+            && !adv_core::pack::unchanged(record, &d)
+        {
+            lines.push(format!("rewritten entry: {name}"));
+            rewritten += 1;
+        }
+    }
+    if rewritten == 0 {
+        lines.push(
+            "no entry content differs; the difference is in fields pack writes anew".to_owned(),
+        );
+    }
+    lines
+}
+
+/// Byte-for-byte comparison that reports the first differing offset, or `None` when the
+/// files are equal. Files of different length are compared over the common prefix first,
+/// so a real difference is never hidden behind the length difference.
+fn compare_files(a: &Path, b: &Path) -> Result<Option<u64>, String> {
+    use std::io::Seek;
+    let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
+    let mut fa = File::open(a).map_err(|e| at(a, &e))?;
+    let mut fb = File::open(b).map_err(|e| at(b, &e))?;
+    let mut ba = [0u8; 64 * 1024];
+    let mut bb = [0u8; 64 * 1024];
+    fa.rewind().map_err(|e| at(a, &e))?;
+    fb.rewind().map_err(|e| at(b, &e))?;
+    let mut offset = 0u64;
+    loop {
+        let na = read_fill(&mut fa, &mut ba).map_err(|e| at(a, &e))?;
+        let nb = read_fill(&mut fb, &mut bb).map_err(|e| at(b, &e))?;
+        let common = na.min(nb);
+        if let Some(i) = ba[..common]
+            .iter()
+            .zip(bb[..common].iter())
+            .position(|(x, y)| x != y)
+        {
+            return Ok(Some(offset + i as u64));
+        }
+        if na != nb {
+            return Ok(Some(offset + common as u64));
+        }
+        if na == 0 {
+            return Ok(None);
+        }
+        offset += common as u64;
+    }
+}
+
+/// Reads up to `buf.len()` bytes; a short read only counts as the end when it is zero.
+fn read_fill(f: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
+    use std::io::Read;
+    let mut n = 0;
+    while n < buf.len() {
+        match f.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_pak(path: &Path) {
+        use zip::write::SimpleFileOptions;
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(path).expect("create"));
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zw.start_file("a/one.txt", opts).expect("start");
+        std::io::Write::write_all(&mut zw, b"one").expect("write");
+        zw.start_file("two.bin", opts).expect("start");
+        std::io::Write::write_all(&mut zw, b"22").expect("write");
+        zw.finish().expect("finish");
+    }
+
+    /// The full cycle on a small archive: extract, pack, compare — identical (L0).
+    #[test]
+    fn verify_roundtrip_is_identical_for_a_small_pak() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        let mut progress = |_: u32, _: u32, _: &str| {};
+        let report =
+            verify_roundtrip(&pak, Some(dir.path()), &mut progress, &Cancel::new()).expect("run");
+        assert_eq!(report.code, 0, "lines: {:?}", report.lines);
+        assert!(
+            report
+                .lines
+                .iter()
+                .any(|l| l.contains("Round trip OK: 2 entries")),
+            "lines: {:?}",
+            report.lines
+        );
+    }
+
+    /// The CRC engine counts the entries of a small archive.
+    #[test]
+    fn verify_crc_counts_a_small_pak() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        let mut progress = |_: u32, _: u32, _: &str| {};
+        let report = verify_crc(&pak, &mut progress, &Cancel::new()).expect("run");
+        assert_eq!((report.ok, report.bad), (2, 0));
+    }
+}

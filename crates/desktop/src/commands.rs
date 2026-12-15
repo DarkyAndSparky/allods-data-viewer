@@ -836,6 +836,74 @@ async fn tool_verify(
     .await
 }
 
+/// Packs an `extract-all` folder into a new `.pak` (the engine of `adv pack`).
+#[tauri::command]
+async fn tool_pack(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder: String,
+    source: String,
+    output: String,
+) -> Result<ToolReport, AppError> {
+    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    blocking(move || {
+        let mut progress = |done: u32, total: u32, note: &str| {
+            emit_progress(&app, "pack", done, total, note);
+        };
+        let report = adv_session::tools::pack_from_manifest(
+            &PathBuf::from(&source),
+            &PathBuf::from(&folder),
+            &PathBuf::from(&output),
+            true,
+            &mut progress,
+            &cancel,
+        )
+        .map_err(|e| AppError {
+            code: "failed",
+            detail: e,
+        })?;
+        Ok(ToolReport {
+            lines: vec![format!(
+                "Entries: {}, changed: {}",
+                report.entries, report.changed
+            )],
+            cancelled: report.cancelled,
+        })
+    })
+    .await
+}
+
+/// Runs extract-all, pack and the byte comparison on a copy of the archive
+/// (the engine of `adv verify-roundtrip`).
+#[tauri::command]
+async fn tool_roundtrip(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<ToolReport, AppError> {
+    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    blocking(move || {
+        let mut progress = |done: u32, total: u32, note: &str| {
+            emit_progress(&app, "roundtrip", done, total, note);
+        };
+        let report = adv_session::tools::verify_roundtrip(
+            &PathBuf::from(&path),
+            None,
+            &mut progress,
+            &cancel,
+        )
+        .map_err(|e| AppError {
+            code: "failed",
+            detail: e,
+        })?;
+        Ok(ToolReport {
+            lines: report.lines,
+            cancelled: report.cancelled,
+        })
+    })
+    .await
+}
+
 /// Asks the running Tools operation to stop at the next entry boundary.
 #[tauri::command]
 fn tool_cancel(state: State<'_, AppState>) -> bool {
@@ -930,6 +998,8 @@ pub fn run() {
             doctor,
             tool_extract_all,
             tool_verify,
+            tool_pack,
+            tool_roundtrip,
             tool_cancel
         ])
         .run(tauri::generate_context!());

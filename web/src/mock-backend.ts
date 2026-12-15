@@ -139,6 +139,13 @@ export function mockInvoke(): Invoke {
           lines: ["Verified: 1234, problems: 0"],
           cancelled: false,
         });
+      case "tool_pack":
+        return Promise.resolve({ lines: ["Entries: 5, changed: 0"], cancelled: false });
+      case "tool_roundtrip":
+        return Promise.resolve({
+          lines: ["Entries: 5, not written: 0", "Entries: 5, changed: 0", "Round trip OK: 5 entries, output identical"],
+          cancelled: false,
+        });
       case "tool_cancel":
         return Promise.resolve(true);
       case "doctor":

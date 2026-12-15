@@ -193,6 +193,11 @@ export function makeApi(invoke: Invoke) {
     invoke<ToolReport>("tool_extract_all", { path, output }),
   /** Checks the CRC of every archive under the path. */
   toolVerify: (path: string) => invoke<ToolReport>("tool_verify", { path }),
+  /** Packs an extract-all folder into a new .pak. */
+  toolPack: (folder: string, source: string, output: string) =>
+    invoke<ToolReport>("tool_pack", { folder, source, output }),
+  /** Runs extract-pack-compare on a copy of the archive. */
+  toolRoundtrip: (path: string) => invoke<ToolReport>("tool_roundtrip", { path }),
   /** Asks the running Tools operation to stop. */
   toolCancel: () => invoke<boolean>("tool_cancel", undefined),
   /** Subscribes to the progress of a long Tools operation; a no-op outside the app. */
