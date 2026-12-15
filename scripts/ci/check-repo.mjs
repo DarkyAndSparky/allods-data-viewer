@@ -92,6 +92,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   } catch {
     found.push('check-cli-docs: a command of the tool has no section in docs/CLI.md');
   }
+  try {
+    execFileSync('node', ['scripts/ci/deps-table.mjs', '--check'], { stdio: 'inherit' });
+  } catch {
+    found.push('deps-table: docs/THIRD-PARTY.md is out of date');
+  }
   if (found.length) {
     console.error('check-repo: problems found\n' + found.map((p) => '  ' + p).join('\n'));
     process.exitCode = 1;

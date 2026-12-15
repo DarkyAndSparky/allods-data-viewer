@@ -148,6 +148,12 @@ export function mockInvoke(): Invoke {
         });
       case "tool_cancel":
         return Promise.resolve(true);
+      case "cli_console":
+        return Promise.resolve({
+          code: 0,
+          stdout: "ok          folder  Mock Game opens as game data\nok           packs  5 .pak archive(s) found",
+          stderr: "",
+        });
       case "doctor":
         return Promise.resolve([
           { check: "folder", status: "ok", message: "Mock Game opens as game data" },

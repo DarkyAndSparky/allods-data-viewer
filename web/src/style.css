@@ -198,6 +198,18 @@ main.split[hidden],
   min-width: 16rem;
 }
 
+pre.console-out {
+  max-height: 24rem;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.6rem;
+}
+
 .btn {
   font: inherit;
   color: var(--text);

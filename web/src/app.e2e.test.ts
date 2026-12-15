@@ -137,6 +137,24 @@ describe("the viewer window", () => {
     expect(text).toContain("Entries: 5, not written: 0");
   });
 
+  it("runs adv commands in the console panel", async () => {
+    const app = await openApp();
+    await vi_flush();
+    const tools = [...app.host.querySelectorAll<HTMLButtonElement>(".tab")].find((b) => b.textContent === "Tools");
+    tools!.click();
+    const input = app.host.querySelector<HTMLInputElement>(
+      'input[aria-label="adv console"]',
+    );
+    expect(input, "the console input is there").toBeTruthy();
+    input!.value = "doctor Mock Game";
+    input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await vi_flush();
+    const outs = app.host.querySelectorAll("pre.console-out");
+    const text = [...outs].map((o) => o.textContent ?? "").join("\n");
+    expect(text).toContain("exit 0");
+    expect(text).toContain("Mock Game opens as game data");
+  });
+
   it("applies and remembers the chosen colour theme", async () => {
     const app = await openApp();
     await vi_flush();

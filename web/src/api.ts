@@ -200,6 +200,13 @@ export function makeApi(invoke: Invoke) {
   toolRoundtrip: (path: string) => invoke<ToolReport>("tool_roundtrip", { path }),
   /** Asks the running Tools operation to stop. */
   toolCancel: () => invoke<boolean>("tool_cancel", undefined),
+  /** Pauses the running Tools operation at the next entry boundary. */
+  toolPause: () => invoke<boolean>("tool_pause", undefined),
+  /** Resumes a paused Tools operation. */
+  toolResume: () => invoke<boolean>("tool_resume", undefined),
+  /** Runs `adv <args>` in-process and captures the output. */
+  cliConsole: (args: string[]) =>
+    invoke<{ code: number; stdout: string; stderr: string }>("cli_console", { args }),
   /** Subscribes to the progress of a long Tools operation; a no-op outside the app. */
   onToolProgress: async (
     handler: (p: { tool: string; done: number; total: number; note: string }) => void,

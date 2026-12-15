@@ -17,6 +17,8 @@ pub struct AppState {
     session: Mutex<Option<Arc<Session>>>,
     /// Set when the user cancels a long Tools operation (unpack, verify).
     pub tool_cancel: Arc<AtomicBool>,
+    /// Set when the user pauses a long Tools operation.
+    pub tool_paused: Arc<AtomicBool>,
 }
 
 /// An error for the UI: a stable code to translate plus the technical English detail.
@@ -816,7 +818,10 @@ async fn tool_verify(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<ToolReport, AppError> {
-    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    let cancel = adv_session::tools::Cancel::from_flags(
+        state.tool_cancel.clone(),
+        state.tool_paused.clone(),
+    );
     blocking(move || {
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "verify", done, total, note);
@@ -845,7 +850,10 @@ async fn tool_pack(
     source: String,
     output: String,
 ) -> Result<ToolReport, AppError> {
-    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    let cancel = adv_session::tools::Cancel::from_flags(
+        state.tool_cancel.clone(),
+        state.tool_paused.clone(),
+    );
     blocking(move || {
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "pack", done, total, note);
@@ -881,7 +889,10 @@ async fn tool_roundtrip(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<ToolReport, AppError> {
-    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    let cancel = adv_session::tools::Cancel::from_flags(
+        state.tool_cancel.clone(),
+        state.tool_paused.clone(),
+    );
     blocking(move || {
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "roundtrip", done, total, note);
@@ -899,6 +910,36 @@ async fn tool_roundtrip(
         Ok(ToolReport {
             lines: report.lines,
             cancelled: report.cancelled,
+        })
+    })
+    .await
+}
+
+/// One run of the console: the captured stdout, stderr and the exit code of the `adv`
+/// arguments.
+#[derive(Debug, Serialize)]
+pub struct ConsoleRun {
+    pub code: u8,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Runs `adv <args>` in-process through the CLI library and captures the output. The same
+/// engine as the binary; nothing is written into game files that the command itself would
+/// not write.
+#[tauri::command]
+async fn cli_console(args: Vec<String>) -> Result<ConsoleRun, AppError> {
+    blocking(move || {
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = adv_cli::run_args(args, &mut out, &mut err).map_err(|e| AppError {
+            code: "failed",
+            detail: e,
+        })?;
+        Ok(ConsoleRun {
+            code,
+            stdout: String::from_utf8_lossy(&out).into_owned(),
+            stderr: String::from_utf8_lossy(&err).into_owned(),
         })
     })
     .await
@@ -1000,7 +1041,8 @@ pub fn run() {
             tool_verify,
             tool_pack,
             tool_roundtrip,
-            tool_cancel
+            tool_cancel,
+            cli_console
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

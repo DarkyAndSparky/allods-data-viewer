@@ -12,9 +12,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A cancellation flag the front end owns; the engine checks it between entries. Cloneable,
-/// so the front end keeps one `Arc` and hands a handle to every run.
+/// so the front end keeps one `Arc` and hands a handle to every run. A paused flag makes the
+/// progress callback block until the front end resumes (the Duplicati pause pattern): the
+/// engine thread sleeps between entries instead of stopping.
 #[derive(Debug, Default, Clone)]
-pub struct Cancel(Arc<AtomicBool>);
+pub struct Cancel(Arc<Flags>);
+
+#[derive(Debug, Default)]
+struct Flags {
+    cancelled: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
+}
 
 impl Cancel {
     /// A fresh, not-cancelled flag.
@@ -23,21 +31,57 @@ impl Cancel {
         Self::default()
     }
 
-    /// A handle over a flag the front end already holds.
+    /// A handle over the cancel and pause flags the front end already holds.
     #[must_use]
-    pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
-        Self(flag)
+    pub fn from_flags(cancel: Arc<AtomicBool>, paused: Arc<AtomicBool>) -> Self {
+        Self(Arc::new(Flags {
+            cancelled: cancel,
+            paused,
+        }))
+    }
+
+    /// A handle over the cancel flag alone (no pause).
+    #[must_use]
+    pub fn from_flag(cancel: Arc<AtomicBool>) -> Self {
+        Self::from_flags(cancel, Arc::new(AtomicBool::new(false)))
     }
 
     /// Asks the engine to stop at the next entry boundary.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.0.cancelled.store(true, Ordering::SeqCst);
+        // un-pause so the engine can observe the cancellation and exit
+        self.0.paused.store(false, Ordering::SeqCst);
     }
 
     /// True when [`Cancel::cancel`] was called.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.0.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// Pauses the engine at the next entry boundary.
+    pub fn pause(&self) {
+        self.0.paused.store(true, Ordering::SeqCst);
+    }
+
+    /// Resumes a paused engine.
+    pub fn resume(&self) {
+        self.0.paused.store(false, Ordering::SeqCst);
+    }
+
+    /// True when the engine is paused.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.0.paused.load(Ordering::SeqCst)
+    }
+
+    /// Blocks while paused (called by the engine between entries); returns immediately when
+    /// cancelled or resumed. Light polling (50 ms) instead of a condvar: the pause is a UI
+    /// convenience, not a synchronization point.
+    pub fn wait_while_paused(&self) {
+        while self.0.paused.load(Ordering::SeqCst) && !self.0.cancelled.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
 }
 
@@ -127,6 +171,7 @@ pub fn extract_all_archive(
     };
     let mut written: HashMap<String, String> = HashMap::new();
     for (i, e) in list.iter().enumerate() {
+        cancel.wait_while_paused();
         if cancel.is_cancelled() {
             report.cancelled = true;
             return Ok(report);
@@ -207,6 +252,7 @@ pub fn verify_crc(
     let total = files.len() as u32;
     let mut report = VerifyReport::default();
     for (i, f) in files.iter().enumerate() {
+        cancel.wait_while_paused();
         if cancel.is_cancelled() {
             report.cancelled = true;
             return Ok(report);
@@ -303,6 +349,7 @@ pub fn pack_from_manifest(
     let total = directory.records.len() as u32;
     let mut replaced = HashMap::new();
     for (i, (record, entry)) in directory.records.iter().zip(entries).enumerate() {
+        cancel.wait_while_paused();
         if cancel.is_cancelled() {
             return Ok(PackReport {
                 cancelled: true,

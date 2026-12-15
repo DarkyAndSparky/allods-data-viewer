@@ -1,0 +1,2712 @@
+//! The `adv` command line tool as a library: the binary prints to the real terminal, the
+//! console of the Tools tab calls [`run_args`] with captured buffers.
+//! `adv` command line tool of Allods Data Viewer.
+macro_rules! say {
+    ($w:expr, $($a:tt)*) => {{
+        let _ = writeln!($w, $($a)*);
+    }};
+}
+
+use adv_core::db::{Database, inflate_db, parse_db};
+use adv_core::extract::{ExtractOptions, Outcome, extract_entry};
+use adv_core::fsb::{parse_bank, unwrap_bank};
+use adv_core::loc::{LocFile, LocItem, read_loc};
+use adv_core::texture::{Dxt, Level, decode_dxt, level_dims, read_levels, write_dds, write_png};
+use adv_core::xdb::TextureDesc;
+use adv_core::{Entry, Layer, Limits, PakArchive};
+use clap::{Parser, Subcommand};
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+/// Inspect and extract resources from game archives.
+#[derive(Parser)]
+#[command(name = "adv", version, about)]
+#[allow(missing_docs)]
+pub struct Cli {
+    /// The subcommand to run; `None` prints the banner.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+/// The top-level commands of the `adv` tool.
+#[allow(missing_docs)]
+pub enum Command {
+    /// Show summary information about a `.pak` archive.
+    Info {
+        /// Archive to inspect.
+        pak: PathBuf,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the directory tree of a `.pak` archive with file counts and guessed file kinds.
+    Tree {
+        /// Archive to show.
+        pak: PathBuf,
+        /// Start at this directory (use `/` between names).
+        #[arg(long, default_value = "")]
+        dir: String,
+        /// How many directory levels to print.
+        #[arg(long, default_value_t = 2)]
+        depth: usize,
+    },
+    /// List the entries of a `.pak` archive.
+    List {
+        /// Archive to list.
+        pak: PathBuf,
+        /// Only entries matching this pattern (`*` matches any characters).
+        #[arg(long)]
+        filter: Option<String>,
+        /// Show size, packed size, CRC32 and method.
+        #[arg(long)]
+        long: bool,
+        /// Sort by `name` or `size`.
+        #[arg(long, default_value = "name")]
+        sort: String,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check the CRC32 of every entry in a `.pak` or in all `.pak` files of a folder.
+    Verify {
+        /// Archive or folder.
+        path: PathBuf,
+    },
+    /// List the blobs (id, offset, size) of a geometry, animation or map chunk file.
+    Blobs {
+        /// File (zlib compressed or already inflated).
+        file: PathBuf,
+    },
+    /// Check a game folder (or a `.pak`): does it open, are the archives readable, is the game
+    /// version known, is the external audio decoder available. Every problem names its fix.
+    Doctor {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read a `.bev` FMOD event project: project name, wave banks, categories and the names found
+    /// in it. `--unpack` writes the inflated file; `--json` prints a document.
+    Bev {
+        /// The `.bev` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Print a JSON document instead of text.
+        #[arg(long)]
+        json: bool,
+        /// Write the unpacked file to this path (an existing file is refused without `--overwrite`).
+        #[arg(long, value_name = "PATH")]
+        unpack: Option<PathBuf>,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+    },
+    /// Read an animation clip (`X.(SkeletalAnimation).bin`): frame rate, frames, bone names and
+    /// the material tracks (texture scrolling, transparency). `--json` for a document.
+    Anim {
+        /// Clip `.bin` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Print a JSON document instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read model geometry (`X.(Geometry).bin`): info and OBJ export.
+    Geom {
+        #[command(subcommand)]
+        command: GeomCommand,
+    },
+    /// Inspect resource databases (`pack.bin` and similar, 64-bit V2 layout).
+    Db {
+        #[command(subcommand)]
+        command: DbCommand,
+    },
+    /// Inspect and export sound banks (`.fsb`, `.bsb`).
+    Audio {
+        #[command(subcommand)]
+        command: AudioCommand,
+    },
+    /// Inspect and convert texture `.bin` files.
+    Tex {
+        #[command(subcommand)]
+        command: TexCommand,
+    },
+    /// Work with `.loc` localization files.
+    Loc {
+        #[command(subcommand)]
+        command: LocCommand,
+    },
+    /// Search texts and keys in `.loc` files (a file, or a folder with `.loc` and `.pak` files).
+    Search {
+        /// File or folder to search.
+        path: PathBuf,
+        /// Text to look for (case-insensitive).
+        query: String,
+        /// Search keys instead of texts.
+        #[arg(long)]
+        keys: bool,
+        /// Stop after this many matches.
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+    },
+    /// Write a new `.pak` from an `extract-all` folder and the original archive.
+    Pack {
+        /// Folder made by `extract-all`.
+        folder: PathBuf,
+        /// The original archive; unchanged entries are copied from it.
+        #[arg(long)]
+        source: PathBuf,
+        /// New archive; never overwritten.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Allow writing inside a client `data/Packs` folder.
+        #[arg(long)]
+        i_know: bool,
+    },
+    /// Unpack a whole `.pak` with a manifest of its directory, for later packing.
+    ExtractAll {
+        /// Archive to read.
+        pak: PathBuf,
+        /// New folder for `files/` and `manifest.json`; must not exist.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Run `extract-all` and `pack` on a copy and compare the result with the original.
+    VerifyRoundtrip {
+        /// Archive to check; it is never modified.
+        pak: PathBuf,
+        /// Folder for the work files; it is created here and removed at the end.
+        #[arg(long)]
+        keep: Option<PathBuf>,
+    },
+    /// Extract entries from a `.pak` archive into a folder.
+    Extract {
+        /// Archive to read.
+        pak: PathBuf,
+        /// Folder to write into.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Only entries matching this pattern (`*` matches any characters).
+        #[arg(long)]
+        filter: Option<String>,
+        /// Keep the extra zlib layer instead of removing it.
+        #[arg(long)]
+        raw: bool,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Write all files into one folder, ignoring paths.
+        #[arg(long)]
+        flat: bool,
+    },
+}
+
+#[derive(Subcommand)]
+#[allow(missing_docs)]
+pub enum GeomCommand {
+    /// Show vertex and triangle counts and the guessed vertex size.
+    Info {
+        /// Geometry `.bin` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Vertex size in bytes instead of the guess (24, 28, 32 or 36).
+        #[arg(long)]
+        stride: Option<usize>,
+    },
+    /// Write the mesh as a binary glTF 2.0 file (`.glb`): positions, UVs, triangles.
+    Glb {
+        /// Geometry `.bin` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Output `.glb` file (an existing file is refused without `--overwrite`).
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Vertex size in bytes instead of the guess (24, 28, 32 or 36).
+        #[arg(long)]
+        stride: Option<usize>,
+        /// A `.(SkeletalAnimation).bin` clip of the same model to add as a glTF animation.
+        #[arg(long)]
+        anim: Option<PathBuf>,
+    },
+    /// Write the mesh as Wavefront OBJ (positions, UVs, triangles).
+    Obj {
+        /// Geometry `.bin` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Output `.obj` file (an existing file is refused without `--overwrite`).
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Vertex size in bytes instead of the guess (24, 28, 32 or 36).
+        #[arg(long)]
+        stride: Option<usize>,
+    },
+}
+
+#[derive(Subcommand)]
+#[allow(missing_docs)]
+pub enum DbCommand {
+    /// Print the `VisualItem` records of a 7.0 database as JSON.
+    VisualItem {
+        /// `pack.bin`, packed or inflated.
+        file: PathBuf,
+        /// Wildcard on the resource name.
+        #[arg(long)]
+        filter: Option<String>,
+    },
+    /// Print the `Geometry` records of a 7.0 database as JSON.
+    Geometry {
+        /// `pack.bin`, packed or inflated.
+        file: PathBuf,
+        /// Wildcard on the resource name.
+        #[arg(long)]
+        filter: Option<String>,
+    },
+    /// Print the `Texture` records of a 7.0 database as JSON.
+    Texture {
+        /// `pack.bin`, packed or inflated.
+        file: PathBuf,
+        /// Wildcard on the resource name.
+        #[arg(long)]
+        filter: Option<String>,
+    },
+    /// Show version, struct types and sizes of a database.
+    Info {
+        /// Database file (zlib compressed `.bin`).
+        file: PathBuf,
+    },
+    /// List the `.pak` files the database refers to.
+    Packs {
+        /// Database file (zlib compressed `.bin`).
+        file: PathBuf,
+    },
+    /// Find resource databases inside `.pak` files by their signature. Prints pak, entry, size,
+    /// signature (hex) and the client the signature belongs to (`unknown` when it is not known).
+    Find {
+        /// Folder with `.pak` files (not recursive) or single `.pak` files.
+        paths: Vec<PathBuf>,
+        /// Copy the databases found to this folder, one subfolder per pak.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// List the `Texture` objects (type, size, mips); `--json` for a document.
+    Textures {
+        /// Database file (zlib compressed `.bin`).
+        file: PathBuf,
+        /// Only named textures matching this pattern (`*` matches any characters).
+        #[arg(long)]
+        filter: Option<String>,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the sounds of characters (`CharacterSoundVariation`) and the sound projects (32-bit layout).
+    Sound {
+        /// Database file (zlib compressed or already inflated `.bin`, 32-bit layout).
+        file: PathBuf,
+        /// Only records whose name matches this pattern (`*` matches any characters).
+        #[arg(long)]
+        filter: Option<String>,
+    },
+    /// List the named resources of a database with their database ids.
+    List {
+        /// Database file (zlib compressed `.bin`).
+        file: PathBuf,
+        /// Only names matching this pattern (`*` matches any characters).
+        #[arg(long)]
+        filter: Option<String>,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Output format of `adv audio export`.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[allow(missing_docs)]
+pub enum AudioFormat {
+    Wav,
+    Mp3,
+}
+
+#[derive(Subcommand)]
+#[allow(missing_docs)]
+pub enum AudioCommand {
+    /// List the streams of a bank: name, rate, channels, duration.
+    List {
+        /// A `.fsb` or `.bsb` file.
+        file: PathBuf,
+    },
+    /// Count the FSB codec modes over every sound bank in a folder, including banks
+    /// inside `.pak` archives. Banks that fail to parse are counted as errors.
+    Scan {
+        /// A client folder (or any folder) to walk.
+        folder: PathBuf,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Decode all streams to WAV (built-in decoders: Vorbis, CELT, IMA ADPCM, PCM; `--vgmstream` uses an external tool).
+    Export {
+        /// A `.fsb` or `.bsb` file.
+        file: PathBuf,
+        /// Output folder (existing target files are refused without `--overwrite`).
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Use this `vgmstream-cli` instead of the built-in decoder (also `ADV_VGMSTREAM`).
+        #[arg(long)]
+        vgmstream: Option<PathBuf>,
+        /// Output format: `wav` (lossless, default) or `mp3` (320 kbps, or 160 kbps for rates up to 24 kHz).
+        #[arg(long, value_enum, default_value_t = AudioFormat::Wav)]
+        format: AudioFormat,
+    },
+}
+
+#[derive(Subcommand)]
+#[allow(missing_docs)]
+pub enum TexCommand {
+    /// Show the mip levels stored in a texture `.bin` (and its `.hi.bin`, if present).
+    Info {
+        /// Texture file, usually `Name.(Texture).bin`.
+        file: PathBuf,
+    },
+    /// Convert a texture to PNG or DDS. Width, height and format are not stored in the
+    /// file, so they must be given.
+    Convert {
+        /// Texture file, usually `Name.(Texture).bin`.
+        file: PathBuf,
+        /// Size of mip level 0, for example `512x512`. Default: read from the `.xdb` next to the file.
+        #[arg(long)]
+        size: Option<String>,
+        /// Block format: 1, 3 or 5 (DXT1, DXT3, DXT5). Default: read from the `.xdb`.
+        #[arg(long)]
+        dxt: Option<u8>,
+        /// Read size and format from this resource database (`pack.bin`) instead of an `.xdb`;
+        /// the texture is found by file name, or by `--db-id`.
+        #[arg(long)]
+        db: Option<PathBuf>,
+        /// Database id of the texture inside `--db` (see `adv db textures`).
+        #[arg(long, requires = "db")]
+        db_id: Option<u64>,
+        /// Community size list (`textures_database.bin`) used when the size has to be guessed.
+        #[arg(long)]
+        tdb: Option<PathBuf>,
+        /// Pick another candidate size from the guess (see `adv tex info`), counting from 0.
+        #[arg(long)]
+        index: Option<usize>,
+        /// Cut a PNG to the used picture (`realWidth` x `realHeight` from the `.xdb`).
+        #[arg(long)]
+        crop: bool,
+        /// `png` (one level) or `dds` (all levels).
+        #[arg(long, default_value = "png")]
+        format: String,
+        /// Mip level for PNG; default is the largest level available.
+        #[arg(long)]
+        mip: Option<i32>,
+        /// Output file (an existing file is refused without `--overwrite`).
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+    },
+}
+
+#[derive(Subcommand)]
+#[allow(missing_docs)]
+pub enum LocCommand {
+    /// Print all items of a `.loc` file (plain or inside a `.pak` via `--entry`).
+    Dump {
+        /// A `.loc` file, or a `.pak` when `--entry` is given.
+        file: PathBuf,
+        /// Entry inside the `.pak`.
+        #[arg(long)]
+        entry: Option<String>,
+        /// Output format: `csv`, `tsv` or `json`.
+        #[arg(long, default_value = "csv")]
+        format: String,
+        /// Write to this file instead of stdout (an existing file is refused without `--overwrite`).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Start a CSV/TSV file with a UTF-8 byte order mark (for Excel).
+        #[arg(long)]
+        bom: bool,
+    },
+}
+
+/// Quotes a field for CSV (RFC 4180) or TSV (tabs and line breaks escaped).
+fn field(value: &str, tsv: bool) -> String {
+    if tsv {
+        value
+            .replace('\\', "\\\\")
+            .replace('\t', "\\t")
+            .replace('\r', "\\r")
+            .replace('\n', "\\n")
+    } else if value.contains([',', '"', '\r', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
+    }
+}
+
+fn render(file: &LocFile, format: &str, bom: bool) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    match format {
+        "csv" | "tsv" => {
+            let tsv = format == "tsv";
+            let sep = if tsv { "\t" } else { "," };
+            let eol = if tsv { "\n" } else { "\r\n" };
+            if bom {
+                out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+            }
+            out.extend_from_slice(format!("id{sep}key{sep}text{eol}").as_bytes());
+            for i in &file.items {
+                let key = i.key.as_deref().unwrap_or("");
+                let line = format!(
+                    "{}{sep}{}{sep}{}{eol}",
+                    i.id,
+                    field(key, tsv),
+                    field(&i.text, tsv)
+                );
+                out.extend_from_slice(line.as_bytes());
+            }
+        }
+        "json" => {
+            let items: Vec<_> = file
+                .items
+                .iter()
+                .map(|i| serde_json::json!({"id": i.id, "key": i.key, "text": i.text}))
+                .collect();
+            let doc = serde_json::json!({
+                "schema": 1,
+                "layout": format!("{:?}", file.layout),
+                "items": items,
+            });
+            out = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
+            out.push(b'\n');
+        }
+        other => return Err(format!("unknown format {other:?}, use csv, tsv or json")),
+    }
+    Ok(out)
+}
+
+/// Reads a texture and its sibling `.hi.bin` and returns levels sorted largest first.
+fn load_texture(path: &Path) -> Result<Vec<Level>, String> {
+    let limits = Limits::default();
+    let read = |p: &Path| -> Result<Vec<Level>, String> {
+        let f = File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        read_levels(BufReader::new(f), &limits).map_err(|e| format!("{}: {e}", p.display()))
+    };
+    let mut levels = read(path)?;
+    let name = path.to_string_lossy();
+    if let Some(stem) = name.strip_suffix(".bin").filter(|s| !s.ends_with(".hi")) {
+        let hi = PathBuf::from(format!("{stem}.hi.bin"));
+        if hi.is_file() {
+            levels.extend(read(&hi)?);
+        }
+    }
+    levels.sort_by_key(|l| l.id);
+    levels.dedup_by_key(|l| l.id);
+    Ok(levels)
+}
+
+/// Reads the `.xdb` that belongs to a texture `.bin` (same name, `.hi` removed).
+fn load_desc(bin: &Path) -> Result<TextureDesc, String> {
+    let name = bin.to_string_lossy();
+    let stem = name
+        .strip_suffix(".bin")
+        .ok_or("the texture file must end with .bin to find its .xdb; give --size and --dxt")?;
+    let stem = stem.strip_suffix(".hi").unwrap_or(stem);
+    let xdb = PathBuf::from(format!("{stem}.xdb"));
+    let text = std::fs::read_to_string(&xdb)
+        .map_err(|e| format!("{}: {e}. Give --size and --dxt instead", xdb.display()))?;
+    TextureDesc::parse(&text).map_err(|e| format!("{}: {e}", xdb.display()))
+}
+
+/// Guesses a description from the data alone (and the optional community list).
+fn guess_desc(
+    file: &Path,
+    levels: &[Level],
+    tdb: Option<&Path>,
+    index: Option<usize>,
+    dxt: Option<u8>,
+    err: &mut dyn std::io::Write,
+) -> Option<TextureDesc> {
+    let forced = match dxt {
+        Some(1) => Some(Dxt::Dxt1),
+        Some(3) => Some(Dxt::Dxt3),
+        Some(5) => Some(Dxt::Dxt5),
+        _ => None,
+    };
+    let entry = tdb.and_then(|p| {
+        let f = File::open(p).ok()?;
+        let raw = inflate_db(BufReader::new(f), &Limits::default()).ok()?;
+        adv_core::tdb::Tdb::parse(&raw)
+            .ok()?
+            .find(&file.to_string_lossy())
+    });
+    let mut g = adv_core::texheur::guess(levels, forced.or(entry.and_then(|e| e.format)))?;
+    if let Some(i) = index.or(entry.map(|e| usize::from(e.index))) {
+        g.index = i.min(g.candidates.len() - 1);
+    }
+    let (w, h) = g.size();
+    let (pw, ph) = entry.map_or((0, 0), |e| (u32::from(e.pad_w), u32::from(e.pad_h)));
+    say!(
+        err,
+        "note: no .xdb or database: size {w}x{h} {:?} is a guess{} (other candidates: {})",
+        g.format,
+        if entry.is_some() {
+            " from the community list"
+        } else {
+            ""
+        },
+        g.candidates
+            .iter()
+            .map(|(a, b)| format!("{a}x{b}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    Some(TextureDesc {
+        width: w,
+        height: h,
+        real_width: w.saturating_sub(pw).max(1),
+        real_height: h.saturating_sub(ph).max(1),
+        format: g.format,
+        mips: levels.len() as u32,
+    })
+}
+
+/// Builds a texture description from a resource database: by id, or by the file name.
+fn desc_from_db(db_path: &Path, bin: &Path, id: Option<u64>) -> Result<TextureDesc, String> {
+    let (payload, db) = load_db(db_path)?;
+    let types = db.type_tags(&payload);
+    let id = match id {
+        Some(id) => id,
+        None => {
+            let base = bin
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let base = base.strip_suffix(".bin").unwrap_or(&base);
+            let base = base.strip_suffix(".hi").unwrap_or(base);
+            let base = base.strip_suffix(".(Texture)").unwrap_or(base);
+            let hits: Vec<u64> = db
+                .files
+                .iter()
+                .filter(|f| types.get(&f.db_id) == Some(&"Texture"))
+                .filter(|f| {
+                    let n = f.name.rsplit('/').next().unwrap_or(&f.name);
+                    n.strip_suffix(".(Texture).xdb") == Some(base)
+                })
+                .map(|f| f.db_id)
+                .collect();
+            match hits.as_slice() {
+                [one] => *one,
+                [] => {
+                    return Err(format!(
+                        "no texture named {base:?} in {}",
+                        db_path.display()
+                    ));
+                }
+                _ => return Err(format!("several textures named {base:?}; give --db-id")),
+            }
+        }
+    };
+    if types.get(&id) != Some(&"Texture") {
+        return Err(format!("object {id} is not a Texture"));
+    }
+    let r = db
+        .texture_record(&payload, id)
+        .ok_or("texture object is outside the data image")?;
+    let format = match r.kind {
+        0 => Dxt::Dxt1,
+        1 => Dxt::Dxt3,
+        2 => Dxt::Dxt5,
+        k => return Err(format!("texture type {k} is not a DXT format")),
+    };
+    Ok(TextureDesc {
+        width: r.width,
+        height: r.height,
+        real_width: r.width,
+        real_height: r.height,
+        format,
+        mips: r.mips,
+    })
+}
+
+fn parse_size(s: &str) -> Result<(u32, u32), String> {
+    let (w, h) = s
+        .to_ascii_lowercase()
+        .split_once('x')
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+        .ok_or("size must look like 512x512")?;
+    let w: u32 = w.parse().map_err(|_| "bad width")?;
+    let h: u32 = h.parse().map_err(|_| "bad height")?;
+    Ok((w, h))
+}
+
+fn load_db(path: &Path) -> Result<(Vec<u8>, Database), String> {
+    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let limits = Limits::default();
+    let payload = inflate_db(BufReader::new(file), &limits)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let db = parse_db(&payload, &limits).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((payload, db))
+}
+
+fn unwrap_bank_file(path: &Path) -> Result<Vec<u8>, String> {
+    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    unwrap_bank(BufReader::new(file), &Limits::default())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn load_bank(path: &Path) -> Result<adv_core::fsb::Bank, String> {
+    let bytes = unwrap_bank_file(path)?;
+    parse_bank(&bytes, &Limits::default()).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Banks and streams seen for one codec mode.
+#[derive(Default)]
+struct ScanRow {
+    banks: u64,
+    streams: u64,
+}
+
+/// Parses one bank from its bytes and adds it to the table. An FSB5 bank gives one row (its
+/// codec is in the bank header); an FSB4 bank gives one row per sample mode its streams use,
+/// and its bank flags go to `bank_flags` (their meaning is not established, so they are counted
+/// but not named).
+fn scan_bank_bytes(
+    bytes: &[u8],
+    where_: &str,
+    limits: &Limits,
+    rows: &mut std::collections::BTreeMap<String, ScanRow>,
+    bank_flags: &mut std::collections::BTreeMap<u32, u64>,
+    banks_total: &mut u64,
+    errors: &mut Vec<String>,
+) {
+    let parsed = unwrap_bank(bytes, limits).and_then(|raw| Ok((parse_bank(&raw, limits)?, raw)));
+    match parsed {
+        Ok((bank, raw)) => {
+            *banks_total += 1;
+            if bank.fsb4 {
+                *bank_flags.entry(bank.mode).or_default() += 1;
+                let mut seen: Vec<String> = Vec::new();
+                for st in &bank.streams {
+                    let key = format!(
+                        "FSB4 sample {}",
+                        adv_core::fsb4::mode_name(st.mode, adv_core::fsb4::is_mpeg(&raw, st))
+                    );
+                    let row = rows.entry(key.clone()).or_default();
+                    row.streams += 1;
+                    if !seen.contains(&key) {
+                        seen.push(key);
+                        row.banks += 1;
+                    }
+                }
+            } else {
+                let row = rows
+                    .entry(format!(
+                        "FSB5 mode {} ({})",
+                        bank.mode,
+                        adv_core::fsb::codec_name(bank.mode)
+                    ))
+                    .or_default();
+                row.banks += 1;
+                row.streams += bank.streams.len() as u64;
+            }
+        }
+        Err(e) => errors.push(format!("{where_}: {e}")),
+    }
+}
+
+/// `adv audio scan`: counts FSB codec modes over every sound bank of a folder, reading
+/// `.fsb`/`.bsb` files directly and the bank entries inside every archive. The folder
+/// is only read; nothing is written.
+fn audio_scan(
+    folder: &Path,
+    json: bool,
+    out: &mut dyn std::io::Write,
+    _err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    let limits = Limits::default();
+    let mut rows: std::collections::BTreeMap<String, ScanRow> = std::collections::BTreeMap::new();
+    let mut bank_flags: std::collections::BTreeMap<u32, u64> = std::collections::BTreeMap::new();
+    let mut banks_total = 0u64;
+    let mut archives = 0u64;
+    let mut errors: Vec<String> = Vec::new();
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) => {
+                errors.push(format!("{}: {e}", dir.display()));
+                continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(e) => {
+                    errors.push(format!("{}: {e}", dir.display()));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let name = path.to_string_lossy().to_lowercase();
+            if name.ends_with(".fsb") || name.ends_with(".bsb") {
+                match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        scan_bank_bytes(
+                            &bytes,
+                            &path.display().to_string(),
+                            &limits,
+                            &mut rows,
+                            &mut bank_flags,
+                            &mut banks_total,
+                            &mut errors,
+                        );
+                    }
+                    Err(e) => errors.push(format!("{}: {e}", path.display())),
+                }
+            } else if name.ends_with(".pak") || name.ends_with(".zip") {
+                let mut arc = match open(&path) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        errors.push(format!("{}: {e}", path.display()));
+                        continue;
+                    }
+                };
+                archives += 1;
+                let bank_entries: Vec<Entry> = arc
+                    .entries()
+                    .iter()
+                    .filter(|e| {
+                        let ename = e.path.as_str().to_lowercase();
+                        ename.ends_with(".fsb") || ename.ends_with(".bsb")
+                    })
+                    .cloned()
+                    .collect();
+                for e in bank_entries {
+                    let where_ = format!("{}#{}", path.display(), e.path.as_str());
+                    match arc.read(&e, Layer::Decoded) {
+                        Ok((bytes, _)) => {
+                            scan_bank_bytes(
+                                &bytes,
+                                &where_,
+                                &limits,
+                                &mut rows,
+                                &mut bank_flags,
+                                &mut banks_total,
+                                &mut errors,
+                            );
+                        }
+                        Err(err) => errors.push(format!("{where_}: {err}")),
+                    }
+                }
+            }
+        }
+    }
+    let streams_total: u64 = rows.values().map(|r| r.streams).sum();
+    let flags: Vec<_> = bank_flags
+        .iter()
+        .map(|(f, n)| serde_json::json!({ "flags": f, "hex": format!("{f:#010x}"), "banks": n }))
+        .collect();
+    let mut modes: Vec<_> = rows.iter().collect();
+    modes.sort_by(|a, b| a.0.cmp(b.0));
+    if json {
+        let doc = serde_json::json!({
+            "schema": 1,
+            "folder": folder.display().to_string(),
+            "archives": archives,
+            "banks": banks_total,
+            "streams": streams_total,
+            "modes": modes.iter().map(|(k, r)| serde_json::json!({
+                "mode": k, "banks": r.banks, "streams": r.streams,
+            })).collect::<Vec<_>>(),
+            "fsb4_bank_flags": flags,
+            "error_count": errors.len(),
+            "errors": errors,
+        });
+        say!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+        );
+    } else {
+        say!(out, "Folder: {}", folder.display());
+        say!(
+            out,
+            "Archives scanned: {archives}; banks: {banks_total}; streams: {streams_total}"
+        );
+        say!(out,);
+        say!(out, "{:<48} {:>8} {:>9}", "codec mode", "banks", "streams");
+        for (k, r) in &modes {
+            say!(out, "{k:<48} {:>8} {:>9}", r.banks, r.streams);
+        }
+        if !bank_flags.is_empty() {
+            say!(out,);
+            say!(out, "FSB4 bank flags (counted, meaning not established):");
+            for (f, n) in &bank_flags {
+                say!(out, "  {f:#010x}  {n:>8} banks");
+            }
+        }
+        if !errors.is_empty() {
+            say!(out,);
+            say!(
+                out,
+                "Errors: {} (first {} shown)",
+                errors.len(),
+                errors.len().min(20)
+            );
+            for e in errors.iter().take(20) {
+                say!(out, "  {e}");
+            }
+        }
+    }
+    Ok(0)
+}
+
+fn load_loc(path: &Path, entry: Option<&str>) -> Result<LocFile, String> {
+    let limits = Limits::default();
+    let err = |e: adv_core::Error| format!("{}: {e}", path.display());
+    if let Some(name) = entry {
+        let mut pak = open(path)?;
+        let e = pak
+            .entries()
+            .iter()
+            .find(|e| e.path.as_str() == name)
+            .cloned()
+            .ok_or_else(|| format!("no entry {name:?} in {}", path.display()))?;
+        let (data, _) = pak.read(&e, Layer::Decoded).map_err(err)?;
+        return adv_core::loc::parse_loc(&data, &limits).map_err(err);
+    }
+    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    match read_loc(BufReader::new(file), &limits) {
+        Ok(loc) => Ok(loc),
+        Err(e) => {
+            // The reader sees the archive header as an absurd item count; name the real fix.
+            if open(path).is_ok() {
+                Err(format!(
+                    "{}: this is a .pak archive; pass --entry <name> (see `adv list {})`",
+                    path.display(),
+                    path.display()
+                ))
+            } else {
+                Err(err(e))
+            }
+        }
+    }
+}
+
+/// Single-output writers refuse to replace an existing file unless `--overwrite` is given.
+fn refuse_existing(path: &Path, overwrite: bool) -> Result<(), String> {
+    if !overwrite && path.symlink_metadata().is_ok() {
+        return Err(format!(
+            "{} already exists; pass --overwrite to replace it",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn search_items(
+    label: &str,
+    items: &[LocItem],
+    q: &str,
+    keys: bool,
+    left: &mut usize,
+    w: &mut dyn std::io::Write,
+) {
+    for i in items {
+        if *left == 0 {
+            return;
+        }
+        let hay = if keys {
+            i.key.as_deref().unwrap_or("")
+        } else {
+            i.text.as_str()
+        };
+        if hay.to_lowercase().contains(q) {
+            let snippet: String = i
+                .text
+                .chars()
+                .take(120)
+                .collect::<String>()
+                .replace(['\r', '\n'], " ");
+            say!(
+                w,
+                "{label}\t{}\t{}\t{snippet}",
+                i.id,
+                i.key.as_deref().unwrap_or("-")
+            );
+            *left -= 1;
+        }
+    }
+}
+
+fn collect_files(path: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    if path.is_dir() {
+        let mut names: Vec<_> = std::fs::read_dir(path)?
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect();
+        names.sort();
+        for p in names {
+            if !p.is_symlink() {
+                collect_files(&p, out)?;
+            }
+        }
+    } else {
+        out.push(path.to_path_buf());
+    }
+    Ok(())
+}
+
+/// Matches `text` against `pattern`, where `*` stands for any run of characters.
+/// Comparison ignores ASCII case.
+fn wildcard(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.to_ascii_lowercase().chars().collect();
+    let t: Vec<char> = text.to_ascii_lowercase().chars().collect();
+    let (mut pi, mut ti) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while ti < t.len() {
+        if pi < p.len() && p[pi] == '*' {
+            star = Some((pi, ti));
+            pi += 1;
+        } else if pi < p.len() && p[pi] == t[ti] {
+            pi += 1;
+            ti += 1;
+        } else if let Some((sp, st)) = star {
+            pi = sp + 1;
+            ti = st + 1;
+            star = Some((sp, st + 1));
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+fn visual_items(
+    file: &Path,
+    filter: Option<&str>,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let limits = Limits::default();
+    let raw = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+    let at = |e: adv_core::Error| format!("{}: {e}", file.display());
+    let db = adv_core::db32::parse(&payload, &limits).map_err(at)?;
+    if !db.is_7_0 {
+        return Err(format!(
+            "{}: only the 7.0 database is supported",
+            file.display()
+        ));
+    }
+    let fixes = adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(at)?;
+    let fixes = adv_core::material::FixIndex::new(&fixes);
+    let names: std::collections::HashMap<u64, &str> = db
+        .files
+        .iter()
+        .map(|f| (f.db_id, f.name.as_str()))
+        .collect();
+    let name = |id: Option<u64>| id.and_then(|id| names.get(&id));
+    let mut items = Vec::new();
+    let mut failed = 0usize;
+    for f in db
+        .files
+        .iter()
+        .filter(|f| f.name.ends_with("(VisualItem).xdb"))
+        .filter(|f| filter.is_none_or(|p| wildcard(p, &f.name)))
+    {
+        let Some(item) = adv_core::dress70::visual_item(&db, &payload, &fixes, f.db_id) else {
+            failed += 1;
+            continue;
+        };
+        let patches = item.texture_patches.and_then(|id| {
+            let lists = adv_core::dress70::texture_patch(&db, &payload, &fixes, id)?;
+            let [female, male, unisex] = lists.map(|list| {
+                list.iter()
+                    .map(|p| serde_json::json!({"rectangle": p.rectangle, "texture": name(p.texture)}))
+                    .collect::<Vec<_>>()
+            });
+            Some(serde_json::json!({"female": female, "male": male, "unisex": unisex}))
+        });
+        let [female, male, unisex] = item.hidden_geosets;
+        items.push(serde_json::json!({
+            "name": f.name,
+            "dressSlot": item.dress_slot,
+            "dressSlotName": adv_core::dress70::slot_name(item.dress_slot),
+            "hiddenGeosets": {"female": female, "male": male, "unisex": unisex},
+            "texturePatchResource": name(item.texture_patches),
+            "texturePatches": patches,
+        }));
+    }
+    if failed > 0 {
+        say!(
+            err,
+            "warning: {failed} VisualItem records could not be read"
+        );
+    }
+    say!(out, "{}", serde_json::Value::Array(items));
+    Ok(0)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn pack_folder(
+    folder: &Path,
+    source: &Path,
+    output: &Path,
+    i_know: bool,
+    out: &mut dyn std::io::Write,
+    _err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
+    let full = std::path::absolute(output).map_err(|e| at(output, &e))?;
+    let lower = full
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    if lower.contains("/data/packs/") && !i_know {
+        return Err(at(
+            output,
+            &"inside a client folder; add --i-know to allow it",
+        ));
+    }
+    let manifest_path = folder.join("manifest.json");
+    let text = std::fs::read_to_string(&manifest_path).map_err(|e| at(&manifest_path, &e))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| at(&manifest_path, &e))?;
+    let entries = manifest["entries"]
+        .as_array()
+        .ok_or_else(|| at(&manifest_path, &"no entries"))?;
+    let mut original = File::open(source).map_err(|e| at(source, &e))?;
+    let directory =
+        adv_core::zipdir::read(&mut original, &Limits::default()).map_err(|e| at(source, &e))?;
+    if directory.records.len() != entries.len() {
+        return Err(at(source, &"not the archive of this manifest"));
+    }
+    let mut replaced = std::collections::HashMap::new();
+    for (i, (record, entry)) in directory.records.iter().zip(entries).enumerate() {
+        if entry["nameHex"].as_str() != Some(hex(&record.name).as_str())
+            || entry["crc32"].as_u64() != Some(u64::from(record.crc32))
+        {
+            return Err(at(source, &"not the archive of this manifest"));
+        }
+        let Some(name) = entry["file"].as_str() else {
+            continue;
+        };
+        let checked = adv_core::vpath::VPath::parse(name, Limits::default().max_path_len)
+            .map_err(|e| at(&manifest_path, &e))?;
+        let path = folder.join("files").join(checked.as_str());
+        let data = std::fs::read(&path).map_err(|e| at(&path, &e))?;
+        if !adv_core::pack::unchanged(record, &data) {
+            replaced.insert(i, data);
+        }
+    }
+    let target = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)
+        .map_err(|e| at(output, &e))?;
+    let mut writer = std::io::BufWriter::new(target);
+    let result = adv_core::pack::pack(&mut original, &replaced, &mut writer)
+        .and_then(|()| Ok(std::io::Write::flush(&mut writer)?));
+    if let Err(e) = result {
+        drop(writer);
+        let _ = std::fs::remove_file(output);
+        return Err(at(output, &e));
+    }
+    say!(
+        out,
+        "Entries: {}, changed: {}",
+        entries.len(),
+        replaced.len()
+    );
+    Ok(0)
+}
+
+/// Entries are written with the ZIP layer removed and the inner zlib layer kept.
+fn extract_all(
+    path: &Path,
+    output: &Path,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let mut file = File::open(path).map_err(|e| fail(&e))?;
+    let directory = adv_core::zipdir::read(&mut file, &Limits::default()).map_err(|e| fail(&e))?;
+    let mut pak = open(path)?;
+    std::fs::create_dir(output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let files = output.join("files");
+    std::fs::create_dir(&files).map_err(|e| format!("{}: {e}", files.display()))?;
+    let options = ExtractOptions {
+        layer: Layer::Raw,
+        overwrite: false,
+        flat: false,
+    };
+    let list: Vec<Entry> = pak.entries().to_vec();
+    let mut written = std::collections::HashMap::new();
+    for e in &list {
+        match extract_entry(&mut pak, e, &files, options) {
+            Ok(Outcome::Written { path: target, .. }) => {
+                let relative = target.strip_prefix(&files).unwrap_or(&target);
+                let relative = relative.to_string_lossy().replace('\\', "/");
+                written.insert(e.path.as_str().to_owned(), relative);
+            }
+            Ok(Outcome::Exists(p)) => say!(err, "name collision, not written: {}", p.display()),
+            Err(bind) => say!(err, "failed {}: {bind}", e.path),
+        }
+    }
+    warn_skipped(&pak, err);
+    let mut missing = 0usize;
+    let entries: Vec<_> = directory
+        .records
+        .iter()
+        .map(|r| {
+            let name = String::from_utf8_lossy(&r.name);
+            let target = written.get(name.as_ref());
+            if target.is_none() && !name.ends_with('/') {
+                missing += 1;
+            }
+            serde_json::json!({
+                "name": name, "nameHex": hex(&r.name), "file": target,
+                "versionMadeBy": r.version_made_by, "versionNeeded": r.version_needed,
+                "flags": r.flags, "method": r.method, "time": r.time, "date": r.date,
+                "crc32": r.crc32, "compressedSize": r.compressed_size, "size": r.size,
+                "internalAttributes": r.internal_attributes,
+                "externalAttributes": r.external_attributes,
+                "localOffset": r.local_offset, "extraHex": hex(&r.extra),
+                "commentHex": hex(&r.comment), "localExtraHex": hex(&r.local_extra),
+            })
+        })
+        .collect();
+    let manifest = serde_json::json!({
+        "format": 1, "commentHex": hex(&directory.comment), "entries": entries,
+    });
+    let target = output.join("manifest.json");
+    std::fs::write(&target, manifest.to_string())
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    say!(
+        out,
+        "Entries: {}, not written: {missing}",
+        directory.records.len()
+    );
+    Ok(if missing > 0 { 2 } else { 0 })
+}
+
+/// Byte-for-byte comparison that reports the first differing offset, or `None` when the
+/// files are equal. Files of different length are compared over the common prefix first,
+/// so a real difference is never hidden behind the length difference.
+fn compare_files(a: &Path, b: &Path) -> Result<Option<u64>, String> {
+    let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
+    let mut fa = File::open(a).map_err(|e| at(a, &e))?;
+    let mut fb = File::open(b).map_err(|e| at(b, &e))?;
+    let mut ba = [0u8; 64 * 1024];
+    let mut bb = [0u8; 64 * 1024];
+    let mut offset = 0u64;
+    loop {
+        let na = read_fill(&mut fa, &mut ba).map_err(|e| at(a, &e))?;
+        let nb = read_fill(&mut fb, &mut bb).map_err(|e| at(b, &e))?;
+        let common = na.min(nb);
+        if let Some(d) = ba[..common]
+            .iter()
+            .zip(&bb[..common])
+            .position(|(x, y)| x != y)
+        {
+            return Ok(Some(offset + d as u64));
+        }
+        if na != nb {
+            return Ok(Some(offset + common as u64));
+        }
+        if na == 0 {
+            return Ok(None);
+        }
+        offset += na as u64;
+    }
+}
+
+fn read_fill<R: Read>(r: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match r.read(&mut buf[filled..])? {
+            0 => break,
+            n => filled += n,
+        }
+    }
+    Ok(filled)
+}
+
+/// Runs `extract-all` and `pack` on a copy of `path` and compares the result byte for byte.
+/// The original is never modified: everything happens under a temporary folder (or `keep`).
+fn verify_roundtrip(
+    path: &Path,
+    keep: Option<&Path>,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("archive.pak")
+        .to_owned();
+    let stamp = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    };
+    let work = match keep {
+        Some(dir) => {
+            let dir = dir.join(format!("{name}.rt-{}-{}", std::process::id(), stamp()));
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            dir
+        }
+        // the same stamping as --keep: a crashed run must not block the next one
+        None => std::env::temp_dir().join(format!(
+            "adv-roundtrip-{name}-{}-{}",
+            std::process::id(),
+            stamp()
+        )),
+    };
+    let copy = work.join(&name);
+    let folder = work.join("out");
+    let packed = work.join("repacked.pak");
+    let cleanup = |work: &Path, keep: Option<&Path>| {
+        if keep.is_none() {
+            let _ = std::fs::remove_dir_all(work);
+        }
+    };
+    std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    std::fs::copy(path, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
+    // a hard error also keeps the work files; the report below says where they are
+    let outcome = (|| -> Result<u8, String> {
+        let extracted = extract_all(&copy, &folder, out, err)?;
+        let packed_code = pack_folder(&folder, &copy, &packed, true, out, err)?;
+        match (extracted, packed_code) {
+            (0, 0) => match compare_files(&copy, &packed) {
+                Ok(None) => {
+                    let entries = File::open(&copy)
+                        .ok()
+                        .and_then(|mut f| adv_core::zipdir::read(&mut f, &Limits::default()).ok())
+                        .map_or(0, |d| d.records.len());
+                    say!(out, "Round trip OK: {entries} entries, output identical");
+                    Ok(0u8)
+                }
+                Ok(Some(offset)) => {
+                    say!(out, "Round trip DIFFERS: first difference at byte {offset}");
+                    for line in difference_report(&folder.join("manifest.json"), &copy, offset) {
+                        say!(out, "  {line}");
+                    }
+                    Ok(2u8)
+                }
+                Err(e) => Err(e),
+            },
+            // extract-all or pack already reported what went wrong; do not hide it behind "identical"
+            (a, b) => {
+                say!(
+                    out,
+                    "Round trip INCOMPLETE: extract-all exit {a}, pack exit {b}; \
+                     the byte comparison was skipped"
+                );
+                Ok(2u8)
+            }
+        }
+    })();
+    match &outcome {
+        Ok(0) if keep.is_none() => cleanup(&work, keep),
+        _ => say!(out, "Work files kept: {}", work.display()),
+    }
+    outcome
+}
+
+/// Where a byte offset sits in an archive: inside one entry span (with the entry name), or
+/// in the central directory or end record that `pack` writes anew.
+fn locate_difference(source: &Path, offset: u64) -> (&'static str, Option<String>) {
+    let unavailable = "archive; details unavailable";
+    let Ok(mut file) = File::open(source) else {
+        return (unavailable, None);
+    };
+    let Ok(directory) = adv_core::zipdir::read(&mut file, &Limits::default()) else {
+        return (unavailable, None);
+    };
+    let len = std::fs::metadata(source).map_or(0, |m| m.len());
+    let end_len = 22 + directory.comment.len() as u64;
+    let end_at = len.saturating_sub(end_len);
+    if file.seek(SeekFrom::Start(end_at + 16)).is_ok() {
+        let mut word = [0u8; 4];
+        if file.read_exact(&mut word).is_ok() {
+            let directory_at = u64::from(u32::from_le_bytes(word));
+            if offset >= directory_at {
+                return ("central directory or end record, not in any entry", None);
+            }
+            let mut order: Vec<usize> = (0..directory.records.len()).collect();
+            order.sort_by_key(|&i| directory.records[i].local_offset);
+            for (n, &i) in order.iter().enumerate() {
+                let start = u64::from(directory.records[i].local_offset);
+                let next = order.get(n + 1).map_or(directory_at, |&j| {
+                    u64::from(directory.records[j].local_offset)
+                });
+                if offset >= start && offset < next {
+                    let name = String::from_utf8_lossy(&directory.records[i].name);
+                    return ("entry span", Some(name.into_owned()));
+                }
+            }
+        }
+    }
+    ("entry data area", None)
+}
+
+/// Explanation lines for a byte difference found by `verify-roundtrip`: which area holds the
+/// first differing byte, and whether `pack` had to rewrite any entry. When no entry differs,
+/// the difference is structural: a field that `pack` rebuilds, not entry content.
+fn difference_report(manifest: &Path, source: &Path, offset: u64) -> Vec<String> {
+    let (region, entry) = locate_difference(source, offset);
+    let mut lines = vec![match entry {
+        Some(name) => format!("first difference is inside entry: {name} ({region})"),
+        None => format!("first difference is in the {region}"),
+    }];
+    let unavailable = |lines: &mut Vec<String>| {
+        lines.push(
+            "manifest.json is unreadable; whether pack rewrote an entry cannot be listed"
+                .to_owned(),
+        );
+    };
+    let Ok(text) = std::fs::read_to_string(manifest) else {
+        unavailable(&mut lines);
+        return lines;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        unavailable(&mut lines);
+        return lines;
+    };
+    let Some(entries) = value["entries"].as_array() else {
+        unavailable(&mut lines);
+        return lines;
+    };
+    let Ok(mut original) = File::open(source) else {
+        return lines;
+    };
+    let Ok(directory) = adv_core::zipdir::read(&mut original, &Limits::default()) else {
+        return lines;
+    };
+    let mut rewritten = 0usize;
+    for (i, entry) in entries.iter().enumerate() {
+        let Some(record) = directory.records.get(i) else {
+            continue;
+        };
+        let Some(name) = entry["file"].as_str() else {
+            continue;
+        };
+        let data = std::fs::read(
+            manifest
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join("files")
+                .join(name),
+        );
+        if let Ok(d) = data
+            && !adv_core::pack::unchanged(record, &d)
+        {
+            lines.push(format!("rewritten entry: {name}"));
+            rewritten += 1;
+        }
+    }
+    if rewritten == 0 {
+        lines.push(
+            "no entry content differs; the difference is in fields pack writes anew".to_owned(),
+        );
+    }
+    lines
+}
+
+fn open(path: &Path) -> Result<PakArchive<BufReader<File>>, String> {
+    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    PakArchive::open(BufReader::new(file), Limits::default())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn selected<'a>(pak: &'a PakArchive<BufReader<File>>, filter: Option<&str>) -> Vec<&'a Entry> {
+    pak.entries()
+        .iter()
+        .filter(|e| filter.is_none_or(|f| wildcard(f, e.path.as_str())))
+        .collect()
+}
+
+fn print_tree(
+    node: &adv_core::browse::Node,
+    depth: usize,
+    indent: usize,
+    out: &mut dyn std::io::Write,
+) {
+    let pad = "  ".repeat(indent);
+    for (name, child) in &node.dirs {
+        say!(out, "{pad}{name}/  ({} files)", child.total_files());
+        if depth > 1 {
+            print_tree(child, depth - 1, indent + 1, out);
+        }
+    }
+    for name in node.files.keys() {
+        say!(
+            out,
+            "{pad}{name}  [{}]",
+            adv_core::browse::classify(name, &[]).name()
+        );
+    }
+}
+
+fn warn_skipped(pak: &PakArchive<BufReader<File>>, err: &mut dyn std::io::Write) {
+    for s in pak.skipped() {
+        say!(err, "skipped {:?}: {}", s.name, s.reason);
+    }
+}
+
+/// Runs a subcommand and returns the process exit code.
+pub fn run(
+    command: Command,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    match command {
+        Command::Info { pak: path, json } => {
+            let pak = open(&path)?;
+            let total: u64 = pak.entries().iter().map(|e| e.size).sum();
+            if json {
+                let doc = serde_json::json!({
+                    "schema": 1,
+                    "file": path.display().to_string(),
+                    "entries": pak.entries().len(),
+                    "total_size": total,
+                    "skipped": pak.skipped().iter().map(|s| serde_json::json!({"name": s.name, "reason": s.reason})).collect::<Vec<_>>(),
+                });
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+                return Ok(u8::from(!pak.skipped().is_empty()) * 2);
+            }
+            say!(out, "File: {}", path.display());
+            say!(out, "Entries: {}", pak.entries().len());
+            say!(out, "Total size: {total} bytes");
+            say!(out, "Skipped: {}", pak.skipped().len());
+            warn_skipped(&pak, err);
+            // The same code as `--json`: skipped entries make the result partial.
+            Ok(u8::from(!pak.skipped().is_empty()) * 2)
+        }
+        Command::Tree {
+            pak: path,
+            dir,
+            depth,
+        } => {
+            let pak = open(&path)?;
+            let tree = adv_core::browse::build_tree(pak.entries());
+            let node = tree
+                .dir(&dir)
+                .ok_or_else(|| format!("no such directory in the archive: {dir:?}"))?;
+            print_tree(node, depth, 0, out);
+            warn_skipped(&pak, err);
+            Ok(0)
+        }
+        Command::List {
+            pak: path,
+            filter,
+            long,
+            sort,
+            json,
+        } => {
+            let pak = open(&path)?;
+            let mut list = selected(&pak, filter.as_deref());
+            match sort.as_str() {
+                "name" => list.sort_by(|a, b| a.path.as_str().cmp(b.path.as_str())),
+                "size" => list.sort_by_key(|e| std::cmp::Reverse(e.size)),
+                other => return Err(format!("unknown sort order {other:?}, use name or size")),
+            }
+            if json {
+                let rows: Vec<_> = list
+                    .iter()
+                    .map(|e| {
+                        serde_json::json!({
+                            "path": e.path.as_str(),
+                            "size": e.size,
+                            "packed": e.packed_size,
+                            "crc32": format!("{:08X}", e.crc32),
+                            "method": format!("{:?}", e.method),
+                        })
+                    })
+                    .collect();
+                let doc = serde_json::json!({"schema": 1, "pack": path.display().to_string(), "entries": rows});
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+                return Ok(0);
+            }
+            for e in list {
+                if long {
+                    say!(
+                        out,
+                        "{:>12} {:>12} {:08X} {:?} {}",
+                        e.size,
+                        e.packed_size,
+                        e.crc32,
+                        e.method,
+                        e.path
+                    );
+                } else {
+                    say!(out, "{}", e.path);
+                }
+            }
+            warn_skipped(&pak, err);
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Info { file },
+        } => {
+            let (payload, db) = load_db(&file)?;
+            let hex: String = db.version.iter().map(|b| format!("{b:02X}")).collect();
+            say!(out, "Version buffer: {hex}");
+            say!(out, "Inflated size: {} bytes", payload.len());
+            say!(out, "Named resources: {}", db.files.len());
+            say!(out, "Data image: {} bytes", db.data.len());
+            say!(out, "Pointer fixes: {}", db.fix_count);
+            say!(out, "Referenced paks: {}", db.packs.len());
+            say!(out, "Struct types ({}):", db.structs.len());
+            for s in &db.structs {
+                say!(out, "  {s}");
+            }
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Sound { file, filter },
+        } => {
+            let limits = Limits::default();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            let at = |e: adv_core::Error| format!("{}: {e}", file.display());
+            let db = adv_core::db32::parse(&payload, &limits).map_err(at)?;
+            let fixes = adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(at)?;
+            let pick = |n: &str| filter.as_deref().is_none_or(|p| wildcard(p, n));
+            for (name, p) in adv_core::soundbind::all_projects(&db, &payload, &fixes, &limits)
+                .map_err(at)?
+                .iter()
+                .filter(|(n, _)| pick(n))
+            {
+                say!(out, "{name}\n  events: {}", p.events_file);
+                for b in &p.banks {
+                    say!(out, "  bank: {b}");
+                }
+            }
+            for (name, c) in adv_core::soundbind::all_characters(&db, &payload, &fixes, &limits)
+                .map_err(at)?
+                .iter()
+                .filter(|(n, _)| pick(n))
+            {
+                say!(
+                    out,
+                    "{name}\n  project: {}",
+                    c.project.as_deref().unwrap_or("-")
+                );
+                for e in &c.events {
+                    say!(
+                        out,
+                        "  {} [{}] {}",
+                        e.event,
+                        e.kind,
+                        e.project.as_deref().unwrap_or("-")
+                    );
+                }
+            }
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::VisualItem { file, filter },
+        } => visual_items(&file, filter.as_deref(), out, err),
+        Command::Db {
+            command: DbCommand::Geometry { file, filter },
+        } => {
+            let limits = Limits::default();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            let at = |e: adv_core::Error| format!("{}: {e}", file.display());
+            let db = adv_core::db32::parse(&payload, &limits).map_err(at)?;
+            if !db.is_7_0 {
+                return Err(format!(
+                    "{}: only the 7.0 database is supported",
+                    file.display()
+                ));
+            }
+            let fixes = adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(at)?;
+            let fixes = adv_core::material::FixIndex::new(&fixes);
+            let names: std::collections::HashMap<u64, &str> = db
+                .files
+                .iter()
+                .map(|f| (f.db_id, f.name.as_str()))
+                .collect();
+            let aabb = |b: adv_core::geom70::Aabb| serde_json::json!({"center": b.center, "extents": b.extents});
+            let mut items = Vec::new();
+            let mut failed = 0usize;
+            for f in db
+                .files
+                .iter()
+                .filter(|f| f.name.ends_with("(Geometry).xdb"))
+                .filter(|f| filter.as_deref().is_none_or(|p| wildcard(p, &f.name)))
+            {
+                let Some(g) = adv_core::geom70::read(&db, &payload, &fixes, f.db_id) else {
+                    failed += 1;
+                    continue;
+                };
+                let joints: Vec<_> = g
+                    .joints
+                    .iter()
+                    .map(|j| serde_json::json!({"id": j.id, "name": j.name, "scale": j.scale}))
+                    .collect();
+                let elements: Vec<_> = g
+                    .elements
+                    .iter()
+                    .map(|e| {
+                        let lods = e.lods.as_ref().map(|lods| {
+                            lods.iter()
+                                .map(|l| serde_json::json!({
+                                    "indexBufferBegin": l.index.0, "indexBufferEnd": l.index.1,
+                                    "vertexBufferBegin": l.vertex.0, "vertexBufferEnd": l.vertex.1,
+                                }))
+                                .collect::<Vec<_>>()
+                        });
+                        serde_json::json!({
+                            "name": e.name, "materialName": e.material_name,
+                            "diffuseTexture": e.diffuse.and_then(|id| names.get(&id)),
+                            "lods": lods,
+                        })
+                    })
+                    .collect();
+                items.push(serde_json::json!({
+                    "name": f.name, "aabb": aabb(g.aabb), "geometryBox": aabb(g.geometry_box),
+                    "joints": joints, "modelElements": elements,
+                }));
+            }
+            if failed > 0 {
+                say!(err, "warning: {failed} Geometry records could not be read");
+            }
+            say!(out, "{}", serde_json::Value::Array(items));
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Texture { file, filter },
+        } => {
+            let limits = Limits::default();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            let db = adv_core::db32::parse(&payload, &limits)
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            if !db.is_7_0 {
+                return Err(format!(
+                    "{}: only the 7.0 database is supported",
+                    file.display()
+                ));
+            }
+            let items: Vec<_> = db
+                .files
+                .iter()
+                .filter(|f| f.name.ends_with("(Texture).xdb"))
+                .filter(|f| filter.as_deref().is_none_or(|p| wildcard(p, &f.name)))
+                .filter_map(|f| Some((f, db.texture_record_7_0(&payload, f.db_id)?)))
+                .map(|(f, t)| {
+                    serde_json::json!({
+                        "name": f.name,
+                        "binaryFile": {"pack": t.binary_file.0, "file": t.binary_file.1},
+                        "binaryFile2": {"pack": t.binary_file2.0, "file": t.binary_file2.1},
+                        "width": t.width, "height": t.height,
+                        "realWidth": t.real_width, "realHeight": t.real_height,
+                        "mipSW": t.mip_sw, "mipsNumber": t.mips_number,
+                        "pool": t.pool, "type": t.element_type,
+                        "sourceFileCRC": t.source_file_crc,
+                        "alphaTex": t.alpha_tex, "atlasPart": t.atlas_part,
+                        "disableLODControl": t.disable_lod_control,
+                        "generateMipChain": t.generate_mip_chain, "wrap": t.wrap,
+                    })
+                })
+                .collect();
+            say!(out, "{}", serde_json::Value::Array(items));
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Packs { file },
+        } => {
+            let (_, db) = load_db(&file)?;
+            for p in &db.packs {
+                say!(out, "{p}");
+            }
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::List { file, filter, json },
+        } => {
+            let (payload, db) = load_db(&file)?;
+            let types = db.type_tags(&payload);
+            let rows: Vec<_> = db
+                .files
+                .iter()
+                .filter(|f| filter.as_deref().is_none_or(|p| wildcard(p, &f.name)))
+                .collect();
+            if json {
+                let items: Vec<_> = rows
+                    .iter()
+                    .map(|f| serde_json::json!({"db_id": f.db_id, "struct": types.get(&f.db_id), "name": f.name}))
+                    .collect();
+                let doc = serde_json::json!({"schema": 1, "resources": items});
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                for f in rows {
+                    say!(
+                        out,
+                        "{:>12}  {:<24} {}",
+                        f.db_id,
+                        types.get(&f.db_id).copied().unwrap_or("?"),
+                        f.name
+                    );
+                }
+            }
+            Ok(0)
+        }
+        Command::Blobs { file } => {
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let data = adv_core::geometry::inflate(&raw, &Limits::default())
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            let blobs = adv_core::blob::parse_blobs(&data)
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            say!(out, "id\toffset\tsize");
+            for b in blobs {
+                say!(out, "{}\t{}\t{}", b.id, b.offset, b.size);
+            }
+            Ok(0)
+        }
+        Command::Doctor { path, json } => {
+            let checks = adv_session::doctor::run(&path);
+            if json {
+                let doc = serde_json::json!({"schema":1,"path":path.display().to_string(),
+                    "checks":checks.iter().map(|c| serde_json::json!({
+                        "check":c.name,"status":c.status.name(),"message":c.message})).collect::<Vec<_>>()});
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                for c in &checks {
+                    say!(out, "{:<5} {:>12}  {}", c.status.name(), c.name, c.message);
+                }
+            }
+            let failed = checks
+                .iter()
+                .any(|c| c.status == adv_session::doctor::Status::Fail);
+            Ok(u8::from(failed) * 2)
+        }
+        Command::Bev {
+            file,
+            json,
+            unpack,
+            overwrite,
+        } => {
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let limits = Limits::default();
+            let fail = |e: adv_core::error::Error| format!("{}: {e}", file.display());
+            if let Some(out) = &unpack {
+                refuse_existing(out, overwrite)?;
+                let data = adv_core::bev::unpack(&raw, &limits).map_err(fail)?;
+                let mut f = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(!overwrite)
+                    .truncate(overwrite)
+                    .open(out)
+                    .map_err(|e| format!("{}: {e}", out.display()))?;
+                std::io::Write::write_all(&mut f, &data).map_err(|e| e.to_string())?;
+                say!(err, "{} bytes written to {}", data.len(), out.display());
+            }
+            let b = adv_core::bev::parse(&raw, &limits).map_err(fail)?;
+            let event_details: Vec<serde_json::Value> = if adv_core::fev1::is_fev1(&raw, &limits) {
+                adv_core::fev1::parse(&raw, &limits)
+                    .map_err(fail)?
+                    .groups
+                    .iter()
+                    .flat_map(adv_core::fev1::EventGroup::events_with_paths)
+                    .map(|(path, e)| {
+                        let details = e.details.as_ref().map(|d| {
+                            serde_json::json!({
+                                "volume": d.volume,
+                                "pitch": d.pitch,
+                                "priority": d.priority,
+                                "maxPlaybacks": d.max_playbacks,
+                                "mode": d.mode,
+                                "minDistance": d.min_distance,
+                                "maxDistance": d.max_distance,
+                                "layers": d.layers,
+                            })
+                        });
+                        serde_json::json!({
+                            "path": path,
+                            "category": e.category,
+                            "details": details,
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if json {
+                let doc = serde_json::json!({
+                    "version": b.version,
+                    "project": b.project,
+                    "languages": b.languages,
+                    "waveBanks": b.banks,
+                    "categories": b.categories,
+                    "names": b.strings,
+                    "waves": b.waves,
+                    "events": event_details,
+                    "soundDefs": b.sound_defs.iter().map(|d| serde_json::json!({
+                        "name": d.name,
+                        "mode": d.mode,
+                        "entries": d.entries.iter().map(|e| match e {
+                            adv_core::fev1::PlaylistEntry::Wave(w) => serde_json::json!({
+                                "type": "wave", "weight": w.weight, "file": w.file,
+                                "bank": w.bank, "index": w.index, "length": w.length,
+                            }),
+                            adv_core::fev1::PlaylistEntry::Silence { weight } => {
+                                serde_json::json!({ "type": "pause", "weight": weight })
+                            }
+                        }).collect::<Vec<_>>(),
+                    })).collect::<Vec<_>>(),
+                });
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                say!(out, "Project: {}", b.project);
+                say!(out, "Format version: 0x{:08X}", b.version);
+                if !b.languages.is_empty() {
+                    say!(out, "Languages: {}", b.languages.join(", "));
+                }
+                for (title, items) in [
+                    ("Wave banks", &b.banks),
+                    ("Categories", &b.categories),
+                    ("Events", &b.events),
+                    ("Names", &b.strings),
+                    ("Wave files", &b.waves),
+                ] {
+                    if !items.is_empty() {
+                        say!(out, "{title} ({}):", items.len());
+                        for i in items {
+                            say!(out, "  {i}");
+                        }
+                    }
+                }
+                if !b.sound_defs.is_empty() {
+                    say!(out, "Sound definitions ({}):", b.sound_defs.len());
+                    for line in adv_core::bev::sound_def_lines(&b.sound_defs) {
+                        say!(out, "  {line}");
+                    }
+                }
+            }
+            Ok(0)
+        }
+        Command::Anim { file, json } => {
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let data = adv_core::geometry::inflate(&raw, &Limits::default())
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            let fail = |e: adv_core::error::Error| format!("{}: {e}", file.display());
+            let info = adv_core::animation::parse(&data).map_err(fail)?;
+            let names = adv_core::animation::bone_names(&data).map_err(fail)?;
+            let materials = adv_core::animation::material_tracks(&data).map_err(fail)?;
+            if json {
+                let doc = serde_json::json!({
+                    "fps": info.fps,
+                    "frames": info.frames,
+                    "seconds": info.seconds(),
+                    "bones": names,
+                    "materials": materials.iter().map(|m| serde_json::json!({
+                        "name": m.name,
+                        "transparency": m.has_transparency,
+                        "translateU": m.has_translate_u,
+                        "translateV": m.has_translate_v,
+                    })).collect::<Vec<_>>(),
+                });
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                say!(out, "Frame rate: {} per second", info.fps);
+                say!(out, "Frames: {} ({:.2} s)", info.frames, info.seconds());
+                say!(out, "Bones: {}", names.len());
+                for (i, n) in names.iter().enumerate() {
+                    say!(out, "  {i:3} {n}");
+                }
+                say!(out, "Material tracks: {}", materials.len());
+                for m in &materials {
+                    let mut ch = Vec::new();
+                    if m.has_transparency {
+                        ch.push("transparency");
+                    }
+                    if m.has_translate_u {
+                        ch.push("U shift");
+                    }
+                    if m.has_translate_v {
+                        ch.push("V shift");
+                    }
+                    say!(out, "  {}  ({})", m.name, ch.join(", "));
+                }
+            }
+            Ok(0)
+        }
+        Command::Geom { command } => {
+            let (file, stride) = match &command {
+                GeomCommand::Info { file, stride }
+                | GeomCommand::Obj { file, stride, .. }
+                | GeomCommand::Glb { file, stride, .. } => (file.clone(), *stride),
+            };
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let data = adv_core::geometry::inflate(&raw, &Limits::default())
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            let g = adv_core::geometry::parse(&data, stride)
+                .map_err(|e| format!("{}: {e}", file.display()))?;
+            match command {
+                GeomCommand::Info { .. } => {
+                    say!(
+                        out,
+                        "Vertices: {} (stride {} bytes)\nTriangles: {}\nBlock after the indices: {} bytes",
+                        g.vertex_data.len() / g.stride,
+                        g.stride,
+                        g.indices.len() / 3,
+                        g.tail_block
+                    );
+                    if let Ok(sk) = g.skeleton() {
+                        say!(out, "Bones: {}", sk.bones.len());
+                        for (i, b) in sk.bones.iter().enumerate() {
+                            let parent = b
+                                .parent
+                                .map_or_else(|| "-".to_owned(), |p| sk.bones[p].name.clone());
+                            say!(out, "  {i:3} {}  (parent: {parent})", b.name);
+                        }
+                    }
+                    if let Some(skin) = g.skin() {
+                        let used = skin.iter().filter(|s| s.bones[0].is_some()).count();
+                        say!(out, "Vertices with bone weights: {used} of {}", skin.len());
+                    }
+                }
+                GeomCommand::Glb {
+                    output,
+                    anim,
+                    overwrite,
+                    ..
+                } => {
+                    refuse_existing(&output, overwrite)?;
+                    let glb = if let Some(a) = anim {
+                        let raw = std::fs::read(&a).map_err(|e| format!("{}: {e}", a.display()))?;
+                        let data = adv_core::geometry::inflate(&raw, &Limits::default())
+                            .map_err(|e| format!("{}: {e}", a.display()))?;
+                        let clip = adv_core::animation::decode(&data)
+                            .map_err(|e| format!("{}: {e}", a.display()))?;
+                        let name = a.file_name().map_or_else(
+                            || "clip".to_owned(),
+                            |n| n.to_string_lossy().into_owned(),
+                        );
+                        g.to_glb_animated(&clip, &name)
+                    } else {
+                        g.to_glb()
+                    }
+                    .map_err(|e| format!("{}: {e}", file.display()))?;
+                    std::fs::write(&output, glb)
+                        .map_err(|e| format!("{}: {e}", output.display()))?;
+                    say!(out, "Wrote {}", output.display());
+                }
+                GeomCommand::Obj {
+                    output, overwrite, ..
+                } => {
+                    refuse_existing(&output, overwrite)?;
+                    let name = file
+                        .file_name()
+                        .map_or_else(|| "model".to_owned(), |n| n.to_string_lossy().into_owned());
+                    std::fs::write(&output, g.to_obj(&name))
+                        .map_err(|e| format!("{}: {e}", output.display()))?;
+                    say!(out, "Wrote {}", output.display());
+                }
+            }
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Find { paths, output },
+        } => {
+            let mut paks: Vec<PathBuf> = Vec::new();
+            for p in &paths {
+                if p.is_dir() {
+                    let rd = std::fs::read_dir(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                    paks.extend(
+                        rd.filter_map(Result::ok).map(|e| e.path()).filter(|f| {
+                            f.extension().is_some_and(|x| x.eq_ignore_ascii_case("pak"))
+                        }),
+                    );
+                } else {
+                    paks.push(p.clone());
+                }
+            }
+            paks.sort();
+            let limits = Limits::default();
+            let mut found = 0usize;
+            for pak in &paks {
+                let Ok(f) = File::open(pak) else {
+                    say!(err, "warning: cannot open {}", pak.display());
+                    continue;
+                };
+                let Ok(mut arc) = PakArchive::open(BufReader::new(f), limits) else {
+                    say!(err, "warning: not a readable archive: {}", pak.display());
+                    continue;
+                };
+                let entries = arc.entries().to_vec();
+                for e in entries {
+                    let name = e.path.to_string();
+                    let leaf = name.rsplit('/').next().unwrap_or(&name);
+                    if !leaf.to_lowercase().ends_with(".bin") || leaf.contains('(') {
+                        continue;
+                    }
+                    let Ok((data, _)) = arc.read(&e, Layer::Raw) else {
+                        continue;
+                    };
+                    let Some(ident) = adv_core::version::identify(&data) else {
+                        continue;
+                    };
+                    found += 1;
+                    let hex = ident.hex();
+                    let client = ident.client();
+                    let pak_name = pak
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    say!(out, "{pak_name}\t{name}\t{}\t{hex}\t{client}", e.size);
+                    if let Some(out) = &output {
+                        let stem = pak
+                            .file_stem()
+                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        let dir = out.join(&stem);
+                        std::fs::create_dir_all(&dir)
+                            .map_err(|er| format!("{}: {er}", dir.display()))?;
+                        let target = dir.join(name.replace('/', "_"));
+                        std::fs::write(&target, &data)
+                            .map_err(|er| format!("{}: {er}", target.display()))?;
+                    }
+                }
+            }
+            say!(err, "{found} database(s) in {} pak file(s)", paks.len());
+            Ok(0)
+        }
+        Command::Db {
+            command: DbCommand::Textures { file, filter, json },
+        } => {
+            let (payload, db) = load_db(&file)?;
+            let types = db.type_tags(&payload);
+            let names: std::collections::HashMap<u64, &str> = db
+                .files
+                .iter()
+                .map(|f| (f.db_id, f.name.as_str()))
+                .collect();
+            let mut rows: Vec<(adv_core::db::TextureRecord, Option<&str>)> = types
+                .iter()
+                .filter(|(_, s)| **s == "Texture")
+                .filter_map(|(id, _)| db.texture_record(&payload, *id))
+                .map(|r| (r, names.get(&r.db_id).copied()))
+                .filter(|(_, n)| match (&filter, n) {
+                    (None, _) => true,
+                    (Some(p), Some(n)) => wildcard(p, n),
+                    (Some(_), None) => false,
+                })
+                .collect();
+            rows.sort_by_key(|(r, _)| r.db_id);
+            if json {
+                let items: Vec<_> = rows
+                    .iter()
+                    .map(|(r, n)| {
+                        serde_json::json!({"db_id": r.db_id, "name": n, "type": r.kind,
+                            "width": r.width, "height": r.height, "mips": r.mips})
+                    })
+                    .collect();
+                let doc = serde_json::json!({"schema": 1, "textures": items});
+                say!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                for (r, n) in rows {
+                    say!(
+                        out,
+                        "{:>12}  {:>5}x{:<5} type {} mips {}  {}",
+                        r.db_id,
+                        r.width,
+                        r.height,
+                        r.kind,
+                        r.mips,
+                        n.unwrap_or("-")
+                    );
+                }
+            }
+            Ok(0)
+        }
+        Command::Audio {
+            command: AudioCommand::Scan { folder, json },
+        } => audio_scan(&folder, json, out, err),
+        Command::Audio {
+            command: AudioCommand::List { file },
+        } => {
+            let bank = load_bank(&file)?;
+            let codec = if bank.fsb4 {
+                // FSB4 stores sample flags here, not an FSB5 codec number.
+                bank.mode.to_string()
+            } else {
+                format!("{} ({})", bank.mode, adv_core::fsb::codec_name(bank.mode))
+            };
+            say!(
+                out,
+                "Streams: {} ({} version {}, codec mode {})",
+                bank.streams.len(),
+                if bank.fsb4 { "FSB4" } else { "FSB5" },
+                bank.version,
+                codec
+            );
+            for (i, s) in bank.streams.iter().enumerate() {
+                let rate = s.frequency.map_or("?".to_owned(), |f| f.to_string());
+                let secs = s.seconds().map_or("?".to_owned(), |v| format!("{v:.2}"));
+                say!(
+                    out,
+                    "{:>4}  {rate:>6} Hz  {}ch  {secs:>8} s  {}",
+                    i + 1,
+                    s.channels,
+                    s.name
+                );
+            }
+            Ok(0)
+        }
+        Command::Audio {
+            command:
+                AudioCommand::Export {
+                    file,
+                    output,
+                    overwrite,
+                    vgmstream,
+                    format,
+                },
+        } => {
+            let bytes = unwrap_bank_file(&file)?;
+            std::fs::create_dir_all(&output).map_err(|e| format!("{}: {e}", output.display()))?;
+            let external =
+                vgmstream.or_else(|| std::env::var_os("ADV_VGMSTREAM").map(PathBuf::from));
+            if external.is_some() && format == AudioFormat::Mp3 {
+                return Err("--format mp3 works with the built-in decoder only".to_owned());
+            }
+            let Some(tool) = external else {
+                let bank = parse_bank(&bytes, &Limits::default()).map_err(|e| e.to_string())?;
+                let (mut done, mut failed, mut skipped) = (0usize, 0usize, 0usize);
+                for (i, s) in bank.streams.iter().enumerate() {
+                    let safe: String = s
+                        .name
+                        .chars()
+                        .map(|c| {
+                            if c.is_control() || "/\\:*?\"<>|".contains(c) {
+                                '_'
+                            } else {
+                                c
+                            }
+                        })
+                        .collect();
+                    let ext = if format == AudioFormat::Mp3 {
+                        "mp3"
+                    } else {
+                        "wav"
+                    };
+                    let target = output.join(format!("{safe}_{}.{ext}", i + 1));
+                    if !overwrite && target.symlink_metadata().is_ok() {
+                        say!(err, "exists, skipped: {}", target.display());
+                        skipped += 1;
+                        continue;
+                    }
+                    let encoded = bank.decode(&bytes, i).and_then(|pcm| {
+                        if format == AudioFormat::Mp3 {
+                            pcm.to_mp3()
+                        } else {
+                            Ok(pcm.to_wav())
+                        }
+                    });
+                    match encoded {
+                        Ok(data) => {
+                            std::fs::write(&target, data)
+                                .map_err(|e| format!("{}: {e}", target.display()))?;
+                            done += 1;
+                        }
+                        Err(e) => {
+                            say!(err, "stream {} ({}): {e}", i + 1, s.name);
+                            failed += 1;
+                        }
+                    }
+                }
+                say!(
+                    out,
+                    "Decoded {done} stream(s){} to {}",
+                    if skipped > 0 {
+                        format!(", {skipped} existing kept")
+                    } else {
+                        String::new()
+                    },
+                    output.display()
+                );
+                return Ok(u8::from(failed > 0));
+            };
+            // vgmstream reads a plain .fsb, so a .bsb is inflated into a temporary file.
+            let tmp = output.join(".adv-bank.tmp.fsb");
+            std::fs::write(&tmp, &bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
+            let result = std::process::Command::new(&tool)
+                .current_dir(&output)
+                .args(["-S", "0", "-o", "?n_?s.wav"])
+                .arg(".adv-bank.tmp.fsb")
+                .stdout(std::process::Stdio::null())
+                .status();
+            let _ = std::fs::remove_file(&tmp);
+            match result {
+                Ok(s) if s.success() => {
+                    say!(
+                        out,
+                        "Decoded {} stream(s) to {}",
+                        parse_bank(&bytes, &Limits::default()).map_or(0, |b| b.streams.len()),
+                        output.display()
+                    );
+                    Ok(0)
+                }
+                Ok(s) => Err(format!("{} failed with {s}", tool.display())),
+                Err(e) => Err(format!(
+                    "cannot run {}: {e}. Install vgmstream-cli and pass --vgmstream <path> or set ADV_VGMSTREAM",
+                    tool.display()
+                )),
+            }
+        }
+        Command::Tex {
+            command: TexCommand::Info { file },
+        } => {
+            let levels = load_texture(&file)?;
+            say!(out, "Levels: {}", levels.len());
+            for l in &levels {
+                say!(out, "  mip {:>2}: {} bytes", l.id, l.data.len());
+            }
+            if let Some(g) = adv_core::texheur::guess(&levels, None) {
+                let (w, h) = g.size();
+                say!(
+                    out,
+                    "Guess: {w}x{h} {:?} (candidates: {})",
+                    g.format,
+                    g.candidates
+                        .iter()
+                        .map(|(a, b)| format!("{a}x{b}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+            match load_desc(&file) {
+                Ok(d) => say!(
+                    out,
+                    "From .xdb: {}x{} (used {}x{}), {:?}, {} mip(s)",
+                    d.width,
+                    d.height,
+                    d.real_width,
+                    d.real_height,
+                    d.format,
+                    d.mips
+                ),
+                Err(_) => say!(
+                    out,
+                    "No .xdb next to the file: width, height and format must be given with --size and --dxt."
+                ),
+            }
+            Ok(0)
+        }
+        Command::Tex {
+            command:
+                TexCommand::Convert {
+                    file,
+                    size,
+                    dxt,
+                    db,
+                    db_id,
+                    tdb,
+                    index,
+                    crop,
+                    format,
+                    mip,
+                    output,
+                    overwrite,
+                },
+        } => {
+            refuse_existing(&output, overwrite)?;
+            let desc = if size.is_none() || dxt.is_none() || crop {
+                Some(match &db {
+                    Some(d) => desc_from_db(d, &file, db_id)?,
+                    None => match load_desc(&file) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            let lv = load_texture(&file)?;
+                            guess_desc(&file, &lv, tdb.as_deref(), index, dxt, err).ok_or(e)?
+                        }
+                    },
+                })
+            } else {
+                None
+            };
+            let (w, h) = match (&size, &desc) {
+                (Some(s), _) => parse_size(s)?,
+                (None, Some(d)) => (d.width, d.height),
+                (None, None) => unreachable!("description is loaded when size is missing"),
+            };
+            let fmt = match (dxt, &desc) {
+                (Some(1), _) => Dxt::Dxt1,
+                (Some(3), _) => Dxt::Dxt3,
+                (Some(5), _) => Dxt::Dxt5,
+                (Some(_), _) => return Err("--dxt must be 1, 3 or 5".into()),
+                (None, Some(d)) => d.format,
+                (None, None) => unreachable!("description is loaded when dxt is missing"),
+            };
+            let levels = load_texture(&file)?;
+            let bytes = match format.as_str() {
+                "png" => {
+                    let l = match mip {
+                        Some(k) => levels.iter().find(|l| l.id == k),
+                        None => levels.first(),
+                    }
+                    .ok_or("requested mip level is not in the file")?;
+                    let (lw, lh) = level_dims(w, h, l.id);
+                    let mut rgba = decode_dxt(&l.data, lw, lh, fmt).map_err(|e| e.to_string())?;
+                    let (mut ow, mut oh) = (lw, lh);
+                    if let (true, Some(d)) = (crop, &desc) {
+                        let s = l.id.clamp(0, 31) as u32;
+                        ow = (d.real_width >> s).clamp(1, lw);
+                        oh = (d.real_height >> s).clamp(1, lh);
+                        let mut cut = Vec::with_capacity(ow as usize * oh as usize * 4);
+                        for y in 0..oh as usize {
+                            let a = y * lw as usize * 4;
+                            cut.extend_from_slice(&rgba[a..a + ow as usize * 4]);
+                        }
+                        rgba = cut;
+                    }
+                    write_png(ow, oh, &rgba).map_err(|e| e.to_string())?
+                }
+                "dds" => {
+                    let top = levels.first().ok_or("no levels")?.id;
+                    let chain: Vec<&[u8]> = levels
+                        .iter()
+                        .enumerate()
+                        .take_while(|(i, l)| l.id == top + *i as i32)
+                        .map(|(_, l)| l.data.as_slice())
+                        .collect();
+                    let (lw, lh) = level_dims(w, h, top);
+                    write_dds(lw, lh, fmt, &chain).map_err(|e| e.to_string())?
+                }
+                other => return Err(format!("unknown format {other:?}, use png or dds")),
+            };
+            std::fs::write(&output, bytes).map_err(|e| format!("{}: {e}", output.display()))?;
+            Ok(0)
+        }
+        Command::Verify { path } => {
+            let mut files = Vec::new();
+            collect_files(&path, &mut files).map_err(|e| format!("{}: {e}", path.display()))?;
+            files.retain(|f| {
+                f.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pak"))
+            });
+            let (mut ok, mut bad) = (0u64, 0u64);
+            for f in files {
+                let mut pak = match open(&f) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        bad += 1;
+                        say!(err, "{e}");
+                        continue;
+                    }
+                };
+                let list: Vec<Entry> = pak.entries().to_vec();
+                for e in &list {
+                    match pak.read(e, Layer::Raw) {
+                        Ok(_) => ok += 1,
+                        Err(bind) => {
+                            bad += 1;
+                            say!(err, "{}!{}: {bind}", f.display(), e.path);
+                        }
+                    }
+                }
+                bad += pak.skipped().len() as u64;
+            }
+            say!(out, "Verified: {ok}, problems: {bad}");
+            Ok(u8::from(bad > 0))
+        }
+        Command::Loc {
+            command:
+                LocCommand::Dump {
+                    file,
+                    entry,
+                    format,
+                    output,
+                    overwrite,
+                    bom,
+                },
+        } => {
+            let loc = load_loc(&file, entry.as_deref())?;
+            let bytes = render(&loc, &format, bom)?;
+            match output {
+                Some(p) => {
+                    refuse_existing(&p, overwrite)?;
+                    std::fs::write(&p, bytes).map_err(|e| format!("{}: {e}", p.display()))?
+                }
+                None => out.write_all(&bytes).map_err(|e| e.to_string())?,
+            }
+            Ok(0)
+        }
+        Command::Search {
+            path,
+            query,
+            keys,
+            limit,
+        } => {
+            let q = query.to_lowercase();
+            let mut files = Vec::new();
+            collect_files(&path, &mut files).map_err(|e| format!("{}: {e}", path.display()))?;
+            let (mut left, mut problems) = (limit, 0u64);
+            for f in files {
+                if left == 0 {
+                    break;
+                }
+                let ext = f
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let label = f.display().to_string();
+                if ext == "loc" {
+                    match load_loc(&f, None) {
+                        Ok(l) => search_items(&label, &l.items, &q, keys, &mut left, out),
+                        Err(e) => {
+                            problems += 1;
+                            say!(err, "skipped: {e}");
+                        }
+                    }
+                } else if ext == "pak" {
+                    let Ok(pak) = open(&f) else { continue };
+                    let names: Vec<String> = pak
+                        .entries()
+                        .iter()
+                        .filter(|e| e.path.as_str().to_ascii_lowercase().ends_with(".loc"))
+                        .map(|e| e.path.as_str().to_owned())
+                        .collect();
+                    for n in names {
+                        match load_loc(&f, Some(&n)) {
+                            Ok(l) => search_items(
+                                &format!("{label}!{n}"),
+                                &l.items,
+                                &q,
+                                keys,
+                                &mut left,
+                                out,
+                            ),
+                            Err(e) => {
+                                problems += 1;
+                                say!(err, "skipped: {e}");
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(if problems > 0 { 2 } else { 0 })
+        }
+        Command::Pack {
+            folder,
+            source,
+            output,
+            i_know,
+        } => pack_folder(&folder, &source, &output, i_know, out, err),
+        Command::ExtractAll { pak, output } => extract_all(&pak, &output, out, err),
+        Command::VerifyRoundtrip { pak, keep } => verify_roundtrip(&pak, keep.as_deref(), out, err),
+        Command::Extract {
+            pak: path,
+            output,
+            filter,
+            raw,
+            overwrite,
+            flat,
+        } => {
+            let mut pak = open(&path)?;
+            let list: Vec<Entry> = selected(&pak, filter.as_deref())
+                .into_iter()
+                .cloned()
+                .collect();
+            let options = ExtractOptions {
+                layer: if raw { Layer::Raw } else { Layer::Decoded },
+                overwrite,
+                flat,
+            };
+            let (mut done, mut existing, mut failed) = (0u64, 0u64, 0u64);
+            for e in &list {
+                match extract_entry(&mut pak, e, &output, options) {
+                    Ok(Outcome::Written { renamed, .. }) => {
+                        done += 1;
+                        if renamed {
+                            say!(err, "renamed for this platform: {}", e.path);
+                        }
+                    }
+                    Ok(Outcome::Exists(p)) => {
+                        existing += 1;
+                        say!(err, "exists, kept: {}", p.display());
+                    }
+                    Err(bind) => {
+                        failed += 1;
+                        say!(err, "failed {}: {bind}", e.path);
+                    }
+                }
+            }
+            warn_skipped(&pak, err);
+            say!(
+                out,
+                "Extracted: {done}, kept existing: {existing}, failed: {failed}"
+            );
+            let partial = failed > 0 || existing > 0 || !pak.skipped().is_empty();
+            Ok(if partial { 2 } else { 0 })
+        }
+    }
+}
+
+/// Parses `argv` (without the program name) and runs the command, writing the report into
+/// `out` and diagnostics into `err`. This is what the binary calls and what the console of
+/// the Tools tab calls.
+///
+/// # Errors
+/// Propagates the command's own error string.
+pub fn run_args(
+    args: Vec<String>,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    match <Cli as clap::Parser>::try_parse_from(std::iter::once("adv".to_owned()).chain(args)) {
+        Ok(cli) => match cli.command {
+            Some(command) => run(command, out, err),
+            None => Ok(0),
+        },
+        Err(e) => {
+            // `--version` and `--help` arrive here on purpose: they print to stdout and succeed.
+            if matches!(
+                e.kind(),
+                clap::error::ErrorKind::DisplayVersion | clap::error::ErrorKind::DisplayHelp
+            ) {
+                let _ = std::write!(out, "{}", e.render());
+                return Ok(0);
+            }
+            let _ = std::write!(err, "{}", e.render());
+            Ok(2)
+        }
+    }
+}
+
+/// The core version, for the banner of the binary.
+#[must_use]
+pub fn core_version() -> &'static str {
+    adv_core::version()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{compare_files, locate_difference, wildcard};
+    use std::io::Write;
+
+    #[test]
+    fn wildcard_matching() {
+        assert!(wildcard("*.loc", "Bin/pack.rus.LOC"));
+        assert!(wildcard("bin/*", "Bin/a/b"));
+        assert!(wildcard("a*c*e", "abcde"));
+        assert!(!wildcard("*.loc", "a.bin"));
+        assert!(wildcard("*", ""));
+        assert!(!wildcard("a", "ab"));
+    }
+
+    #[test]
+    fn compare_files_finds_the_first_differing_byte() {
+        let dir = tempfile::tempdir().expect("dir");
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        std::fs::write(&a, b"abcdefgh").expect("write");
+        std::fs::write(&b, b"abcdefgh").expect("write");
+        assert_eq!(compare_files(&a, &b).expect("compare"), None);
+        // a difference inside the common prefix is reported, not the prefix end
+        std::fs::write(&b, b"abcXefgh").expect("write");
+        assert_eq!(compare_files(&a, &b).expect("compare"), Some(3));
+        // a difference at byte 3 stays at byte 3 even when the length differs
+        std::fs::write(&b, b"abcXefghijkl").expect("write");
+        assert_eq!(compare_files(&a, &b).expect("compare"), Some(3));
+        // an equal prefix before one file ends: the difference is the common end
+        std::fs::write(&b, b"abcdefghXYZ").expect("write");
+        assert_eq!(compare_files(&a, &b).expect("compare"), Some(8));
+        // an empty second file differs at byte 0
+        std::fs::write(&b, b"").expect("write");
+        assert_eq!(compare_files(&a, &b).expect("compare"), Some(0));
+    }
+
+    #[test]
+    fn locate_difference_names_the_entry_and_the_directory() {
+        let dir = tempfile::tempdir().expect("dir");
+        let pak = dir.path().join("t.pak");
+        let mut f = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+        f.start_file(
+            "a/b.txt",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .expect("start");
+        f.write_all(b"hello world").expect("write");
+        f.finish().expect("finish");
+        let bytes = std::fs::read(&pak).expect("read");
+        let data_at = bytes
+            .windows(11)
+            .position(|w| w == b"hello world")
+            .expect("payload") as u64;
+        let (region, name) = locate_difference(&pak, data_at);
+        assert_eq!(region, "entry span");
+        assert_eq!(name.as_deref(), Some("a/b.txt"));
+        let end = bytes.len() - 22;
+        let directory_at = u64::from(u32::from_le_bytes(
+            bytes[end + 16..end + 20].try_into().expect("word"),
+        ));
+        let (region, name) = locate_difference(&pak, directory_at);
+        assert_eq!(name, None);
+        assert!(region.contains("central directory"), "{region}");
+    }
+}

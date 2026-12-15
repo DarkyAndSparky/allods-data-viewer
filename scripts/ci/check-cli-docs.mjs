@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Does the CLI reference describe every command of the tool? (the drift test of roadmap D-1).
-// Reads the top-level variants of `enum Command` in crates/cli/src/main.rs, turns each name
+// Reads the top-level variants of `enum Command` in crates/cli/src/lib.rs, turns each name
 // into its kebab-case form and requires a `docs/CLI.md` section header for it: a header is a
 // line `### `adv ...`` whose text after `adv ` starts with `kebab` followed by end, space or
 // `<` (grouped commands are named by their group: `adv audio list ...` covers `audio`).
@@ -11,11 +11,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const src = readFileSync(path.join(root, 'crates', 'cli', 'src', 'main.rs'), 'utf8');
+const src = readFileSync(path.join(root, 'crates', 'cli', 'src', 'lib.rs'), 'utf8');
 
-const block = /(?:^|\n)enum Command \{([\s\S]*?)\n\}\n/.exec(src)?.[1];
+const block = /(?:^|\n)pub enum Command \{([\s\S]*?)\n\}\n/.exec(src)?.[1];
 if (!block) {
-  console.error('check-cli-docs: cannot find `enum Command` in crates/cli/src/main.rs');
+  console.error('check-cli-docs: cannot find `enum Command` in crates/cli/src/lib.rs');
   process.exit(2);
 }
 const kebab = (name) => name.replaceAll(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();

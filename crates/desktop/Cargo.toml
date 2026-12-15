@@ -22,6 +22,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "2.7.4"
 
 [dependencies]
+adv-cli.workspace = true
 adv-core = { workspace = true }
 adv-session = { workspace = true }
 tauri = "2.12.5"
