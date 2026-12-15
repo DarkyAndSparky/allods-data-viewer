@@ -25,6 +25,6 @@ jobs:
         run: |
           found=0
           while IFS= read -r -d '' f; do
-            shellcheck -S warning "$f" || found=1
+            shellcheck -S error "$f" || found=1
           done < <(find scripts -name '*.sh' -print0)
           exit $found

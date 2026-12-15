@@ -2,7 +2,7 @@
 # Runs every check, one log per step, then summary.txt. A failed step does not stop the rest.
 set -uo pipefail
 export LC_ALL="${LC_ALL:-C.UTF-8}"
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 logs="$PWD/check-logs"
 rm -rf "$logs" && mkdir -p "$logs"
 failed=0
