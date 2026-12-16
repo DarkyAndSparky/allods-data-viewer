@@ -5,7 +5,7 @@
 Open source viewer, extractor and converter for the resources of the Allods Online game client:
 archives, localization, textures, audio, video and models.
 
-> Status: version 0.1.121, early development. Milestones M0 to M2, M5 (desktop app) and M7 (model export) are done; audio, video, resource databases, materials, the 3D viewer and animations are partial; packing (M10) is written (`extract-all`, `pack`, `verify-roundtrip`, round-trip tests; real-pak runs in progress, see ROADMAP track R); map viewing (M12) and scene export (M13) are not started. Several format decoders (model geometry, skeletal animation, maps, materials) are `draft`: what each format reads and how far it is verified is listed in [docs/formats/README.md](docs/formats/README.md). Plan and per-milestone status: [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: version 0.1.122, early development. Milestones M0 to M2, M5 (desktop app) and M7 (model export) are done; audio, video, resource databases, materials, the 3D viewer and animations are partial; packing (M10) is written (`extract-all`, `pack`, `verify-roundtrip`, round-trip tests; real-pak runs in progress, see ROADMAP track R); map viewing (M12) and scene export (M13) are not started. Several format decoders (model geometry, skeletal animation, maps, materials) are `draft`: what each format reads and how far it is verified is listed in [docs/formats/README.md](docs/formats/README.md). Plan and per-milestone status: [docs/ROADMAP.md](docs/ROADMAP.md).
 > Русская версия: [README.ru.md](README.ru.md).
 
 ## Goals
