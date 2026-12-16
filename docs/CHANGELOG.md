@@ -5,6 +5,47 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.122
+
+### Fixed
+- 0.1.121's "Not verified" note on the new layout and the header's fullscreen button was right to
+  be cautious: both shipped broken once actually run.
+- The language select (`<select class="lang">` in the header) and the theme select got the exact
+  same CSS class, so `relanguage()`'s `querySelector("select.lang")` always read the theme
+  select's value instead; picking a language did nothing (it just re-read the theme and fell back
+  to English). The theme select now has its own class, and the language change handler passes the
+  chosen language straight to `relanguage()` instead of re-deriving it from the DOM.
+- The Tools tab's scaffold list of not-yet-wired commands filtered out only `toolDoctor`, so the
+  four tools that 0.1.121 wired up for real (Unpack, Verify, Pack, Round trip) each showed twice:
+  once as the working panel, once more as a disabled look-alike row underneath it. Clicking the
+  disabled row did nothing, which read as "half the buttons don't work." The four wired keys are
+  now excluded from the scaffold too.
+- `tool_pause`/`tool_resume` were wired into the Tools panels and into `AppState`
+  (`tool_paused`), but the Tauri commands were never implemented or registered — the Pause button
+  called an unknown command and did nothing. Both commands are added and registered; Unpack
+  (`tool_extract_all`) is also switched from `Cancel::from_flag` (cancel only) to `from_flags`, so
+  it can be paused like the other three tools.
+- `state.tool_cancel` and `state.tool_paused` are shared `AtomicBool`s across every Tools run and
+  were never reset before a run started. Cancelling one operation left every later run on any tool
+  instantly "cancelled" from its first entry; pausing one and not resuming it left the next run
+  silently stuck waiting on a pause nobody asked for. All four `tool_*` commands now reset both
+  flags before building their `Cancel`.
+- `onToolProgress` called `listen("tool-progress", …)` again every time a job panel was built —
+  on every full re-render (a language change, closing the folder) — and never released the
+  previous subscription, so native listeners piled up; worse, none of them filtered by tool, so an
+  open Verify panel's progress bar also moved on Unpack's events and vice versa. The event is now
+  subscribed once per `Api` and routed by the tool id (`unpack`/`verify`/`pack`/`roundtrip`), with
+  a later registration for the same id replacing the earlier handler instead of adding another one.
+- The header's "⛶" button called `window.setFullscreen()` (real, OS-level fullscreen) right next
+  to the view/tools tabs, where its icon reads as "expand the content area." On at least one
+  platform going OS-fullscreen made the header itself disappear with no gain in viewing area,
+  which is not what the button promises. It now folds the file tree instead (the same toggle the
+  splitter's own fold arrow drives), maximizing the view pane while the header stays exactly where
+  it is; the button is disabled on the Tools tab, which has no tree to fold. `F11` still asks the
+  OS for real fullscreen.
+- `docs/THIRD-PARTY.md` was stale against the lock files (`deps-table` reported this in CI);
+  regenerated with `scripts/ci/deps-table.mjs`.
+
 ## 0.1.121
 
 ### Added

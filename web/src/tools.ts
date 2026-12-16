@@ -11,7 +11,7 @@ import type { Ui } from "./ctx";
  */
 export function toolsPane(ui: Ui): HTMLElement {
   const doctor = doctorPanel(ui);
-  const jobs = wiredTools(ui.api, (key) => ui.tr(key), (h) => ui.api?.onToolProgress(h) ?? Promise.resolve());
+  const jobs = wiredTools(ui.api, (key) => ui.tr(key), (toolId, handler) => ui.api?.onToolProgress(toolId, handler) ?? Promise.resolve());
   const entries: [Key, string][] = [
     ["toolUnpack", "adv extract / extract-all"],
     ["toolRepack", "adv pack (R-2, R-5)"],
@@ -25,9 +25,12 @@ export function toolsPane(ui: Ui): HTMLElement {
     ["toolGameVer", "game.version editor"],
     ["toolDoctor", "adv doctor (D-3)"],
   ];
-  // The diagnostics row is replaced by the wired panel below.
+  // Everything already wired above (the doctor panel and the four job panels) is dropped from
+  // the scaffold list, or it would show twice: a working panel and a disabled look-alike button
+  // underneath it that does nothing when clicked.
+  const wired = new Set<Key>(["toolDoctor", "toolUnpack", "toolRepack", "toolRoundtrip", "toolVerify"]);
   const rows = entries
-    .filter(([key]) => key !== "toolDoctor")
+    .filter(([key]) => !wired.has(key))
     .map(([key, cmd]) =>
     h(
       "div",

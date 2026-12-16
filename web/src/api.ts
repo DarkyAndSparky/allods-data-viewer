@@ -167,7 +167,15 @@ export function trackBusy(invoke: Invoke, onChange: (pending: number) => void): 
   };
 }
 
+type ToolProgress = { tool: string; done: number; total: number; note: string };
+
 export function makeApi(invoke: Invoke) {
+  // One native listener for the app's whole life, routed by `tool` id. `toolsPane` is rebuilt on
+  // every full render (language change, folder close…) and would otherwise call `listen()` again
+  // each time, leaking a native subscription per rebuild and making every open job panel react to
+  // every other tool's progress (they all listened to the same unfiltered event).
+  const progressHandlers = new Map<string, (p: ToolProgress) => void>();
+  let progressSubscribed = false;
   return {
     openPath: (path: string) => invoke<string>("open_path", { path }),
     listDir: (path: string) => invoke<Item[]>("list_dir", { path }),
@@ -207,18 +215,23 @@ export function makeApi(invoke: Invoke) {
   /** Runs `adv <args>` in-process and captures the output. */
   cliConsole: (args: string[]) =>
     invoke<{ code: number; stdout: string; stderr: string }>("cli_console", { args }),
-  /** Subscribes to the progress of a long Tools operation; a no-op outside the app. */
-  onToolProgress: async (
-    handler: (p: { tool: string; done: number; total: number; note: string }) => void,
-  ): Promise<void> => {
-    if (!insideApp()) return;
+  /**
+   * Subscribes `handler` to the progress of one tool (`toolId`, as `emit_progress` names it on
+   * the Rust side: `"unpack"`, `"verify"`, `"pack"`, `"roundtrip"`); a no-op outside the app. The
+   * native event is subscribed once per `Api` and events are routed by `toolId`, so a later call
+   * for the same `toolId` (the panel was rebuilt) replaces its handler instead of adding another
+   * native listener, and a panel never sees another tool's progress.
+   */
+  onToolProgress: async (toolId: string, handler: (p: ToolProgress) => void): Promise<void> => {
+    progressHandlers.set(toolId, handler);
+    if (!insideApp() || progressSubscribed) return;
+    progressSubscribed = true;
     try {
       const { listen } = await import("@tauri-apps/api/event");
-      await listen<{ tool: string; done: number; total: number; note: string }>("tool-progress", (e) =>
-        handler(e.payload),
-      );
+      await listen<ToolProgress>("tool-progress", (e) => progressHandlers.get(e.payload.tool)?.(e.payload));
     } catch {
       /* progress events are a convenience */
+      progressSubscribed = false;
     }
   },
   census: () => invoke<Census>("census"),

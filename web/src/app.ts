@@ -289,6 +289,10 @@ export class App implements Ui {
       b.classList.toggle("active", active);
       b.setAttribute("aria-selected", String(active));
     }
+    // The "maximize the view" button folds the file tree in `main.split`, which has nothing
+    // to do on the Tools tab (that pane has no tree to fold).
+    const full = this.host.querySelector<HTMLButtonElement>(".tabs > .btn");
+    if (full) full.disabled = this.tab === "tools";
   }
 
   /** Builds the window. */
@@ -403,12 +407,9 @@ export class App implements Ui {
           tr: (key) => this.tr(key),
           open: (path) => this.open(path),
           clearOpened: () => this.clearOpened(),
-          relanguage: () => {
-            const sel = this.host.querySelector<HTMLSelectElement>("select.lang");
-            if (sel) {
-              this.lang = sel.value === "ru" ? "ru" : "en";
-              save("lang", this.lang);
-            }
+          relanguage: (lang) => {
+            this.lang = lang;
+            save("lang", this.lang);
             this.stopAudio();
             this.closeViewer();
             this.render();

@@ -79,7 +79,12 @@ describe("the viewer window", () => {
     tools!.click();
     expect(app.host.querySelector("main.split")?.hasAttribute("hidden")).toBe(true);
     expect(app.host.querySelector(".tools")?.hasAttribute("hidden")).toBe(false);
-    expect(app.host.querySelector(".tools")?.textContent).toContain("adv pack");
+    // "Pack a folder into a new .pak" is wired: it must show only once, as the real job panel,
+    // not also as a disabled scaffold row underneath it (the scaffold still lists tools that
+    // are not wired yet, such as the texture converter).
+    const packLabel = "Pack a folder into a new .pak";
+    expect([...app.host.querySelectorAll(".tools summary")].filter((s) => s.textContent === packLabel).length).toBe(1);
+    expect(app.host.querySelector(".tools")?.textContent).toContain("adv tex convert");
     const viewer = [...app.host.querySelectorAll<HTMLButtonElement>(".tab")].find((b) => b.textContent === "Viewer");
     viewer!.click();
     expect(app.host.querySelector("main.split")?.hasAttribute("hidden")).toBe(false);

@@ -21,7 +21,7 @@ export interface TopbarUi {
   open(path: string): Promise<void>;
   clearOpened(): void;
   /** Rebuilds the window after the language changes. */
-  relanguage(): void;
+  relanguage(lang: Lang): void;
 }
 
 /** The header: tabs, the path box with completion, the open buttons, language and About. */
@@ -120,7 +120,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   }
   // The colour theme: the person's own choice wins over the system preference
   // (the same rule as the language).
-  const themeSel = h("select", { class: "lang", attrs: { "aria-label": ui.tr("themeLabel") } });
+  const themeSel = h("select", { class: "theme", attrs: { "aria-label": ui.tr("themeLabel") } });
   const theme = saved("theme") ?? "system";
   for (const [code, key] of [["system", "themeSystem"], ["dark", "themeDark"], ["light", "themeLight"], ["contrast", "themeContrast"]] as const) {
     const o = h("option", { text: t(lang, key), attrs: { value: code } });
@@ -134,7 +134,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     else document.documentElement.dataset.theme = v;
   });
   langSel.addEventListener("change", () => {
-    ui.relanguage();
+    ui.relanguage(langSel.value === "ru" ? "ru" : "en");
   });
   const aboutBtn = h("button", { class: "btn", text: ui.tr("about"), attrs: { type: "button" } });
   const dialog = h("dialog", { attrs: { "aria-labelledby": "about-title" } });
@@ -159,12 +159,33 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     b.addEventListener("click", () => setTab(id));
     return b;
   };
+  // Maximizes the view area by folding the file tree away — the same state the splitter's own
+  // fold arrow drives (`makeSplitter`), kept in sync here since the two controls share it.
+  // This is a page-only "theater mode", not OS-level fullscreen: real window fullscreen (F11)
+  // leaves this header exactly where it is, so a button right next to the tabs that instead made
+  // the whole window fullscreen (and on some platforms along with it, the window's own
+  // decorations) read to users as "the header disappeared" for no visible gain in viewing area.
   const fullBtn = h("button", {
     class: "btn",
     text: "⛶",
     attrs: { type: "button", title: t(lang, "fullscreenTip"), "aria-label": t(lang, "fullscreenTip") },
   });
-  fullBtn.addEventListener("click", () => void toggleFullscreen());
+  fullBtn.addEventListener("click", () => {
+    const main = ui.host.querySelector("main.split");
+    if (!main) return;
+    const collapsed = !main.classList.contains("collapsed");
+    main.classList.toggle("collapsed", collapsed);
+    save("adv.sideCollapsed", collapsed ? "1" : "0");
+    const splitToggle = ui.host.querySelector<HTMLButtonElement>(".split-toggle");
+    const bar = ui.host.querySelector(".splitter");
+    if (splitToggle) {
+      splitToggle.textContent = collapsed ? "›" : "‹";
+      const label = ui.tr(collapsed ? "sideExpand" : "sideCollapse");
+      splitToggle.title = label;
+      splitToggle.setAttribute("aria-label", label);
+    }
+    bar?.setAttribute("aria-expanded", String(!collapsed));
+  });
 
   const top = h(
     "header",

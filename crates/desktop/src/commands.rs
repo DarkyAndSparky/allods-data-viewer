@@ -781,7 +781,19 @@ async fn tool_extract_all(
     path: String,
     output: String,
 ) -> Result<ToolReport, AppError> {
-    let cancel = adv_session::tools::Cancel::from_flag(state.tool_cancel.clone());
+    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
+    // them here, cancelling (or pausing and never resuming) one run would leave every later
+    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
+    state
+        .tool_cancel
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    state
+        .tool_paused
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let cancel = adv_session::tools::Cancel::from_flags(
+        state.tool_cancel.clone(),
+        state.tool_paused.clone(),
+    );
     blocking(move || {
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "unpack", done, total, note);
@@ -818,6 +830,15 @@ async fn tool_verify(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<ToolReport, AppError> {
+    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
+    // them here, cancelling (or pausing and never resuming) one run would leave every later
+    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
+    state
+        .tool_cancel
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    state
+        .tool_paused
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
@@ -850,6 +871,15 @@ async fn tool_pack(
     source: String,
     output: String,
 ) -> Result<ToolReport, AppError> {
+    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
+    // them here, cancelling (or pausing and never resuming) one run would leave every later
+    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
+    state
+        .tool_cancel
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    state
+        .tool_paused
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
@@ -889,6 +919,15 @@ async fn tool_roundtrip(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<ToolReport, AppError> {
+    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
+    // them here, cancelling (or pausing and never resuming) one run would leave every later
+    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
+    state
+        .tool_cancel
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    state
+        .tool_paused
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
@@ -951,6 +990,24 @@ fn tool_cancel(state: State<'_, AppState>) -> bool {
     state
         .tool_cancel
         .store(true, std::sync::atomic::Ordering::SeqCst);
+    true
+}
+
+/// Pauses the running Tools operation at the next entry boundary.
+#[tauri::command]
+fn tool_pause(state: State<'_, AppState>) -> bool {
+    state
+        .tool_paused
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    true
+}
+
+/// Resumes a paused Tools operation.
+#[tauri::command]
+fn tool_resume(state: State<'_, AppState>) -> bool {
+    state
+        .tool_paused
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     true
 }
 
@@ -1042,6 +1099,8 @@ pub fn run() {
             tool_pack,
             tool_roundtrip,
             tool_cancel,
+            tool_pause,
+            tool_resume,
             cli_console
         ])
         .run(tauri::generate_context!());

@@ -8,8 +8,9 @@ import { save, saved } from "./state";
 interface ToolsUi {
   api: Api | null;
   tr(key: Key): string;
-  /** Subscribes to progress events; a no-op outside the app. */
+  /** Subscribes to the progress events of one tool (the `emit_progress` id); a no-op outside the app. */
   onProgress(
+    toolId: string,
     handler: (p: { tool: string; done: number; total: number; note: string }) => void,
   ): Promise<void>;
 }
@@ -21,6 +22,7 @@ interface ToolsUi {
 function jobPanel(
   ui: ToolsUi,
   title: Key,
+  toolId: string,
   run: (api: NonNullable<ToolsUi["api"]>) => Promise<{ lines: string[]; cancelled: boolean }>,
   ...inputs: HTMLElement[]
 ): HTMLElement {
@@ -70,7 +72,7 @@ function jobPanel(
     );
   });
   cancelBtn.addEventListener("click", () => void ui.api?.toolCancel());
-  void ui.onProgress((p) => {
+  void ui.onProgress(toolId, (p) => {
     bar.max = p.total;
     bar.value = p.done;
     label.textContent = `${p.done}/${p.total} ${p.note}`;
@@ -129,6 +131,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
   const unpack = jobPanel(
     ui,
     "toolUnpack",
+    "unpack",
     async (api2) => {
       save("tool.pak", pakPath.value);
       save("tool.out", outPath.value);
@@ -145,6 +148,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
   const verify = jobPanel(
     ui,
     "toolVerify",
+    "verify",
     async (api2) => {
       save("tool.verify", verifyPath.value);
       return api2.toolVerify(verifyPath.value.trim());
@@ -166,6 +170,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
   const pack = jobPanel(
     ui,
     "toolRepack",
+    "pack",
     async (api2) => {
       return api2.toolPack(packFolder.value.trim(), packSource.value.trim(), packOutput.value.trim());
     },
@@ -180,6 +185,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
   const roundtrip = jobPanel(
     ui,
     "toolRoundtrip",
+    "roundtrip",
     async (api2) => api2.toolRoundtrip(rtPath.value.trim()),
     rtPath,
   );
