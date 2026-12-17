@@ -32,21 +32,24 @@ export function toolsPane(ui: Ui): HTMLElement {
   const rows = entries
     .filter(([key]) => !wired.has(key))
     .map(([key, cmd]) =>
-    h(
-      "div",
-      { class: "tool-row" },
-      h("button", { class: "btn", text: ui.tr(key), attrs: { type: "button", disabled: "" } }),
-      h("code", { class: "muted", text: cmd }),
-    ),
-  );
+      h(
+        "div",
+        { class: "tool-row tool-planned" },
+        h("span", { text: ui.tr(key) }),
+        h("code", { class: "muted", text: cmd }),
+        h("span", { class: "chip", text: ui.tr("toolPlannedChip") }),
+      ),
+    );
+  const section = (key: Key, ...kids: HTMLElement[]) =>
+    h("div", { class: "tools-section" }, h("h3", { class: "tools-section-title", text: ui.tr(key) }), ...kids);
   return h(
     "section",
     { class: "tools" },
     h("h2", { text: ui.tr("toolsTitle") }),
     h("p", { class: "muted", text: ui.tr("toolsNote") }),
-    doctor,
-    ...jobs,
-    ...rows,
+    section("toolsSectionArchive", jobs.unpack, jobs.verify, jobs.pack, jobs.roundtrip),
+    section("toolsSectionDiagnostics", doctor, jobs.console),
+    section("toolsSectionPlanned", h("p", { class: "muted", text: ui.tr("toolsPlannedNote") }), ...rows),
   );
 }
 
@@ -85,7 +88,7 @@ function doctorPanel(ui: Ui): HTMLElement {
   return h(
     "details",
     { class: "parts", attrs: { open: "" } },
-    h("summary", { text: ui.tr("toolDoctor") }),
+    h("summary", {}, h("span", { text: ui.tr("toolDoctor") }), h("span", { class: "tool-badge safe", text: ui.tr("toolBadgeSafe") })),
     h("div", { class: "tool-row" }, input, run),
     report,
   );

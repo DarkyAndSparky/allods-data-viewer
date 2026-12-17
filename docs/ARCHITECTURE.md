@@ -14,17 +14,25 @@
 |---|---|
 | `adv-core` | readers of all formats and the limits they obey; no UI, no file system layout |
 | `adv-session` | one tree over real folders and `.pak` archives (a `.pak` behaves like a folder), previews, the game version lookup, `doctor` (D-3) and the long-operation engines of the Tools tab (`tools.rs`: extract-all, pack, verify, round trip — progress callback and a `Cancel` flag belong to the engine) |
-| `adv-desktop` | Tauri 2 commands over the session; contains no format code. Long Tools operations emit `tool-progress` events and stop on a shared `tool_cancel` flag |
+| `adv-desktop` | Tauri 2 commands over the session; contains no format code. Long Tools operations emit `tool-progress` events and stop or pause on the shared `tool_cancel` and `tool_paused` flags (`tool_pause`, `tool_resume`, `tool_cancel` commands) |
 | `adv-cli` | the `adv` command line tool over the core |
 
 ## The window
 
-The web UI (vanilla TypeScript, no framework) builds two tabs: **Viewer** — the file tree, search, previews of every
-kind, the sound dock and the status bar — and **Tools**, the workbench: the wired tools (Diagnostics, Unpack a `.pak`,
-Verify CRCs, Pack, Verify round trip) beside the planned ones. The viewer pane is three columns (tree / preview / info
-panel with the export buttons); the window opens maximized, remembers its size, and `F11` toggles the real fullscreen.
+The web UI (vanilla TypeScript, no framework) builds two tabs: **Viewer** ("Обзор" in Russian) — the file tree, search,
+previews of every kind, the sound dock and the status bar — and **Tools** ("Инструменты"), the workbench, in three
+sections: Archives (Unpack a `.pak`, Verify CRCs, Pack, Verify round trip; each panel is badged "read-only" or "writes
+files"), Diagnostics (`doctor` and an `adv` console) and Planned (plain rows that name the `adv` command each future tool
+will wrap). The header holds the tabs, the path box and pictogram buttons (open, folder, file, clear, About; the full
+text is the tooltip), a theme select and an `RU`/`EN` language select; it has no logo (the window title and About have it).
+The viewer pane is three columns (tree / preview / info panel with the export buttons). The path row above a preview
+starts with back, forward and up buttons, then toggles for the tree, the info panel and focus mode (hides both); their
+state is kept in `adv.sideCollapsed` and `adv.infoHidden`. A model preview shows the stage first and the controls under
+it: wireframe, Z up, texture, parts, animation, "Reset all", and a "Scene" panel (background, light, axes, grid,
+auto-rotate; `adv.scene`). The window opens maximized, remembers its size, closes through the `core:window:allow-destroy`
+permission, and `F11` toggles the real fullscreen.
 `web/src/app.ts` is a thin coordinator over the modules (`ctx`, `layout`, `search`, `tree`, `folder`, `previews/*`,
-`saveas`, `tools`, `tools-jobs`); a ratchet test caps the size of every web file. The end-to-end tests
+`saveas`, `tools`, `tools-jobs`); the translation tables live in `i18n-en.ts` and `i18n-ru.ts`; a ratchet test caps the size of every web file. The end-to-end tests
 (`app.e2e.test.ts`) drive the real `App` against the in-memory backend of `mock-backend.ts`.
 
 ## Principles

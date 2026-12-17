@@ -53,8 +53,10 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
     }, { passive: false });
     apply();
     // Back to the default view: fit to the window, scrolled to the top left.
-    const reset = h("button", { class: "btn", text: ui.tr("resetView"), attrs: { type: "button" } });
+    const reset = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });
     reset.addEventListener("click", () => {
+      // The guessed size goes back to the automatic one, zoom to "fit", scroll to the top left.
+      if (p.guessed && p.candidates.length > 1) void ui.select(path);
       zoom = 0;
       range.value = "0";
       apply();

@@ -17,10 +17,10 @@ const hits = (re: RegExp): string[] =>
 
 /**
  * The file-size ratchet (roadmap Q-5): no source file may grow past the limit, and the limit
- * only moves down. Set to 550 after the app.ts split (raised to 580 on 2026-12-15; the next honest step is splitting the translation tables out of i18n.ts); the largest file is
- * i18n.ts, whose size is mostly the translation tables.
+ * only moves down. Set to 550 after the app.ts split (raised to 580 on 2026-12-15, back down to 500 after the translation tables moved out of i18n.ts); the largest file is
+ * app.ts.
  */
-const LINE_LIMIT = 580;
+const LINE_LIMIT = 500;
 
 describe("dangerous constructs", () => {
   it("no eval, new Function or string timers", () => {

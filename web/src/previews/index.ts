@@ -12,6 +12,7 @@ import { locViewer } from "./loc";
 import { imagePane } from "./image";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
+import { scenePanel } from "./scene";
 import { clipPicker, partsPanel, siblingTextures, type ModelUi } from "./model";
 import { KIND_KEYS } from "../search";
 import type { Ui } from "../ctx";
@@ -216,19 +217,33 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
   const wire = h("input", { attrs: { type: "checkbox", id: "wire" } });
   const zup = h("input", { attrs: { type: "checkbox", id: "zup" } });
   const reset = h("button", { class: "btn", text: ui.tr("resetView"), attrs: { type: "button" } });
+  const resetAll = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });
   bar.append(
     h("label", {}, wire, ui.tr("wireframe")),
     h("label", {}, zup, ui.tr("zUp")),
     reset,
+    resetAll,
   );
-  box.append(bar, stage);
+  // The settings sit under the model, so the picture stays where the eye is.
+  box.append(stage, bar);
   try {
     const viewer = new ModelViewer(stage, parseMesh(await api.mesh(path)));
     ui.viewer = viewer;
     wire.addEventListener("change", () => viewer.setWireframe(wire.checked));
     zup.addEventListener("change", () => viewer.setZUp(zup.checked));
     reset.addEventListener("click", () => viewer.resetView());
-    void clipPicker(modelUi(ui), path, viewer, bar);
+    const scene = scenePanel((k) => ui.tr(k), viewer);
+    box.append(scene.el);
+    const picker = clipPicker(modelUi(ui), path, viewer, bar);
+    resetAll.addEventListener("click", () => {
+      wire.checked = false;
+      zup.checked = false;
+      viewer.setWireframe(false);
+      viewer.setZUp(false);
+      viewer.resetView();
+      scene.reset();
+      void picker.then((c) => c?.reset());
+    });
   } catch (e) {
     stage.replaceChildren(h("p", { class: "muted", text: ui.tr("webglMissing") }));
     console.error(e);

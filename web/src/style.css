@@ -1124,3 +1124,27 @@ body.busy::before {
   gap: 1rem;
   padding: 0.15rem 0;
 }
+
+.tools-section-title { margin: 1.25rem 0 0.4rem; color: var(--gold); font-size: 1rem; }
+.tools summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+.tool-badge { margin-left: auto; font-size: 0.75rem; padding: 0 0.5rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.tool-badge.safe { border-color: var(--ok-border); }
+.tool-badge.writes { border-color: var(--gold); color: var(--gold); }
+.tool-planned { opacity: 0.75; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+
+/* Header: pictograms, no logo, always fits the window. */
+.topbar { min-width: 0; }
+.topbar .btn.icon { padding: 0.3rem 0.5rem; min-width: 2rem; }
+.topbar select.theme, .topbar select.lang { padding: 0.25rem 0.2rem; }
+.topbar .pathbox { min-width: 4rem; }
+.topbar .path { min-width: 0; }
+html, body { overflow-x: hidden; }
+
+/* Navigation cluster at the start of the path row. */
+.crumbs .spring { flex: 1; }
+.navcluster { display: inline-flex; margin-right: 0.5rem; align-items: center; gap: 0.2rem; }
+.navcluster .btn.icon { padding: 0.15rem 0.45rem; }
+.navcluster .btn.icon.active { border-color: var(--gold); color: var(--gold); }
+.navcluster .navsep { width: 1px; height: 1.2rem; background: var(--border); margin: 0 0.25rem; }
+main.split.info-hidden .view-split { grid-template-columns: minmax(0, 1fr); }
+main.split.info-hidden .infopanel { display: none; }

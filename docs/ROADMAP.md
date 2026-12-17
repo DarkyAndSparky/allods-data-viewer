@@ -115,7 +115,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 
 | ID | Work | Size | Done when |
 |---|---|---|---|
-| G-0 | The two-tab window, fullscreen (maximize + remember, F11), the info panel, the module split of `app.ts` with the size ratchet | M | **Written in 0.1.120** |
+| G-0 | The two-tab window, fullscreen (maximize + remember, F11), the info panel, the module split of `app.ts` with the size ratchet | M | **Written in 0.1.120**; header pictograms, navigation row, panel toggles, "Reset all" and scene settings after 0.1.122 (not yet run on Windows) |
 | G-1 | "Diagnostics" panel (`doctor`) | S | **Written in 0.1.121** |
 | G-2 | "Unpack a .pak" panel (R-1 engine, progress, cancel) | S | **Written in 0.1.121** |
 | G-3 | "Verify CRCs" panel (W-4 engine, progress, cancel) | S | **Written in 0.1.121** |
@@ -140,7 +140,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 | Q-2 | One check script for the maintainer's machine: runs the checks, one log per step, `summary.txt`, everything zipped for the chat (model: `release-check.ps1` of das-forge-core) | S | with a `.sh` twin. **Written in 0.1.111** (`scripts/local/check-all`) |
 | Q-3 | Docs governance: tiers (guide, formats, internal, archive, adr), version markers stamped by `version.mjs`, generated dependency table, a docs-against-code check, links check in `check-repo` | M | link check done in 0.1.109; left: version markers, dependency table, docs against code; fixes stale status lines and the `DEPENDENCIES`/`THIRD-PARTY` duplicate |
 | Q-4 | Repository hygiene: `CODE_OF_CONDUCT`, `SUPPORT`, issue templates (bug, feature), release workflow with SBOM, signing decision | S | issue templates: bug and feature written 2026-12-14 (0.1.121) beside `format-question`, with `config.yml` (blank issues off); release workflow with SBOM and the signing decision are open |
-| Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 818 lines (2026-12-12) |
+| Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 818 lines (2026-12-12); now 493, the limit is 500 (the translation tables moved to `i18n-en.ts` and `i18n-ru.ts`) |
 | Q-6 | Fuzz targets for the readers (old A-07) | M | no `fuzz/` folder |
 | Q-7 | Cancel long operations and report skipped files (old A-02) | M | **Written in 0.1.121** for the Tools operations: `adv_session::tools` engines take a progress callback and a `Cancel` flag, the Tauri commands emit `tool-progress` events and expose `tool_cancel`; cancel for the viewer operations (search, census) is still open |
 | Q-11 | Accessibility and themes of the web UI: every colour goes through a CSS variable, the light palette follows the system, a header select pins the theme; `web/scripts/a11y.mjs` checks `html lang`, named controls, contrast 4.5:1, 24 px targets and the focus ring in dark, light and forced themes (2026-12-15, 0.1.121, the pattern is DAS-Forge `client-a11y.mjs`) | S | **Written in 0.1.121**; run it by hand after UI changes (`npm run build && node scripts/a11y.mjs`); a run in CI needs Playwright browsers on the runner |

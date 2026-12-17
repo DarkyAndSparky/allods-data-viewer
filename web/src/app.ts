@@ -285,14 +285,10 @@ export class App implements Ui {
     if (split) split.toggleAttribute("hidden", this.tab === "tools");
     if (this.toolsBox) this.toolsBox.toggleAttribute("hidden", this.tab !== "tools");
     for (const b of this.host.querySelectorAll<HTMLButtonElement>(".tab")) {
-      const active = b.textContent === this.tr(this.tab === "view" ? "tabView" : "tabTools");
+      const active = b.dataset.tab === this.tab;
       b.classList.toggle("active", active);
       b.setAttribute("aria-selected", String(active));
     }
-    // The "maximize the view" button folds the file tree in `main.split`, which has nothing
-    // to do on the Tools tab (that pane has no tree to fold).
-    const full = this.host.querySelector<HTMLButtonElement>(".tabs > .btn");
-    if (full) full.disabled = this.tab === "tools";
   }
 
   /** Builds the window. */
@@ -452,9 +448,7 @@ export class App implements Ui {
       if (this.dialogs) {
         const big = h("button", { class: "btn big", text: this.tr("openFolder"), attrs: { type: "button" } });
         big.addEventListener("click", () => {
-          const folderBtn = [...this.host.querySelectorAll<HTMLButtonElement>("header .btn")].find((b) =>
-            b.textContent === this.tr("openFolder"),
-          );
+          const folderBtn = this.host.querySelector<HTMLButtonElement>('header [data-act="folder"]');
           folderBtn?.click();
         });
         this.view.append(big);

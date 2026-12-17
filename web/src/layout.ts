@@ -38,7 +38,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     },
   });
   input.value = saved("path") ?? "";
-  const openBtn = h("button", { class: "btn", text: ui.tr("open"), attrs: { type: "button" } });
+  const openBtn = iconBtn("↵", ui.tr("open"), "open");
   const go = () => void ui.open(input.value);
   openBtn.addEventListener("click", go);
   const suggest = h("div", { class: "suggest", attrs: { role: "listbox", hidden: "" } });
@@ -81,7 +81,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     } else if (e.key === "Escape") closeSuggest();
   });
   input.addEventListener("blur", () => setTimeout(closeSuggest, 150));
-  const folderBtn = h("button", { class: "btn", text: ui.tr("openFolder"), attrs: { type: "button" } });
+  const folderBtn = iconBtn("📁", ui.tr("openFolder"), "folder");
   folderBtn.disabled = !ui.api || !ui.dialogs;
   folderBtn.addEventListener("click", async () => {
     const dir = await ui.dialogs?.pickFolder();
@@ -90,7 +90,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
       void ui.open(dir);
     }
   });
-  const fileBtn = h("button", { class: "btn", text: ui.tr("openFile"), attrs: { type: "button" } });
+  const fileBtn = iconBtn("📦", ui.tr("openFile"), "file");
   fileBtn.disabled = !ui.api || !ui.dialogs;
   fileBtn.addEventListener("click", async () => {
     const file = await ui.dialogs?.pickFile([
@@ -102,19 +102,16 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
       void ui.open(file);
     }
   });
-  const clearBtn = h("button", {
-    class: "btn",
-    text: ui.tr("clearPath"),
-    attrs: { type: "button", title: ui.tr("clearPathTip") },
-  });
+  const clearBtn = iconBtn("✕", ui.tr("clearPathTip"), "clear");
   clearBtn.disabled = !ui.api;
   clearBtn.addEventListener("click", () => {
     input.value = "";
     ui.clearOpened();
   });
   const langSel = h("select", { class: "lang", attrs: { "aria-label": ui.tr("language") } });
-  for (const [code, label] of [["en", "English"], ["ru", "Русский"]] as const) {
-    const o = h("option", { text: label, attrs: { value: code } });
+  langSel.title = ui.tr("language");
+  for (const [code, label, full] of [["en", "EN", "English"], ["ru", "RU", "Русский"]] as const) {
+    const o = h("option", { text: label, attrs: { value: code, title: full } });
     o.selected = code === lang;
     langSel.append(o);
   }
@@ -122,8 +119,9 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   // (the same rule as the language).
   const themeSel = h("select", { class: "theme", attrs: { "aria-label": ui.tr("themeLabel") } });
   const theme = saved("theme") ?? "system";
-  for (const [code, key] of [["system", "themeSystem"], ["dark", "themeDark"], ["light", "themeLight"], ["contrast", "themeContrast"]] as const) {
-    const o = h("option", { text: t(lang, key), attrs: { value: code } });
+  themeSel.title = ui.tr("themeLabel");
+  for (const [code, key, glyph] of [["system", "themeSystem", "◐"], ["dark", "themeDark", "☾"], ["light", "themeLight", "☀"], ["contrast", "themeContrast", "◑"]] as const) {
+    const o = h("option", { text: glyph, attrs: { value: code, title: t(lang, key) } });
     o.selected = code === theme;
     themeSel.append(o);
   }
@@ -136,7 +134,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   langSel.addEventListener("change", () => {
     ui.relanguage(langSel.value === "ru" ? "ru" : "en");
   });
-  const aboutBtn = h("button", { class: "btn", text: ui.tr("about"), attrs: { type: "button" } });
+  const aboutBtn = iconBtn("ℹ", ui.tr("about"), "about");
   const dialog = h("dialog", { attrs: { "aria-labelledby": "about-title" } });
   dialog.innerHTML = renderAbout({
     version: pkg.version,
@@ -154,45 +152,15 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     const b = h("button", {
       class: `tab${activeTab === id ? " active" : ""}`,
       text: t(lang, key),
-      attrs: { type: "button", role: "tab", "aria-selected": String(activeTab === id) },
+      attrs: { type: "button", role: "tab", "data-tab": id, "aria-selected": String(activeTab === id) },
     });
     b.addEventListener("click", () => setTab(id));
     return b;
   };
-  // Maximizes the view area by folding the file tree away — the same state the splitter's own
-  // fold arrow drives (`makeSplitter`), kept in sync here since the two controls share it.
-  // This is a page-only "theater mode", not OS-level fullscreen: real window fullscreen (F11)
-  // leaves this header exactly where it is, so a button right next to the tabs that instead made
-  // the whole window fullscreen (and on some platforms along with it, the window's own
-  // decorations) read to users as "the header disappeared" for no visible gain in viewing area.
-  const fullBtn = h("button", {
-    class: "btn",
-    text: "⛶",
-    attrs: { type: "button", title: t(lang, "fullscreenTip"), "aria-label": t(lang, "fullscreenTip") },
-  });
-  fullBtn.addEventListener("click", () => {
-    const main = ui.host.querySelector("main.split");
-    if (!main) return;
-    const collapsed = !main.classList.contains("collapsed");
-    main.classList.toggle("collapsed", collapsed);
-    save("adv.sideCollapsed", collapsed ? "1" : "0");
-    const splitToggle = ui.host.querySelector<HTMLButtonElement>(".split-toggle");
-    const bar = ui.host.querySelector(".splitter");
-    if (splitToggle) {
-      splitToggle.textContent = collapsed ? "›" : "‹";
-      const label = ui.tr(collapsed ? "sideExpand" : "sideCollapse");
-      splitToggle.title = label;
-      splitToggle.setAttribute("aria-label", label);
-    }
-    bar?.setAttribute("aria-expanded", String(!collapsed));
-  });
-
   const top = h(
     "header",
     { class: "topbar" },
-    h("div", { class: "tabs", attrs: { role: "tablist" } }, tab("view", "tabView"), tab("tools", "tabTools"), fullBtn),
-    h("img", { attrs: { src: `${ui.base}icon.png`, alt: "" } }),
-    h("span", { class: "title", text: "Allods Data Viewer" }),
+    h("div", { class: "tabs", attrs: { role: "tablist" } }, tab("view", "tabView"), tab("tools", "tabTools")),
     h("div", { class: "pathbox" }, input, suggest),
     openBtn,
     folderBtn,
@@ -206,7 +174,60 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   return { top, dialog };
 }
 
-/** True fullscreen on F11 (and the ⛶ button); `Esc` leaves it. */
+
+/** A header button that shows a pictogram; the full wording is its tooltip and accessible name. */
+export function iconBtn(glyph: string, label: string, act: string): HTMLButtonElement {
+  return h("button", {
+    class: "btn icon",
+    text: glyph,
+    attrs: { type: "button", title: label, "aria-label": label, "data-act": act },
+  });
+}
+
+/** Which side panels are hidden; kept in localStorage so the window reopens the same way. */
+export function panelState(): { side: boolean; info: boolean } {
+  return { side: saved("adv.sideCollapsed") === "1", info: saved("adv.infoHidden") === "1" };
+}
+
+/**
+ * Applies the saved panel state to the window: the `collapsed` (file tree) and `info-hidden`
+ * (object info) classes on `main.split`, the splitter's fold arrow and every toggle button, so the
+ * several controls for the same state never disagree.
+ */
+export function syncPanels(host: HTMLElement, tr: (key: Key) => string): void {
+  const { side, info } = panelState();
+  const main = host.querySelector("main.split");
+  main?.classList.toggle("collapsed", side);
+  main?.classList.toggle("info-hidden", info);
+  const arrow = host.querySelector<HTMLButtonElement>(".split-toggle");
+  const sideLabel = tr(side ? "sideExpand" : "sideCollapse");
+  if (arrow) {
+    arrow.textContent = side ? "\u203A" : "\u2039";
+    arrow.title = sideLabel;
+    arrow.setAttribute("aria-label", sideLabel);
+  }
+  host.querySelector(".splitter")?.setAttribute("aria-expanded", String(!side));
+  const set = (act: string, pressed: boolean, label: string): void => {
+    for (const b of host.querySelectorAll<HTMLButtonElement>(`[data-act="${act}"]`)) {
+      b.classList.toggle("active", pressed);
+      b.setAttribute("aria-pressed", String(pressed));
+      b.title = label;
+      b.setAttribute("aria-label", label);
+    }
+  };
+  set("side", !side, sideLabel);
+  set("info", !info, tr(info ? "infoShow" : "infoHide"));
+  set("focus", side && info, tr(side && info ? "focusOff" : "focusOn"));
+}
+
+/** Changes the hidden state of the side panels and refreshes every control of it. */
+export function setPanels(host: HTMLElement, tr: (key: Key) => string, change: { side?: boolean; info?: boolean }): void {
+  if (change.side !== undefined) save("adv.sideCollapsed", change.side ? "1" : "0");
+  if (change.info !== undefined) save("adv.infoHidden", change.info ? "1" : "0");
+  syncPanels(host, tr);
+}
+
+/** True fullscreen on F11; the ⛶ button in the header only maximizes the view area (see `buildTopbar`). */
 export async function toggleFullscreen(): Promise<void> {
   try {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -260,7 +281,12 @@ export function restoreWindow(): void {
         }
       };
       window.addEventListener("beforeunload", () => void remember());
-      await win.onCloseRequested(() => remember());
+      // `onCloseRequested` closes the window itself (through `destroy()`, which needs the
+      // `core:window:allow-destroy` capability) once the handler returns, so the handler must
+      // never hang: remembering the size gets half a second at most.
+      await win.onCloseRequested(async () => {
+        await Promise.race([remember(), new Promise<void>((resolve) => setTimeout(resolve, 500))]);
+      });
     } catch {
       /* the window api may be unavailable; the default size still works */
     }
@@ -273,18 +299,12 @@ export function makeSplitter(ui: Pick<Ui, "host" | "tr">): HTMLElement {
   const MAX = 900;
   const savedWidth = Number(saved("adv.sideWidth"));
   let width = Number.isFinite(savedWidth) && savedWidth >= MIN && savedWidth <= MAX ? savedWidth : 360;
-  let collapsed = saved("adv.sideCollapsed") === "1";
   const main = (): HTMLElement | null => ui.host.querySelector("main.split");
   const apply = (): void => {
     const m = main();
     if (!m) return;
     m.style.setProperty("--side-w", `${width}px`);
-    m.classList.toggle("collapsed", collapsed);
-    toggle.textContent = collapsed ? "\u203A" : "\u2039";
-    const label = ui.tr(collapsed ? "sideExpand" : "sideCollapse");
-    toggle.title = label;
-    toggle.setAttribute("aria-label", label);
-    bar.setAttribute("aria-expanded", String(!collapsed));
+    syncPanels(ui.host, (k) => ui.tr(k));
   };
   const toggle = h("button", { class: "split-toggle", attrs: { type: "button" } });
   const bar = h("div", {
@@ -297,9 +317,7 @@ export function makeSplitter(ui: Pick<Ui, "host" | "tr">): HTMLElement {
     apply();
   };
   const fold = (): void => {
-    collapsed = !collapsed;
-    save("adv.sideCollapsed", collapsed ? "1" : "0");
-    apply();
+    setPanels(ui.host, (k) => ui.tr(k), { side: !panelState().side });
   };
   toggle.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -308,7 +326,7 @@ export function makeSplitter(ui: Pick<Ui, "host" | "tr">): HTMLElement {
   toggle.addEventListener("pointerdown", (e) => e.stopPropagation());
   bar.addEventListener("dblclick", fold);
   bar.addEventListener("pointerdown", (e) => {
-    if (collapsed) return;
+    if (panelState().side) return;
     e.preventDefault();
     bar.setPointerCapture(e.pointerId);
     const left = main()?.getBoundingClientRect().left ?? 0;

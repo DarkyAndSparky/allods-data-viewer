@@ -10,7 +10,7 @@ Documents are English. Frozen history and a few translations are exceptions, lis
 | [adr/README.md](adr/README.md) | decision log (the ADR files are in the same folder) | decisions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | crates, stack, core rules | design |
 | [CLI.md](CLI.md) | the `adv` command line: every command, input, output, flags, exit codes | reference |
-| [guide/](guide/) | [install.md](guide/install.md) (install and build), [verify-a-build.md](guide/verify-a-build.md) (checks on your machine), [samples.md](guide/samples.md) (which samples are needed) | how-to |
+| [guide/](guide/) | [install.md](guide/install.md) (install and build), [interface.md](guide/interface.md) (the window), [verify-a-build.md](guide/verify-a-build.md) (checks on your machine), [samples.md](guide/samples.md) (which samples are needed) | how-to |
 | [formats/](formats/README.md) | one note per file format, with a status for every statement | specification |
 | [CLIENTS.md](CLIENTS.md), [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md) | which client folders exist and what works on which generation | state |
 | [REFERENCES.md](REFERENCES.md) | projects we studied, links, licences, how each may be used | references |
@@ -21,5 +21,5 @@ Documents are English. Frozen history and a few translations are exceptions, lis
 | [archive/](archive/README.md) | frozen old plans and audits, kept in their original language (Russian) | archive |
 
 Exceptions to "English only": the archive (frozen); `../README.ru.md` and `guide/install.ru.md` (Russian translations, kept for
-the maintainer; the English files are the source); the interface strings in `web/src/i18n.ts` (Russian and
+the maintainer; the English files are the source); the interface strings in `web/src/i18n-en.ts` and `i18n-ru.ts` (Russian and
 English by design).

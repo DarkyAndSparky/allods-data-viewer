@@ -46,6 +46,40 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 - `docs/THIRD-PARTY.md` was stale against the lock files (`deps-table` reported this in CI);
   regenerated with `scripts/ci/deps-table.mjs`.
 
+### Fixed (follow-up)
+- The window could not be closed (X button, taskbar "close"). The close handler ends with
+  `window.destroy()`, which needs the `core:window:allow-destroy` permission; `core:default` does
+  not include it. `allow-close` and `allow-destroy` are added to `capabilities/default.json`, and
+  the handler that remembers the window size is bounded to 500 ms so it can never hold the close.
+
+### Changed (follow-up)
+- Header: the logo and title are gone (the window title bar and About keep them); Open, Folder,
+  File, Clear and About are pictogram buttons with the full text as tooltip; language is `RU`/`EN`
+  and theme is a symbol, both with full names on hover; the header no longer scrolls the page.
+  Tabs are found by `data-tab` and the header buttons by `data-act`, not by their text.
+- Russian tab name "Просмотр" is now "Обзор"; "Инструменты" is kept.
+- The path row now starts with back, forward and up buttons (Explorer-like), a file-tree toggle, an
+  info-panel toggle (file view) and the focus button ⛶, which hides both side panels. The ⛶ button
+  left the header. The state of both panels is saved (`adv.sideCollapsed`, `adv.infoHidden`) and
+  every control of it (splitter arrow, duplicate toggle, focus) stays in sync.
+- Model view: the settings (wireframe, Z up, textures, parts, animation) sit under the model.
+- Tools tab: sections Archives, Diagnostics and Planned; each tool shows a "read-only" or "writes
+  files" badge; planned tools are plain rows with a "planned" chip instead of disabled buttons.
+- The translation tables moved from `i18n.ts` to `i18n-en.ts` and `i18n-ru.ts`.
+- The file-length limit goes from 580 to 500 lines. Docs updated to match the code: ARCHITECTURE (window, tabs, header, panels, pause flag), ROADMAP (G-0, Q-5), STATUS, SECURITY (capabilities), docs/README.
+
+### Added (follow-up)
+- `docs/guide/interface.md`: a short guide to the window (header, viewer, tools).
+- "Reset all" for the object viewer: camera, wireframe, Z up, texture, parts, animation, loop and
+  scene settings for models; size guess, zoom and scroll for pictures.
+- Scene settings for models: background (dark, gray, light, black), light strength, axes, grid,
+  auto-rotate; saved in `adv.scene`.
+
+### Not verified (follow-up)
+- Rust was not compiled (the sandbox has no Rust 1.100 toolchain): `cargo fmt`, `clippy` and
+  `cargo test` were not run. The window-close fix and all UI changes were not run on Windows.
+- Verified: `npm run typecheck`, `npm test` (65 passed), `npm run build`.
+
 ## 0.1.121
 
 ### Added

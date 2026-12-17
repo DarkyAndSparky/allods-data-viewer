@@ -18,15 +18,29 @@ interface ToolsUi {
 /**
  * A long operation panel: the inputs, Run and Cancel, a progress bar and the report.
  * The engine lives in `adv_session::tools`; progress arrives as `tool-progress` events.
+ *
+ * `writes` says whether the operation creates new files on disk (Unpack, Pack) or only reads
+ * (Verify, Round trip, which works on a throwaway copy) — shown as a badge next to the title, so
+ * the tools here that can write new files are not visually identical to the ones that cannot
+ * touch anything on disk.
  */
 function jobPanel(
   ui: ToolsUi,
   title: Key,
   toolId: string,
+  writes: boolean,
   run: (api: NonNullable<ToolsUi["api"]>) => Promise<{ lines: string[]; cancelled: boolean }>,
   ...inputs: HTMLElement[]
 ): HTMLElement {
-  const box = h("details", { class: "parts", attrs: { open: "" } }, h("summary", { text: ui.tr(title) }));
+  const badge = h("span", {
+    class: `tool-badge ${writes ? "writes" : "safe"}`,
+    text: ui.tr(writes ? "toolBadgeWrites" : "toolBadgeSafe"),
+  });
+  const box = h(
+    "details",
+    { class: "parts", attrs: { open: "" } },
+    h("summary", {}, h("span", { text: ui.tr(title) }), badge),
+  );
   const runBtn = h("button", { class: "btn", text: ui.tr("toolRun"), attrs: { type: "button" } });
   const cancelBtn = h("button", { class: "btn", text: ui.tr("toolCancel"), attrs: { type: "button", hidden: "" } });
   const pauseBtn = h("button", { class: "btn", text: ui.tr("toolPause"), attrs: { type: "button", hidden: "" } });
@@ -83,7 +97,12 @@ function jobPanel(
 
 /** The console panel: `adv <args>` runs in-process, the report is listed below. */
 function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLElement {
-  const box = h("details", { class: "parts", attrs: { open: "" } }, h("summary", { text: tr("toolConsoleTitle") }));
+  const badge = h("span", { class: "tool-badge writes", text: tr("toolBadgeWrites") });
+  const box = h(
+    "details",
+    { class: "parts", attrs: { open: "" } },
+    h("summary", {}, h("span", { text: tr("toolConsoleTitle") }), badge),
+  );
   const input = h("input", {
     class: "path",
     attrs: { type: "text", placeholder: tr("toolConsolePlaceholder"), "aria-label": tr("toolConsoleTitle"), spellcheck: "false" },
@@ -115,8 +134,17 @@ function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLElement {
   return box;
 }
 
+/** The wired tools of the workbench, grouped the way `toolsPane` lays them out. */
+export interface WiredTools {
+  unpack: HTMLElement;
+  verify: HTMLElement;
+  pack: HTMLElement;
+  roundtrip: HTMLElement;
+  console: HTMLElement;
+}
+
 /** The wired tools of the workbench: unpack, verify CRCs, pack, round trip and the console. */
-export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress: ToolsUi["onProgress"]): HTMLElement[] {
+export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress: ToolsUi["onProgress"]): WiredTools {
   const ui: ToolsUi = { api, tr, onProgress };
   const pakPath = h("input", {
     class: "path",
@@ -132,6 +160,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     ui,
     "toolUnpack",
     "unpack",
+    true,
     async (api2) => {
       save("tool.pak", pakPath.value);
       save("tool.out", outPath.value);
@@ -149,6 +178,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     ui,
     "toolVerify",
     "verify",
+    false,
     async (api2) => {
       save("tool.verify", verifyPath.value);
       return api2.toolVerify(verifyPath.value.trim());
@@ -171,6 +201,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     ui,
     "toolRepack",
     "pack",
+    true,
     async (api2) => {
       return api2.toolPack(packFolder.value.trim(), packSource.value.trim(), packOutput.value.trim());
     },
@@ -186,9 +217,10 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     ui,
     "toolRoundtrip",
     "roundtrip",
+    false,
     async (api2) => api2.toolRoundtrip(rtPath.value.trim()),
     rtPath,
   );
   const console = consolePanel(api, tr);
-  return [unpack, verify, pack, roundtrip, console];
+  return { unpack, verify, pack, roundtrip, console };
 }

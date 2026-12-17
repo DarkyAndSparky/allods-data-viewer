@@ -83,7 +83,7 @@ describe("the viewer window", () => {
     // not also as a disabled scaffold row underneath it (the scaffold still lists tools that
     // are not wired yet, such as the texture converter).
     const packLabel = "Pack a folder into a new .pak";
-    expect([...app.host.querySelectorAll(".tools summary")].filter((s) => s.textContent === packLabel).length).toBe(1);
+    expect([...app.host.querySelectorAll(".tools summary")].filter((s) => s.firstElementChild?.textContent === packLabel).length).toBe(1);
     expect(app.host.querySelector(".tools")?.textContent).toContain("adv tex convert");
     const viewer = [...app.host.querySelectorAll<HTMLButtonElement>(".tab")].find((b) => b.textContent === "Viewer");
     viewer!.click();
@@ -115,7 +115,7 @@ describe("the viewer window", () => {
     await vi_flush();
     const report = app.host.querySelectorAll(".doctor-report .tool-row");
     expect(report.length).toBe(4);
-    expect(app.host.querySelector(".doctor-report")?.textContent).toContain("7.0.00.76");
+    expect([...app.host.querySelectorAll(".doctor-report")].some((r) => r.textContent?.includes("7.0.00.76"))).toBe(true);
     expect(app.host.querySelector(".doctor-warn")).toBeTruthy();
   });
 

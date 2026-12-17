@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  AxesHelper,
   AnimationAction,
   AnimationMixer,
   Clock,
@@ -8,6 +9,7 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
+  GridHelper,
   Group,
   LoopOnce,
   LoopRepeat,
@@ -21,6 +23,21 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Mesh } from "./mesh";
 import { texturedMaterialCount, texturesLost } from "./gltfcheck";
+
+/** Background colours of the scene; the first one is the default. */
+export const SCENE_BACKGROUNDS = { dark: 0x16181d, gray: 0x6b6f78, light: 0xe8e4d8, black: 0x000000 } as const;
+
+/** The base scene settings of the model viewer. */
+export interface SceneOptions {
+  background: keyof typeof SCENE_BACKGROUNDS;
+  /** Light strength in percent of the default (20..200). */
+  light: number;
+  axes: boolean;
+  grid: boolean;
+  autoRotate: boolean;
+}
+
+export const DEFAULT_SCENE: SceneOptions = { background: "dark", light: 100, axes: false, grid: false, autoRotate: false };
 
 /** A small orbit viewer for one untextured model. Call `dispose` when it is no longer shown. */
 export class ModelViewer {
@@ -40,6 +57,10 @@ export class ModelViewer {
   private action: AnimationAction | null = null;
   private looping = true;
   private paused = false;
+  private ambient = new AmbientLight(0xffffff, 0.55);
+  private sun = new DirectionalLight(0xffffff, 2.2);
+  private axes: AxesHelper | null = null;
+  private grid: GridHelper | null = null;
   private radius = 1;
   private center: [number, number, number] = [0, 0, 0];
 
@@ -59,10 +80,9 @@ export class ModelViewer {
     this.pivot.add(this.mesh);
     this.scene.add(this.pivot);
 
-    this.scene.add(new AmbientLight(0xffffff, 0.55));
-    const sun = new DirectionalLight(0xffffff, 2.2);
-    sun.position.set(1, 2, 3);
-    this.camera.add(sun);
+    this.scene.add(this.ambient);
+    this.sun.position.set(1, 2, 3);
+    this.camera.add(this.sun);
     this.scene.add(this.camera);
 
     const [x0, y0, z0, x1, y1, z1] = data.bounds;
@@ -101,6 +121,30 @@ export class ModelViewer {
     this.camera.updateProjectionMatrix();
     this.controls.target.set(0, 0, 0);
     this.controls.update();
+  }
+
+  /** Applies the base scene settings: background, light strength, axes, grid and auto-rotation. */
+  setScene(o: SceneOptions): void {
+    this.scene.background = new Color(SCENE_BACKGROUNDS[o.background] ?? SCENE_BACKGROUNDS.dark);
+    const k = Math.min(200, Math.max(20, o.light)) / 100;
+    this.ambient.intensity = 0.55 * k;
+    this.sun.intensity = 2.2 * k;
+    this.axes?.removeFromParent();
+    this.axes?.dispose();
+    this.axes = null;
+    if (o.axes) {
+      this.axes = new AxesHelper(this.radius * 1.3);
+      this.scene.add(this.axes);
+    }
+    this.grid?.removeFromParent();
+    this.grid?.dispose();
+    this.grid = null;
+    if (o.grid) {
+      this.grid = new GridHelper(this.radius * 4, 20, 0x8a8472, 0x4a4638);
+      this.grid.position.y = -this.radius;
+      this.scene.add(this.grid);
+    }
+    this.controls.autoRotate = o.autoRotate;
   }
 
   setWireframe(on: boolean): void {
@@ -206,6 +250,8 @@ export class ModelViewer {
     this.mixer?.stopAllAction();
     this.observer.disconnect();
     this.controls.dispose();
+    this.axes?.dispose();
+    this.grid?.dispose();
     this.geometry.dispose();
     this.material.dispose();
     this.renderer.dispose();

@@ -46,7 +46,7 @@ Needs Node 26, the C++ Build Tools and WebView2 (normally present in Windows 10 
 or by hand: `cd web; npm ci; npm run build; cd ..; cargo run --release -p adv-desktop`. The first Tauri build takes a few
 minutes. In the window enter the path `C:\AstrumPlay\Аллоды Онлайн\data` (or drag a folder or a `.pak` into the window) and
 click **Open**: the tree is on the left, the preview on the right (text, pictures with zoom, textures with a choice of
-size, a player for sounds). The language is switched at the top right. If something does not work, send a screenshot and
+size, a player for sounds). The language (`RU`/`EN`) is switched at the top right; the buttons of the header are pictograms with the text on hover (see [interface.md](interface.md)). If something does not work, send a screenshot and
 the text of the "Details" block.
 
 ## 4. Try the CLI on your packs

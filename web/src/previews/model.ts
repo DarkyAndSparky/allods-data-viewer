@@ -20,16 +20,16 @@ export interface ModelUi {
 }
 
 /** Adds the texture switch, the clip list and the play button to the model toolbar. */
-export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer, bar: HTMLElement): Promise<void> {
+export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer, bar: HTMLElement): Promise<{ reset(): void } | null> {
   const api = ui.api;
-  if (!api) return;
+  if (!api) return null;
   let clips: string[] = [];
   try {
     clips = await api.clips(path);
   } catch (e) {
     console.error(e);
   }
-  if (!ui.isCurrent(viewer)) return;
+  if (!ui.isCurrent(viewer)) return null;
   const status = h("span", { class: "muted" });
   const tex = h("input", { attrs: { type: "checkbox", id: "texApply" } });
   const texSelect = h("select", { attrs: { "aria-label": ui.tr("texPick") } });
@@ -84,11 +84,13 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
     void refresh();
   });
   bar.append(h("label", {}, tex, ui.tr("texApply")));
-  bar.append(ui.partsPanel(path, (state) => {
+  const onParts = (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean }): void => {
     assembly = state;
     if (!tex.checked) tex.checked = true;
     void refresh();
-  }));
+  };
+  let parts = ui.partsPanel(path, onParts);
+  bar.append(parts);
   // Textures lying next to the model (and in a sibling "Textures" folder): other skins of the
   // same model, or textures the database does not bind.
   void ui.siblingTextures(path).then((found) => {
@@ -114,6 +116,21 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
     bar.append(h("label", {}, ui.tr("animClip") + ": ", select), play, h("label", {}, loop, ui.tr("animLoop")));
   }
   bar.append(status);
+  return {
+    /** Back to the plain mesh: no texture, no clip, a fresh parts panel, loop on. */
+    reset: () => {
+      tex.checked = false;
+      texSelect.value = "";
+      assembly = null;
+      select.value = "";
+      loop.checked = true;
+      viewer.setLoop(true);
+      const fresh = ui.partsPanel(path, onParts);
+      parts.replaceWith(fresh);
+      parts = fresh;
+      void refresh();
+    },
+  };
 }
 
 /**
