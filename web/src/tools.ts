@@ -1,3 +1,5 @@
+import { errorLogPanel } from "./errlog";
+import { settingsPanel } from "./settings";
 import { toAppError } from "./api";
 import { wiredTools } from "./tools-jobs";
 import { h } from "./dom";
@@ -48,7 +50,8 @@ export function toolsPane(ui: Ui): HTMLElement {
     h("h2", { text: ui.tr("toolsTitle") }),
     h("p", { class: "muted", text: ui.tr("toolsNote") }),
     section("toolsSectionArchive", jobs.unpack, jobs.verify, jobs.pack, jobs.roundtrip),
-    section("toolsSectionDiagnostics", doctor, jobs.console),
+    section("toolsSectionDiagnostics", doctor, errorLogPanel(ui), jobs.console),
+    section("toolsSectionSettings", settingsPanel(ui)),
     section("toolsSectionPlanned", h("p", { class: "muted", text: ui.tr("toolsPlannedNote") }), ...rows),
   );
 }

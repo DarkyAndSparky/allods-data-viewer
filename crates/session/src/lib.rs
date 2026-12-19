@@ -195,6 +195,17 @@ fn child_ci(dir: &Path, name: &str) -> Option<PathBuf> {
         .map(|e| e.path())
 }
 
+/// One level of a `.loc` file seen as folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocFolder {
+    /// Sub-folders with the number of items below each, by name.
+    pub folders: Vec<(String, usize)>,
+    /// Items directly in this folder (all of them, even when `items` is cut).
+    pub here: usize,
+    /// The items directly in this folder, at most 500.
+    pub items: Vec<adv_core::loc::LocItem>,
+}
+
 /// A page of `.loc` items.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocPage {
@@ -1051,6 +1062,76 @@ impl Session {
         Ok(hits)
     }
 
+    /// Reads a `.loc` file once and keeps the last one in memory.
+    fn loc_file(&self, vpath: &str) -> Result<Arc<LocFile>, SessionError> {
+        let cached = self.loc_cache.lock().ok().and_then(|g| {
+            g.as_ref()
+                .filter(|(p, _)| p == vpath)
+                .map(|(_, f)| Arc::clone(f))
+        });
+        if let Some(f) = cached {
+            return Ok(f);
+        }
+        let data = self.read(vpath)?;
+        let f = adv_core::loc::read_loc(std::io::Cursor::new(&data), &self.limits)
+            .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+        let f = Arc::new(f);
+        if let Ok(mut g) = self.loc_cache.lock() {
+            *g = Some((vpath.to_string(), Arc::clone(&f)));
+        }
+        Ok(f)
+    }
+
+    /// One level of a `.loc` file seen as folders: the keys are paths separated by `/`. `prefix` is
+    /// empty for the root or a folder path ending in `/`. Returns the sub-folders with the number of
+    /// items below each, and the items directly in this folder (at most 500). A non-empty `query`
+    /// keeps only the items whose text or key contains it (case-insensitive), and the folders that
+    /// still hold such items.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read or is not a `.loc` file.
+    pub fn loc_folder(
+        &self,
+        vpath: &str,
+        prefix: &str,
+        query: &str,
+        limit: usize,
+    ) -> Result<LocFolder, SessionError> {
+        let file = self.loc_file(vpath)?;
+        let limit = limit.min(500);
+        let needle = query.trim().to_lowercase();
+        let mut folders: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        let mut items = Vec::new();
+        let mut here = 0usize;
+        for it in &file.items {
+            let Some(rest) = it.key.as_deref().and_then(|k| k.strip_prefix(prefix)) else {
+                continue;
+            };
+            if !needle.is_empty()
+                && !it.text.to_lowercase().contains(&needle)
+                && !rest.to_lowercase().contains(&needle)
+            {
+                continue;
+            }
+            match rest.split_once('/') {
+                Some((dir, _)) => *folders.entry(dir.to_string()).or_insert(0) += 1,
+                None => {
+                    here += 1;
+                    if items.len() < limit {
+                        items.push(it.clone());
+                    }
+                }
+            }
+        }
+        Ok(LocFolder {
+            folders: folders.into_iter().collect(),
+            here,
+            items,
+        })
+    }
+
     /// One page of the items of a `.loc` file whose text or key contains `query` (an empty
     /// query lists everything). The parsed file is kept for the next call.
     ///
@@ -1064,23 +1145,7 @@ impl Session {
         offset: usize,
         limit: usize,
     ) -> Result<LocPage, SessionError> {
-        let cached = self.loc_cache.lock().ok().and_then(|g| {
-            g.as_ref()
-                .filter(|(p, _)| p == vpath)
-                .map(|(_, f)| Arc::clone(f))
-        });
-        let file = if let Some(f) = cached {
-            f
-        } else {
-            let data = self.read(vpath)?;
-            let f = adv_core::loc::read_loc(std::io::Cursor::new(&data), &self.limits)
-                .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
-            let f = Arc::new(f);
-            if let Ok(mut g) = self.loc_cache.lock() {
-                *g = Some((vpath.to_string(), Arc::clone(&f)));
-            }
-            f
-        };
+        let file = self.loc_file(vpath)?;
         let needle = query.trim().to_lowercase();
         let limit = limit.min(500);
         let (matched, items) = if needle.is_empty() {
@@ -1323,6 +1388,18 @@ impl Session {
         {
             return Ok(Preview::Text {
                 text: game_version_text(&v),
+                truncated: false,
+            });
+        }
+        if name.eq_ignore_ascii_case("game.version")
+            && let Ok((tag, version)) = adv_core::gamever::read_version_text(&data)
+        {
+            // The header is fine but the manifest is not readable (damaged or a layout not known):
+            // show the header, never the raw bytes as text.
+            return Ok(Preview::Text {
+                text: format!(
+                    "{version} ({tag})\nThe file list could not be read: the file is damaged or has an unknown layout.\n"
+                ),
                 truncated: false,
             });
         }
@@ -2156,6 +2233,19 @@ mod tests {
         assert_eq!((p.matched, p.items[0].id), (1, 12));
         let p = s.loc_page("pack.loc", "s1", 0, 50).expect("filter by key");
         assert_eq!(p.matched, 3, "S1, S10, S11: {:?}", p.items);
+        let root = s.loc_folder("pack.loc", "", "", 100).expect("root");
+        assert_eq!(
+            (root.folders.clone(), root.here),
+            (vec![("Spells".to_string(), 13)], 0)
+        );
+        let spells = s.loc_folder("pack.loc", "Spells/", "", 5).expect("folder");
+        assert!(spells.folders.is_empty());
+        assert_eq!((spells.here, spells.items.len()), (13, 5));
+        let found = s.loc_folder("pack.loc", "", "шар", 100).expect("query");
+        assert_eq!(found.folders, vec![("Spells".to_string(), 1)]);
+        let found = s.loc_folder("pack.loc", "Spells/", "fire", 100).expect("query");
+        assert_eq!((found.here, found.items.len()), (1, 1));
+        assert!(s.loc_folder("loose.txt", "", "", 5).is_err());
         assert!(s.loc_page("loose.txt", "", 0, 5).is_err());
         assert!(s.loc_page("missing.loc", "", 0, 5).is_err());
 

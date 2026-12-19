@@ -48,6 +48,47 @@ pub struct GameVersion {
     pub dirs: Vec<ManifestDir>,
 }
 
+/// What differs between two manifests, as full paths such as `/data/Packs/Client.pak`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VersionDiff {
+    /// Files only in the second manifest.
+    pub added: Vec<String>,
+    /// Files only in the first manifest.
+    pub removed: Vec<String>,
+    /// Files in both whose size differs, or whose checksum differs when both have the same width.
+    pub changed: Vec<String>,
+}
+
+/// Compares two manifests file by file (directory path plus file name).
+#[must_use]
+pub fn diff(a: &GameVersion, b: &GameVersion) -> VersionDiff {
+    use std::collections::BTreeMap;
+    fn index(v: &GameVersion) -> BTreeMap<String, (u32, &[u8])> {
+        let mut m = BTreeMap::new();
+        for d in &v.dirs {
+            for f in &d.files {
+                m.insert(format!("{}{}", d.path, f.name), (f.size, f.hashes.as_slice()));
+            }
+        }
+        m
+    }
+    let (ia, ib) = (index(a), index(b));
+    let mut out = VersionDiff::default();
+    for (path, (size, hashes)) in &ia {
+        match ib.get(path) {
+            None => out.removed.push(path.clone()),
+            Some((s2, h2)) => {
+                let same_width = hashes.len() == h2.len();
+                if size != s2 || (same_width && hashes != h2) {
+                    out.changed.push(path.clone());
+                }
+            }
+        }
+    }
+    out.added = ib.keys().filter(|k| !ia.contains_key(*k)).cloned().collect();
+    out
+}
+
 struct Reader<'a> {
     d: &'a [u8],
     o: usize,
@@ -131,13 +172,15 @@ pub fn parse(data: &[u8], limits: &Limits) -> Result<GameVersion> {
         ));
     }
     let mut r = Reader { d: &raw, o: 0 };
+    // `ver4` (client 1.1) keeps one 4 byte checksum per file, `ver5` and later two 16 byte values.
+    let hash_len = if tag == "ver4" { 4 } else { 32 };
     let dir_count = r.u32()?;
     if dir_count > MAX_DIRS {
         return Err(Error::limit("game.version has too many directories"));
     }
     let mut dirs = Vec::new();
     for _ in 0..dir_count {
-        dirs.push(read_dir(&mut r, 32, limits)?);
+        dirs.push(read_dir(&mut r, hash_len, limits)?);
     }
     Ok(GameVersion { tag, version, dirs })
 }
@@ -294,6 +337,60 @@ mod tests {
         f.extend((z.len() as u32).to_le_bytes());
         f.extend(z);
         f
+    }
+
+    fn gv(files: &[(&str, u32, u8)]) -> GameVersion {
+        GameVersion {
+            tag: "ver4".into(),
+            version: "1".into(),
+            dirs: vec![ManifestDir {
+                path: "/data/".into(),
+                files: files
+                    .iter()
+                    .map(|(n, size, h)| ManifestFile {
+                        name: (*n).into(),
+                        size: *size,
+                        hashes: vec![*h; 4],
+                        flag: 0,
+                    })
+                    .collect(),
+            }],
+        }
+    }
+
+    #[test]
+    fn diff_lists_added_removed_and_changed() {
+        let a = gv(&[("keep", 1, 1), ("gone", 2, 2), ("size", 3, 3), ("sum", 4, 4)]);
+        let b = gv(&[("keep", 1, 1), ("new", 5, 5), ("size", 9, 3), ("sum", 4, 8)]);
+        let d = diff(&a, &b);
+        assert_eq!(d.added, vec!["/data/new".to_string()]);
+        assert_eq!(d.removed, vec!["/data/gone".to_string()]);
+        assert_eq!(d.changed, vec!["/data/size".to_string(), "/data/sum".to_string()]);
+        assert_eq!(diff(&a, &a), VersionDiff::default());
+    }
+
+    #[test]
+    fn ver4_is_read_with_four_byte_checksums() {
+        let mut m = 1u32.to_le_bytes().to_vec();
+        m.extend(20u32.to_le_bytes());
+        m.extend(text("/bin/"));
+        m.extend(1u32.to_le_bytes());
+        m.extend(text("a.dll"));
+        m.extend(7u32.to_le_bytes());
+        m.extend([9u8; 4]);
+        m.push(1);
+        let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
+        z.write_all(&m).unwrap();
+        let z = z.finish().unwrap();
+        let mut f = 0u32.to_le_bytes().to_vec();
+        f.extend(b"ver4");
+        f.extend(text("1.1.02.0"));
+        f.extend((z.len() as u32).to_le_bytes());
+        f.extend(z);
+        let v = parse(&f, &Limits::default()).unwrap();
+        assert_eq!(v.version, "1.1.02.0");
+        assert_eq!(v.dirs[0].files[0].hashes, vec![9u8; 4]);
+        assert!(parse(&f[..f.len() - 3], &Limits::default()).is_err());
     }
 
     #[test]

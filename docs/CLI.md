@@ -178,6 +178,14 @@ decode a codec we do not have. **Output:** `Decoded N stream(s) to <DIR>` (with 
 skipped or failed stream on stderr. A target file that already exists is kept unless `--overwrite`. **Exit:** 0; 1 when a stream failed
 or the external tool is missing (`cannot run ...: install vgmstream-cli and pass --vgmstream`).
 
+### `adv version-diff <A> <B>`
+Compares the file lists of two `game.version` files (for example the `Profiles/game.version` of two client versions) and
+prints the version line of each (`A: 1.1.00.41 (ver4)`), then `Added: N`, `Removed: N` and `Changed: N`, each followed by
+its files (`+`, `-`, `~` and the full path such as `/data/Packs/Client.pak`). A file counts as changed when its size
+differs, or when its checksum differs and both lists store a checksum of the same width (`ver3` and `ver4` keep 4 bytes,
+`ver5` two 16 byte values, which are not compared with 4 byte ones). **Exit:** 0 when both files are read, 1 on a hard error.
+Written from the code; not run against real files yet.
+
 ### `adv doctor [PATH] [--json]`
 Checks a game folder (the client root, `data`, `data/Packs` or a `.pak` — whatever the viewer opens) and prints one row per
 check: `ok`/`warn`/`fail`, the check name and a message; a problem message names its fix. Checks: the folder opens

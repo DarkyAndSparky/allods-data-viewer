@@ -1,4 +1,5 @@
 import pkg from "../package.json";
+import { recentPaths, showHelp } from "./shortcuts";
 import { renderAbout } from "./about";
 import thirdParty from "./third-party.json";
 import type { Dialogs } from "./dialogs";
@@ -38,6 +39,9 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     },
   });
   input.value = saved("path") ?? "";
+  const recent = h("datalist", { attrs: { id: "recent-paths" } }, ...recentPaths().map((p) => h("option", { attrs: { value: p } })));
+  input.setAttribute("list", "recent-paths");
+  input.title = ui.tr("recentPaths");
   const openBtn = iconBtn("↵", ui.tr("open"), "open");
   const go = () => void ui.open(input.value);
   openBtn.addEventListener("click", go);
@@ -134,6 +138,8 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   langSel.addEventListener("change", () => {
     ui.relanguage(langSel.value === "ru" ? "ru" : "en");
   });
+  const keysBtn = iconBtn("⌨", ui.tr("keysHint"), "keys");
+  keysBtn.addEventListener("click", () => showHelp(ui));
   const aboutBtn = iconBtn("ℹ", ui.tr("about"), "about");
   const dialog = h("dialog", { attrs: { "aria-labelledby": "about-title" } });
   dialog.innerHTML = renderAbout({
@@ -161,7 +167,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     "header",
     { class: "topbar" },
     h("div", { class: "tabs", attrs: { role: "tablist" } }, tab("view", "tabView"), tab("tools", "tabTools")),
-    h("div", { class: "pathbox" }, input, suggest),
+    h("div", { class: "pathbox" }, input, suggest, recent),
     openBtn,
     folderBtn,
     fileBtn,
@@ -169,6 +175,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     h("span", { class: "spring" }),
     themeSel,
     langSel,
+    keysBtn,
     aboutBtn,
   );
   return { top, dialog };
@@ -185,8 +192,19 @@ export function iconBtn(glyph: string, label: string, act: string): HTMLButtonEl
 }
 
 /** Which side panels are hidden; kept in localStorage so the window reopens the same way. */
-export function panelState(): { side: boolean; info: boolean } {
-  return { side: saved("adv.sideCollapsed") === "1", info: saved("adv.infoHidden") === "1" };
+export function panelState(): { side: boolean; info: boolean; header: boolean; zen: boolean } {
+  return {
+    zen: saved("adv.zen") === "1",
+    side: saved("adv.sideCollapsed") === "1",
+    info: saved(`adv.infoHidden.${panelKind}`) === "1",
+    header: saved("adv.headerHidden") === "1",
+  };
+}
+
+/** The kind of thing on show ("folder", "model", "texture", ...): the info panel is remembered per kind. */
+let panelKind = "folder";
+export function setPanelKind(kind: string): void {
+  panelKind = kind;
 }
 
 /**
@@ -195,10 +213,15 @@ export function panelState(): { side: boolean; info: boolean } {
  * several controls for the same state never disagree.
  */
 export function syncPanels(host: HTMLElement, tr: (key: Key) => string): void {
-  const { side, info } = panelState();
+  const { side, info, header, zen } = panelState();
+  // The header can only be hidden while the button that brings it back is on screen.
+  const topbar = host.querySelector<HTMLElement>("header.topbar");
+  if (topbar) topbar.hidden = header && host.querySelector(".navcluster") !== null;
   const main = host.querySelector("main.split");
   main?.classList.toggle("collapsed", side);
   main?.classList.toggle("info-hidden", info);
+  main?.classList.toggle("zen", zen);
+  for (const hd of host.querySelectorAll(".info-handle")) hd.textContent = info ? "\u2039" : "\u203A";
   const arrow = host.querySelector<HTMLButtonElement>(".split-toggle");
   const sideLabel = tr(side ? "sideExpand" : "sideCollapse");
   if (arrow) {
@@ -217,13 +240,17 @@ export function syncPanels(host: HTMLElement, tr: (key: Key) => string): void {
   };
   set("side", !side, sideLabel);
   set("info", !info, tr(info ? "infoShow" : "infoHide"));
+  set("header", !header, tr(header ? "headerShow" : "headerHide"));
+  set("zen", zen, tr(zen ? "zenOff" : "zenOn"));
   set("focus", side && info, tr(side && info ? "focusOff" : "focusOn"));
 }
 
 /** Changes the hidden state of the side panels and refreshes every control of it. */
-export function setPanels(host: HTMLElement, tr: (key: Key) => string, change: { side?: boolean; info?: boolean }): void {
+export function setPanels(host: HTMLElement, tr: (key: Key) => string, change: { side?: boolean; info?: boolean; header?: boolean; zen?: boolean }): void {
   if (change.side !== undefined) save("adv.sideCollapsed", change.side ? "1" : "0");
-  if (change.info !== undefined) save("adv.infoHidden", change.info ? "1" : "0");
+  if (change.info !== undefined) save(`adv.infoHidden.${panelKind}`, change.info ? "1" : "0");
+  if (change.zen !== undefined) save("adv.zen", change.zen ? "1" : "0");
+  if (change.header !== undefined) save("adv.headerHidden", change.header ? "1" : "0");
   syncPanels(host, tr);
 }
 

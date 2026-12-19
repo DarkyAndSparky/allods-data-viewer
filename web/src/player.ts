@@ -1,6 +1,7 @@
 import { h } from "./dom";
 import type { VideoInfo } from "./api";
 import { yuvToRgba } from "./yuv";
+import { rememberVolume } from "./media";
 
 /** What the player needs from the app: the two video calls and the translated labels. */
 export interface PlayerDeps {
@@ -17,6 +18,8 @@ export interface PlayerDeps {
 export interface Player {
   el: HTMLElement;
   dispose(): void;
+  /** Starts or pauses playback (the Space key). */
+  toggle(): void;
 }
 
 /** Frames fetched per call, and how many frames ahead of the picture are kept ready. */
@@ -43,6 +46,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   const loopLabel = h("label", { class: "loop" }, loopBox, h("span", { text: deps.label("loop") }));
   const sound = new Audio();
   sound.preload = "auto";
+  rememberVolume(sound);
   let soundUrl = "";
   let hasSound = false;
   const message = h("p", { class: "muted", attrs: { hidden: "" } });
@@ -251,6 +255,9 @@ export function createPlayer(deps: PlayerDeps): Player {
 
   return {
     el,
+    toggle(): void {
+      if (!playBtn.hasAttribute("disabled")) playBtn.click();
+    },
     dispose(): void {
       disposed = true;
       playing = false;

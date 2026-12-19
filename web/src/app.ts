@@ -1,3 +1,5 @@
+import { historyList } from "./search-history";
+import { logError } from "./errlog";
 import { insideApp, makeApi, trackBusy, toAppError, type Api, type Census, type GameVersion, type Invoke, type Kind } from "./api";
 import { tauriDialogs, type Dialogs } from "./dialogs";
 import { h } from "./dom";
@@ -10,7 +12,8 @@ import { save, saved } from "./state";
 import { buildTopbar, makeDock, makeSplitter, restoreWindow, wireFullscreenKeys } from "./layout";
 import { loadCensus, renderStats, runSearch, learnKinds } from "./search";
 import { loadRoot, onTreeKey } from "./tree";
-import { revoke, showFolder } from "./folder";
+import { applyZoom, rememberPath, reopenLast, wireShortcuts } from "./shortcuts";
+import { onViewKey, revoke, showFolder } from "./folder";
 import { selectPreview } from "./previews";
 import { playStream } from "./previews/audio";
 import { toolsPane } from "./tools";
@@ -179,6 +182,7 @@ export class App implements Ui {
       if (gen !== this.sessionGen) return;
       this.rootLabel = label;
       save("path", path.trim());
+      rememberPath(path.trim());
       this.selected = "";
       this.scope = "";
       this.updateScope();
@@ -210,12 +214,8 @@ export class App implements Ui {
   }
 
   showError(e: ReturnType<typeof toAppError>): void {
-    const details = h(
-      "details",
-      {},
-      h("summary", { text: this.tr("errDetails") }),
-      h("code", { text: e.detail }),
-    );
+    logError(e);
+    const details = h("details", {}, h("summary", { text: this.tr("errDetails") }), h("code", { text: e.detail }));
     this.error.replaceChildren(h("strong", { text: this.tr(errorKey(e.code)) }), details);
     this.error.hidden = false;
   }
@@ -299,6 +299,7 @@ export class App implements Ui {
     this.tree = h("div", { class: "tree", attrs: { role: "tree" } });
     this.tree.addEventListener("keydown", (e) => onTreeKey(this, e));
     this.view = h("section", { class: "view" });
+    this.view.addEventListener("keydown", (e) => onViewKey(this, e));
     this.error = h("div", { class: "error", attrs: { role: "alert", hidden: "" } });
     this.notice = h("div", { class: "notice", attrs: { role: "status", hidden: "" } });
     this.results = h("div", { class: "results", attrs: { hidden: "" } });
@@ -312,6 +313,7 @@ export class App implements Ui {
         placeholder: this.tr("searchPlaceholder"),
         "aria-label": this.tr("searchLabel"),
         spellcheck: "false",
+        list: historyList(),
       },
     });
     search.disabled = !this.api;
@@ -474,7 +476,10 @@ export async function start(host: HTMLElement, base: string): Promise<App> {
   }
   const app = new App(host, invoke, navigator.languages, base, dialogs);
   app.mount();
+  applyZoom();
+  wireShortcuts(app);
   if (invoke) {
+    void reopenLast(app, (p) => showFolder(app, p));
     restoreWindow();
     wireFullscreenKeys();
     try {

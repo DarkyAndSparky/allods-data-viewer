@@ -1,5 +1,5 @@
 import { parseMesh } from "../mesh";
-import { ModelViewer } from "../viewer";
+import { ModelViewer, VIEW_SIDES, type ViewSide } from "../viewer";
 import { toAppError } from "../api";
 import { h } from "../dom";
 import { formatBytes } from "../format";
@@ -7,7 +7,10 @@ import { tf } from "../i18n";
 import { baseName } from "../paths";
 import type { Preview } from "../api";
 import { saveButton } from "../saveas";
+import { withExtension } from "../dialogs";
 import { crumbs } from "../folder";
+import { iconBtn, setPanelKind, setPanels, panelState } from "../layout";
+import { save } from "../state";
 import { locViewer } from "./loc";
 import { imagePane } from "./image";
 import { audioPane } from "./audio";
@@ -51,6 +54,8 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
   try {
     const p = await ui.api.preview(path, textureIndex);
     if (seq !== ui.previewSeq) return;
+    setPanelKind(previewKind(p.kind));
+    save("adv.place", JSON.stringify({ file: path }));
     const actions = h("div", { class: "toolbar" }, saveButton(ui, "saveRaw", "filterAll", "*", "raw", path));
     if (p.kind === "image") {
       actions.append(saveButton(ui, "savePng", "filterPng", "png", "png", path, { textureIndex: p.index }));
@@ -80,9 +85,12 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       h("p", { class: "muted", text: kindKey ? ui.tr(kindKey) : "" }),
       h("div", { class: "info-actions" }, actions),
     );
+    const handle = iconBtn("\u203A", ui.tr("infoHide"), "info");
+    handle.classList.add("info-handle");
+    handle.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { info: !panelState().info }));
     ui.view.replaceChildren(
       crumbs(ui, path, false),
-      h("div", { class: "view-split" }, h("div", { class: "view-body" }, body), info),
+      h("div", { class: "view-split" }, h("div", { class: "view-body" }, body), info, handle),
     );
   } catch (e) {
     if (seq === ui.previewSeq) {
@@ -203,26 +211,35 @@ function svgView(ui: Ui, path: string, svg: string, source: string, removed: num
 /** The 3D pane: the stage, the viewer switches, and the texture/clip controls. */
 async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "model" }>): Promise<HTMLElement> {
   const api = ui.api;
-  const box = h("div", { class: "model" });
-  box.append(
-    h("p", { text: tf(ui.lang, "modelInfo", {
+  const box = h("div", { class: "model fill" });
+  const infoLine = h("span", { text: tf(ui.lang, "modelInfo", {
         vertices: tf(ui.lang, "vertexCount", { count: p.vertices }),
         triangles: tf(ui.lang, "triangleCount", { count: p.triangles }),
-      }) }),
-    h("details", { class: "note" }, h("summary", { text: ui.tr("modelNoteTitle") }), h("p", { class: "muted", text: ui.tr("modelNote") })),
-  );
-  if (!api) return box;
+      }) });
+  infoLine.title = ui.tr("modelNote");
+  if (!api) return h("div", {}, h("p", {}, infoLine), h("p", { class: "muted", text: ui.tr("modelNote") }));
   const stage = h("div", { class: "stage" });
   const bar = h("div", { class: "toolbar" });
   const wire = h("input", { attrs: { type: "checkbox", id: "wire" } });
   const zup = h("input", { attrs: { type: "checkbox", id: "zup" } });
+  const flat = h("input", { attrs: { type: "checkbox", id: "flat" } });
+  const sides = h("select", { attrs: { "aria-label": ui.tr("viewFrom"), title: ui.tr("viewFrom") } }, h("option", { text: ui.tr("viewFrom"), attrs: { value: "" } }));
+  for (const v of VIEW_SIDES) sides.append(h("option", { text: ui.tr(`view_${v}`), attrs: { value: v } }));
+  const dimsLine = h("span", { class: "muted" });
   const reset = h("button", { class: "btn", text: ui.tr("resetView"), attrs: { type: "button" } });
   const resetAll = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });
+  const shot = h("button", { class: "btn", text: ui.tr("screenshot"), attrs: { type: "button", title: ui.tr("screenshotTip") } });
+  shot.disabled = !ui.dialogs;
   bar.append(
     h("label", {}, wire, ui.tr("wireframe")),
     h("label", {}, zup, ui.tr("zUp")),
+    h("label", {}, flat, ui.tr("flatShading")),
+    sides,
     reset,
     resetAll,
+    shot,
+    infoLine,
+    dimsLine,
   );
   // The settings sit under the model, so the picture stays where the eye is.
   box.append(stage, bar);
@@ -230,13 +247,35 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
     const viewer = new ModelViewer(stage, parseMesh(await api.mesh(path)));
     ui.viewer = viewer;
     wire.addEventListener("change", () => viewer.setWireframe(wire.checked));
+    flat.addEventListener("change", () => viewer.setFlat(flat.checked));
+    sides.addEventListener("change", () => {
+      if (sides.value !== "") viewer.viewFrom(sides.value as ViewSide);
+      sides.value = "";
+    });
+    const [dx, dy, dz] = viewer.size().map((n) => Math.round(n * 100) / 100);
+    dimsLine.textContent = tf(ui.lang, "modelSize", { x: dx ?? 0, y: dy ?? 0, z: dz ?? 0 });
     zup.addEventListener("change", () => viewer.setZUp(zup.checked));
     reset.addEventListener("click", () => viewer.resetView());
+    shot.addEventListener("click", async () => {
+      if (!ui.dialogs) return;
+      const dest = await ui.dialogs.saveTo(withExtension(baseName(path), "png"), [{ name: ui.tr("filterPng"), extensions: ["png"] }]);
+      if (!dest) return;
+      ui.clearError();
+      try {
+        await api.saveScreenshot(dest, await viewer.snapshotPng());
+        ui.notice.textContent = tf(ui.lang, "saved", { path: dest });
+        ui.notice.hidden = false;
+      } catch (e) {
+        ui.showError(toAppError(e));
+      }
+    });
     const scene = scenePanel((k) => ui.tr(k), viewer);
     box.append(scene.el);
     const picker = clipPicker(modelUi(ui), path, viewer, bar);
     resetAll.addEventListener("click", () => {
       wire.checked = false;
+      flat.checked = false;
+      viewer.setFlat(false);
       zup.checked = false;
       viewer.setWireframe(false);
       viewer.setZUp(false);

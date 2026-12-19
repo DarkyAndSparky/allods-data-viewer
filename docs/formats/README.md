@@ -13,7 +13,7 @@ notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 | Textures `.bin` | draft (container verified) | [texture-bin.md](texture-bin.md) |
 | Community texture list `textures_database.bin` (TDB2) | decoded, see texture-heuristics | [texture-list-tdb2.md](texture-list-tdb2.md) |
 | Size and format guessing for textures without `.xdb` | verified on 438 textures | [texture-heuristics.md](texture-heuristics.md) |
-| Game version file `Profiles/game.version` | `ver5` verified on four real files, `ver3` (client 1.0) on one (version and install manifest) | [game-version.md](game-version.md) |
+| Game version file `Profiles/game.version` | `ver5` verified on four real files, `ver4` (client 1.1) draft on two, `ver3` (client 1.0) verified on one (version and install manifest) | [game-version.md](game-version.md) |
 | `server/Version.txt` of a game server (version and revision) | verified on one file (server 1.1.02.0) | [server-version.md](server-version.md) |
 | `Profiles/client.version` (client 5.0): files of the client with packed size and MD5 | verified on one file, MD5 on 17 files; header not interpreted | [game-version.md](game-version.md) |
 | FMOD Vorbis streams in FSB5 (codec 15) | verified against vgmstream | [vorbis-fsb.md](vorbis-fsb.md) |

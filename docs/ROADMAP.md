@@ -115,7 +115,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 
 | ID | Work | Size | Done when |
 |---|---|---|---|
-| G-0 | The two-tab window, fullscreen (maximize + remember, F11), the info panel, the module split of `app.ts` with the size ratchet | M | **Written in 0.1.120**; header pictograms, navigation row, panel toggles, "Reset all" and scene settings after 0.1.122 (not yet run on Windows) |
+| G-0 | The two-tab window, fullscreen (maximize + remember, F11), the info panel, the module split of `app.ts` with the size ratchet | M | **Written in 0.1.120**; header pictograms, navigation row, panel toggles, "Reset all" and scene settings in 0.1.123 (not yet run on Windows) |
 | G-1 | "Diagnostics" panel (`doctor`) | S | **Written in 0.1.121** |
 | G-2 | "Unpack a .pak" panel (R-1 engine, progress, cancel) | S | **Written in 0.1.121** |
 | G-3 | "Verify CRCs" panel (W-4 engine, progress, cancel) | S | **Written in 0.1.121** |

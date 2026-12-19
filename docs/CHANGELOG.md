@@ -5,6 +5,127 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.124
+
+### Fixed
+- "Hide the header" did nothing: the header's `display: flex` overrode the `hidden` attribute. Fixed in CSS.
+- `game.version` of client 1.1 (`ver4`, versions 1.1.00.41 and 1.1.02.0) showed garbled text: its file records carry a
+  4 byte checksum, not two 16 byte values, so the manifest was rejected and raw bytes were shown. The reader now
+  handles it (new test). A `game.version` whose manifest cannot be read now shows its version line and a notice
+  instead of raw bytes (the supplied `ver3` sample was damaged: its bytes were replaced by U+FFFD).
+- The console test read `docs/CLI.md` with `?raw` from outside `web/`; Vite could refuse it ("Denied ID"). `web/vite.config.js`
+  now allows the parent folder.
+
+### Added
+- Sound and video: Space plays and pauses (the in-window video, else the sound dock); volume and mute are remembered
+  (`adv.volume`, `adv.muted`).
+- Error log in Tools > Diagnostics: the errors shown in this run (newest 100) with "Copy for bug report" (version,
+  user agent, time, code, detail) and Clear.
+- Pictures: channel selector (all, colour only, red, green, blue, alpha as grey) and background (checkerboard, dark,
+  light); the picture file is not changed.
+- Bookmarks: a star next to the path buttons marks the current folder or file, a list jumps to a place (up to 50, kept
+  in `adv.bookmarks`).
+- Right-click menu on every entry of a folder (Open, Copy path, Add/Remove bookmark).
+- Search: the last 15 searches that found something are offered in the search field (`adv.searchHistory`), and the
+  matching part of a file name is highlighted in the result list. (The type filter and sort already existed.)
+- Viewer-only mode (button `▣` next to the panel buttons, file view): hides the controls under a model, a picture or a
+  video (video keeps Space for play/pause), so the viewing area is as large as possible; `Esc` brings everything back.
+- A fold button on the info panel itself (like the one of the left panel).
+- The zoom of a picture is kept for the session while paging through pictures.
+- Models: "View from" (front, back, left, right, top, bottom), flat shading, and the size of the bounding box.
+- Folder view: "Save all files..." writes every file of the folder (not subfolders, up to 5 000) byte for byte to a
+  chosen folder, one after another; a second click cancels. Existing files with the same name are overwritten.
+
+- `adv version-diff <A> <B>`: compares two `game.version` files (two client versions) and lists the files added,
+  removed and changed (`adv_core::gamever::diff`, unit test; documented in `docs/CLI.md`).
+- Tools > Settings: interface size, and "forget" buttons for recent paths, search history, bookmarks and console history.
+- The console button becomes "Stop waiting" while a command runs: the page stops waiting, but the command itself cannot be
+  interrupted (it may finish in the background; its output is dropped).
+
+### Not verified
+- Model views, flat shading and the batch export: not tried in a window (WebGL and native dialogs).
+- Viewer-only mode, the info panel button and the header fix: CSS and state unit-tested, not seen in a window.
+- Search history list and highlight: logic unit-tested, not tried in a window.
+- Bookmarks and the right-click menu: logic unit-tested, the menu itself not tried in a window.
+- Channel view uses `createImageBitmap`/canvas: only the pixel function is unit-tested, not the browser path.
+- `ver4` parsing and the fallback preview: Rust is not built here; checked by decoding the two real files with a script only.
+- Verified: `npm run typecheck`, `npm test` (97 passed), `npm run build`, `check-repo`, `check-cli-docs`, `version check`.
+- Rust was not compiled (no Rust 1.100 here): `ver4` parsing, the fallback preview and `version-diff` are checked by CI only;
+  `ver4` was also checked by decoding the two real files with a script.
+- `adv version-diff` was not run on real files; the "Stop waiting" button and the Settings panel were not tried in a window.
+
+## 0.1.123
+
+### Fixed
+- The window could not be closed (X button, taskbar "close"). The close handler ends with
+  `window.destroy()`, which needs the `core:window:allow-destroy` permission; `core:default` does
+  not include it. `allow-close` and `allow-destroy` are added to `capabilities/default.json`, and
+  the handler that remembers the window size is bounded to 500 ms so it can never hold the close.
+
+### Changed
+- The `adv` console of the Tools tab (new `console.ts`): a scrolling transcript instead of one replaced report
+  (the command, the output, the errors in a separate colour, the exit code), history on Up/Down (kept in
+  `tool.history`, 50 commands), Tab completion of command names, `help`, `clear`, `Ctrl+L`, Clear and Copy buttons,
+  quoted arguments (paths with spaces used to be split), output cut at 200 000 characters, the input stays locked
+  while a command runs. A test checks that the command list covers every heading of `docs/CLI.md`. It is still
+  `adv` only, not a shell; a running command cannot be cancelled (the engine runs it in one call).
+- Pictures, videos and 3D models fill the whole preview area: the picture fits without scrolling, the video uses the
+  free height, the stage is as tall as the window allows; the size line, size choice, zoom and reset share one row;
+  the model info is a line next to the controls under the stage (the long note is its tooltip).
+- The info panel on the right has no scrollbars (long names wrap). The header and the path row are less tall.
+- Header: the logo and title are gone (the window title bar and About keep them); Open, Folder,
+  File, Clear and About are pictogram buttons with the full text as tooltip; language is `RU`/`EN`
+  and theme is a symbol, both with full names on hover; the header no longer scrolls the page.
+  Tabs are found by `data-tab` and the header buttons by `data-act`, not by their text.
+- Russian tab name "Просмотр" is now "Обзор"; "Инструменты" is kept.
+- The path row now starts with back, forward and up buttons (Explorer-like), a file-tree toggle, an
+  info-panel toggle (file view) and the focus button ⛶, which hides both side panels. The ⛶ button
+  left the header. The state of both panels is saved (`adv.sideCollapsed`, `adv.infoHidden.<kind>`) and
+  every control of it (splitter arrow, duplicate toggle, focus) stays in sync.
+- Model view: the settings (wireframe, Z up, textures, parts, animation) sit under the model.
+- Tools tab: sections Archives, Diagnostics and Planned; each tool shows a "read-only" or "writes
+  files" badge; planned tools are plain rows with a "planned" chip instead of disabled buttons.
+- The translation tables moved from `i18n.ts` to `i18n-en.ts` and `i18n-ru.ts`.
+- The file-length limit goes from 580 to 500 lines. Docs updated to match the code: ARCHITECTURE (window, tabs, header, panels, pause flag), ROADMAP (G-0, Q-5), STATUS, SECURITY (capabilities), docs/README.
+
+### Added
+- Keyboard shortcuts: `Ctrl+F` or `/` (search), `Ctrl+L` (path box), `Ctrl+O` (open a folder), `F5` (open the last
+  path again), `Esc` (bring back the hidden panels and header), `F1` or `?` (a help window listing the keys), and a
+  header button for it.
+- "Copy the path" button (`⧉`) in the path row: copies the path of the folder or file on screen.
+- The path box offers the last ten opened folders and archives (a native drop-down list, `adv.recent`).
+- The app opens the data opened last time at start and returns to the folder or file that was shown (`adv.place`).
+- Interface zoom: `Ctrl +`, `Ctrl -`, `Ctrl 0` (70 to 160 %, remembered in `adv.zoom`).
+- "Reset settings" in the help window (asks twice; forgets theme, language, panels, zoom, scene, recent paths).
+- Tests for recent paths, zoom and the help window.
+- Tests for the saved scene settings (defaults, unreadable storage, out-of-range values).
+- "Screenshot…" in the model view: saves the picture on screen (background, grid, axes included) as a PNG; new
+  `save_screenshot` command (absolute path, PNG signature and size are checked).
+- A "hide the header" button in the path row (separate from the focus button; the header stays reachable because the
+  button lives in the row that is always shown with a file or folder).
+- The info panel's shown/hidden state is remembered per kind of file (`adv.infoHidden.<kind>`: model, texture, text,
+  video, folder, ...). A `.loc` opened from a text-search hit shows the table at that entry even when the "Folders"
+  mode was last used.
+- `.loc` files with keys can be browsed as folders (the keys are paths): a "Folders" mode next to the table, with a
+  path row and a filter that works inside the current folder; new `loc_folder` command (`Session::loc_folder`) with a
+  unit test. Opening a folder focuses its first entry only when no field is being typed in.
+- Folder view keys: arrows move between entries (Right enters a folder, Left goes up), `Alt+Left`/`Alt+Right` go back and
+  forward, `Alt+Up` or `Backspace` go up; the first entry is focused after a folder opens.
+- 3D scene settings: brightness -100..+300 %, a movable light (strength, left/right, up/down), axes (off, at the model,
+  corner compass), grid (off, horizontal, vertical, both) with a position and a size slider for each grid.
+- `docs/guide/interface.md`: a short guide to the window (header, viewer, tools).
+- "Reset all" for the object viewer: camera, wireframe, Z up, texture, parts, animation, loop and
+  scene settings for models; size guess, zoom and scroll for pictures.
+- Scene settings for models: background (dark, gray, light, black), light strength, axes, grid,
+  auto-rotate; saved in `adv.scene`.
+
+### Not verified
+- Rust was not compiled (the sandbox has no Rust 1.100 toolchain): `cargo fmt`, `clippy` and
+  `cargo test` were not run. The window-close fix and all UI changes were not run on Windows.
+- Verified: `npm run typecheck`, `npm test` (78 passed), `npm run build`, `check-repo`, `check-cli-docs`.
+- The new Rust code (`Session::loc_folder`, the `loc_folder` command, the capability change) was not compiled here;
+  CI covers `cargo fmt`, `clippy` and `cargo test`.
+
 ## 0.1.122
 
 ### Fixed
@@ -45,40 +166,6 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
   OS for real fullscreen.
 - `docs/THIRD-PARTY.md` was stale against the lock files (`deps-table` reported this in CI);
   regenerated with `scripts/ci/deps-table.mjs`.
-
-### Fixed (follow-up)
-- The window could not be closed (X button, taskbar "close"). The close handler ends with
-  `window.destroy()`, which needs the `core:window:allow-destroy` permission; `core:default` does
-  not include it. `allow-close` and `allow-destroy` are added to `capabilities/default.json`, and
-  the handler that remembers the window size is bounded to 500 ms so it can never hold the close.
-
-### Changed (follow-up)
-- Header: the logo and title are gone (the window title bar and About keep them); Open, Folder,
-  File, Clear and About are pictogram buttons with the full text as tooltip; language is `RU`/`EN`
-  and theme is a symbol, both with full names on hover; the header no longer scrolls the page.
-  Tabs are found by `data-tab` and the header buttons by `data-act`, not by their text.
-- Russian tab name "Просмотр" is now "Обзор"; "Инструменты" is kept.
-- The path row now starts with back, forward and up buttons (Explorer-like), a file-tree toggle, an
-  info-panel toggle (file view) and the focus button ⛶, which hides both side panels. The ⛶ button
-  left the header. The state of both panels is saved (`adv.sideCollapsed`, `adv.infoHidden`) and
-  every control of it (splitter arrow, duplicate toggle, focus) stays in sync.
-- Model view: the settings (wireframe, Z up, textures, parts, animation) sit under the model.
-- Tools tab: sections Archives, Diagnostics and Planned; each tool shows a "read-only" or "writes
-  files" badge; planned tools are plain rows with a "planned" chip instead of disabled buttons.
-- The translation tables moved from `i18n.ts` to `i18n-en.ts` and `i18n-ru.ts`.
-- The file-length limit goes from 580 to 500 lines. Docs updated to match the code: ARCHITECTURE (window, tabs, header, panels, pause flag), ROADMAP (G-0, Q-5), STATUS, SECURITY (capabilities), docs/README.
-
-### Added (follow-up)
-- `docs/guide/interface.md`: a short guide to the window (header, viewer, tools).
-- "Reset all" for the object viewer: camera, wireframe, Z up, texture, parts, animation, loop and
-  scene settings for models; size guess, zoom and scroll for pictures.
-- Scene settings for models: background (dark, gray, light, black), light strength, axes, grid,
-  auto-rotate; saved in `adv.scene`.
-
-### Not verified (follow-up)
-- Rust was not compiled (the sandbox has no Rust 1.100 toolchain): `cargo fmt`, `clippy` and
-  `cargo test` were not run. The window-close fix and all UI changes were not run on Windows.
-- Verified: `npm run typecheck`, `npm test` (65 passed), `npm run build`.
 
 ## 0.1.121
 

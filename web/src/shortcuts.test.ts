@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { applyZoom, recentPaths, rememberPath, SHORTCUTS, showHelp, stepZoom, storedZoom } from "./shortcuts";
+import { t } from "./i18n";
+import { en } from "./i18n-en";
+
+beforeEach(() => {
+  localStorage.clear();
+  document.body.replaceChildren();
+  applyZoom(1);
+});
+
+describe("recent paths", () => {
+  it("keeps the newest first, without duplicates, at most ten", () => {
+    for (let i = 0; i < 12; i++) rememberPath(`/data/${i}`);
+    rememberPath("/data/5");
+    const list = recentPaths();
+    expect(list).toHaveLength(10);
+    expect(list[0]).toBe("/data/5");
+    expect(list.filter((p) => p === "/data/5")).toHaveLength(1);
+  });
+
+  it("ignores empty paths and damaged storage", () => {
+    rememberPath("  ");
+    expect(recentPaths()).toEqual([]);
+    localStorage.setItem("adv.recent", "{broken");
+    expect(recentPaths()).toEqual([]);
+  });
+});
+
+describe("interface zoom", () => {
+  it("steps by a tenth, stays inside the limits and resets", () => {
+    stepZoom(1);
+    expect(storedZoom()).toBe(1.1);
+    for (let i = 0; i < 20; i++) stepZoom(1);
+    expect(storedZoom()).toBe(1.6);
+    for (let i = 0; i < 30; i++) stepZoom(-1);
+    expect(storedZoom()).toBe(0.7);
+    stepZoom(0);
+    expect(storedZoom()).toBe(1);
+  });
+
+  it("ignores a stored value outside the limits", () => {
+    localStorage.setItem("adv.zoom", "9");
+    expect(storedZoom()).toBe(1);
+  });
+});
+
+describe("the keyboard help", () => {
+  it("lists every shortcut in the chosen language and asks twice before resetting", () => {
+    // jsdom has no modal dialogs; the help only needs showModal to exist.
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute("open", ""); };
+    const host = document.body;
+    showHelp({ host, tr: (k) => t("en", k) });
+    const dialog = host.querySelector("dialog.help");
+    expect(dialog).toBeTruthy();
+    expect(dialog!.querySelectorAll("tbody tr")).toHaveLength(SHORTCUTS.length);
+    expect(dialog!.textContent).toContain(en.keyBackForward);
+    const reset = [...dialog!.querySelectorAll("button")].find((b) => b.textContent === en.resetSettings)!;
+    localStorage.setItem("theme", "light");
+    reset.click();
+    expect(reset.textContent).toBe(en.resetSettingsSure);
+    expect(localStorage.getItem("theme")).toBe("light");
+  });
+});

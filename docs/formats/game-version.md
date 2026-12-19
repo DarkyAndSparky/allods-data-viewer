@@ -1,6 +1,17 @@
 # `Profiles/game.version`
 
-Status: `ver5` **verified** on four real files (18.0.00.05, 11.0.00.12.1, two Warp 11.0.00.37 files); `ver3` **verified** on one file (client 1.0.02, version `1.0.02.8`); the parser reads each to its last byte.
+Status: `ver5` **verified** on four real files (18.0.00.05, 11.0.00.12.1, two Warp 11.0.00.37 files); `ver4` (client 1.1) **draft** on two real files (`1.1.00.41`, `1.1.02.0`); `ver3` (client 1.0) **verified** on one file (`1.0.02.8`); the parser reads each to its last byte.
+
+## The three layouts side by side
+
+| | `ver3` (client 1.0) | `ver4` (client 1.1) | `ver5` (clients 11 and later) |
+|---|---|---|---|
+| tag at offset | 12 (after three numbers) | 4 | 4 |
+| manifest | plain, directly after the version text, no directory count | zlib stream (`78 DA`) after one number, starts with the directory count | the same as `ver4` |
+| checksum per file | 4 bytes | 4 bytes | two 16 byte values |
+| sample versions | `1.0.02.8` | `1.1.00.41`, `1.1.02.0` | `11.0.00.12.1`, `18.0.00.05` |
+
+The checksum width is chosen by the tag (`ver4` and `ver3` four bytes, anything else 32). A `game.version` of an unknown layout, or a damaged one (for example a copy saved through a text editor, which replaces bytes with U+FFFD), shows only its version line and a notice, never raw bytes. `adv version-diff A B` compares the file lists of two such files.
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -20,6 +31,10 @@ Manifest (after inflating, all numbers little endian):
 The manifest lists the files a launcher installs (`/bin/`, `/Profiles/`, `/data/Mods/...`), not the paks. 
 
 Implementation: `adv_core::gamever`. The Cloud Pirates sample folders had no `game.version`.
+
+## `ver4` (client 1.1)
+
+Status: `draft` (two real files, versions `1.1.00.41` and `1.1.02.0`; the manifest was read to its last byte in both). The header and the zlib stream are as in `ver5`; the only difference found is the file record: **4 bytes** of checksum (not two 16 byte values) before the flag byte. Implementation: `adv_core::gamever::parse` picks the width by the tag.
 
 ## `ver3` (client 1.0)
 
@@ -51,5 +66,5 @@ It lists every file of the client that the launcher keeps up to date: the paks o
 
 ## Where the app looks for the version (0.1.92)
 
-1. `Profiles/game.version` (or `game.version`) in the opened folder, in up to two folders above it, and in each folder directly **inside** the opened folder: opening `allods 1.1` finds `allods 1.1/Allods Online/Profiles/game.version`. Before 0.1.92 only the folders above were searched, so opening the folder that holds the client folder showed "version unknown". The reader accepts any four character tag at offset 4 (`ver5`, and `ver4` of client 1.1 if it has the same layout: not checked, no sample at hand) and `ver3` with the tag at offset 12.
+1. `Profiles/game.version` (or `game.version`) in the opened folder, in up to two folders above it, and in each folder directly **inside** the opened folder: opening `allods 1.1` finds `allods 1.1/Allods Online/Profiles/game.version`. Before 0.1.92 only the folders above were searched, so opening the folder that holds the client folder showed "version unknown". The reader accepts any four character tag at offset 4 (`ver5`, `ver4`) and `ver3` with the tag at offset 12.
 2. If there is none: the client recognised from `Version.pak` (see `data-packs-info.md`), for example `Allods Online 18.0 (Version.pak)`; for numbers that are not in the table `Version.pak: GameCenter 999, 12 archives`.

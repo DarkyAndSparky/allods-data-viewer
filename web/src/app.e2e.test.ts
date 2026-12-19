@@ -154,7 +154,7 @@ describe("the viewer window", () => {
     input!.value = "doctor Mock Game";
     input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     await vi_flush();
-    const outs = app.host.querySelectorAll("pre.console-out");
+    const outs = app.host.querySelectorAll(".console-log");
     const text = [...outs].map((o) => o.textContent ?? "").join("\n");
     expect(text).toContain("exit 0");
     expect(text).toContain("Mock Game opens as game data");

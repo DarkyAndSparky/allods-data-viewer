@@ -60,6 +60,13 @@ export interface LocItem {
   text: string;
 }
 
+/** One folder level of a `.loc` whose keys are paths. */
+export interface LocFolder {
+  folders: [string, number][];
+  here: number;
+  items: LocItem[];
+}
+
 export interface LocPage {
   total: number;
   matched: number;
@@ -193,6 +200,7 @@ export function makeApi(invoke: Invoke) {
         textureIndex: args.textureIndex ?? null,
         index: args.index ?? null,
       }),
+    saveScreenshot: (dest: string, data: Uint8Array) => invoke<void>("save_screenshot", { dest, data: Array.from(data) }),
     fileKinds: (paths: string[]) => invoke<[string, Kind][]>("file_kinds", { paths }),
     gameVersion: () => invoke<GameVersion | null>("game_version"),
     doctor: (path: string) => invoke<DoctorCheck[]>("doctor", { path }),
@@ -240,6 +248,8 @@ export function makeApi(invoke: Invoke) {
     search: (query: string, scope?: string) => invoke<string[]>("search", { query, scope: scope ?? null }),
     locPage: (path: string, query: string, offset: number, limit: number) =>
       invoke<LocPage>("loc_page", { path, query, offset, limit }),
+    locFolder: (path: string, prefix: string, query: string, limit: number) =>
+      invoke<LocFolder>("loc_folder", { path, prefix, query, limit }),
     searchText: (query: string, scope?: string) => invoke<TextHit[]>("search_text", { query, scope: scope ?? null }),
     preview: (path: string, textureIndex?: number) =>
       invoke<Preview>("preview", { path, textureIndex: textureIndex ?? null }),

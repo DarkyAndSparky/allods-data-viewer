@@ -124,6 +124,7 @@ export function mockInvoke(): Invoke {
         return Promise.resolve(new ArrayBuffer(0));
       case "get_clips":
         return Promise.resolve([]);
+      case "save_screenshot":
       case "save_as":
         return Promise.resolve("mock");
       case "tool_extract_all":
@@ -163,6 +164,8 @@ export function mockInvoke(): Invoke {
         ]);
       case "loc_page":
         return Promise.resolve({ items: [{ id: 1, key: "a", text: "b" }], offset: 0, matched: 1, total: 1 });
+      case "loc_folder":
+        return Promise.resolve({ folders: [["Spells", 2]], here: 0, items: [] });
       default:
         return Promise.reject(new Error(`the mock has no ${cmd}`));
     }

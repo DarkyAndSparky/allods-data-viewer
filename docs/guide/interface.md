@@ -16,20 +16,60 @@ What each part of the app does. Every label exists in Russian and English; the l
 
 The header has no logo: the window title bar and About show it. `F11` toggles real fullscreen.
 
+## Keyboard
+
+| Keys | What it does |
+|---|---|
+| `Ctrl+F` or `/` | search by name |
+| `Ctrl+L` | the path box (it also offers the last ten paths) |
+| `Ctrl+O` | open a folder |
+| `F5` | open the last path again |
+| arrows, `Alt+←`/`Alt+→`, `Alt+↑` or `Backspace` | move, back/forward, one level up |
+| `▣` button | viewer only: hide the controls under the model, picture or video |
+| right-click on an entry | menu: open, copy path, bookmark |
+| `Space` | play / pause the video, or the sound in the dock |
+| `Esc` | show the hidden panels and the header again |
+| `F11` | fullscreen |
+| `Ctrl +`, `Ctrl -`, `Ctrl 0` | interface bigger, smaller, normal |
+| `F1` or `?` | the key list; its "Reset settings" button forgets everything the app remembers |
+
+At start the app opens the data opened last time and returns to the folder or file that was shown.
+The `⧉` button in the path row copies the path on screen.
+
 ## Viewer
 
-- **Path row** above every preview: back, forward and up (like Explorer), then three toggles: the file tree, the info
-  panel (file view only) and focus mode `⛶`, which hides both side panels so the preview gets the whole window. The state
+- **Path row** above every preview: back, forward and up (like Explorer), then four toggles: the file tree, the info
+  panel (file view only, remembered per kind of file), the header `▔` and focus mode `⛶`, which hides both side panels so the preview gets the whole window. The state
   of the panels is remembered. The splitter between tree and preview can also be dragged (or double-clicked to fold).
+- **Keyboard** in a folder: arrows move between entries (`→` enters a folder, `←` goes up), `Enter` opens, `Alt+←` and
+  `Alt+→` go back and forward, `Alt+↑` or `Backspace` go up.
+- **Localization files (`.loc`)** with keys have two modes: a table with a filter, and "Folders", where the keys are
+  browsed as a path hierarchy; the filter works inside the current folder.
+- **Screenshot…** (models) saves what you see as a PNG file.
+- **Pictures, videos and models** fill the preview area; a picture fits the window until you zoom.
 - **Models** show the stage first. The controls sit under it: wireframe, Z up, camera reset, **Reset all** (camera,
   wireframe, Z up, texture, parts, animation, loop and scene back to the defaults), texture, parts, animation clip, pause
-  and loop. The **Scene** panel sets the background (dark, gray, light, black), light strength, axes, grid and
-  auto-rotate; it is remembered.
-- **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel) and **Reset all**.
+  and loop. The **Scene** panel sets the background (dark, gray, light, black), brightness (-100 to +300 %), the light
+  source (strength and direction), axes (off, at the model, or a compass in the corner), the grid (horizontal, vertical
+  or both, each with a position and a size slider) and auto-rotate; it is remembered.
+- **Viewer only** (`▣`, file view): hides the controls under a model, a picture or a video; `Esc` brings everything
+  back. The info panel has its own fold button at its edge.
+- **Models** also have "View from" (front, back, left, right, top, bottom), flat shading and the size of the model.
+- **Bookmarks**: the star marks the current place, the list next to it jumps to a bookmark (up to 50). Right-click on an
+  entry: open, copy path, bookmark. In a folder, **Save all files...** writes the files of that folder to a chosen folder.
+- **Sound and video**: `Space` plays and pauses; the volume is remembered.
+- **Search** remembers the last 15 searches and highlights the match in the names.
+- **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel, kept while you page through pictures), a channel view (all, colour only, R, G, B, alpha),
+  a background (checkerboard, dark, light) and **Reset all**.
 
 ## Tools
 
 - **Archives**: Unpack a `.pak`, Verify CRCs, Pack a folder, Verify the round trip. A badge says whether a tool only reads
   ("Read-only") or writes files ("Writes files"). Long runs show progress and can be paused or cancelled.
-- **Diagnostics**: the same checks as `adv doctor`, and a console that runs any `adv` command.
+- **Diagnostics**: the same checks as `adv doctor`, and a console that runs any `adv` command (not a shell). It keeps a
+  transcript, remembers the last 50 commands (Up/Down), completes command names with `Tab`, knows `help` and `clear`,
+  and takes quoted paths with spaces.
+- **Error log**: the errors of this run, with a button that copies them for a bug report.
+- **Settings**: interface size, and buttons that forget the recent paths, search history, bookmarks and console history.
+  The console's button turns into "Stop waiting" while a command runs; the command itself cannot be interrupted.
 - **Planned**: tools that are not wired yet; each row names the `adv` command it will wrap.

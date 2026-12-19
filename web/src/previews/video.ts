@@ -30,5 +30,5 @@ export function videoPane(ui: Ui, api: Api | null, path: string, p: Extract<Prev
     });
     player = ui.player.el;
   }
-  return h("div", {}, player, h("p", { class: "muted", text: parts.join(", ") }));
+  return h("div", { class: "fill" }, player, h("p", { class: "muted compact", text: parts.join(", ") }));
 }

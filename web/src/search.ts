@@ -1,3 +1,4 @@
+import { highlight, rememberSearch } from "./search-history";
 import { toAppError } from "./api";
 import { h } from "./dom";
 import { formatBytes } from "./format";
@@ -63,7 +64,8 @@ export async function runSearch(ui: Ui, query: string): Promise<void> {
         (a, b) => (ui.kinds.get(a) ?? "").localeCompare(ui.kinds.get(b) ?? "") || a.localeCompare(b),
       );
     }
-    showHits(ui, hits, SEARCH_LIMIT, "resultsLimit");
+    if (hits.length > 0) rememberSearch(q);
+    showHits(ui, hits, SEARCH_LIMIT, "resultsLimit", q);
     if (ui.inTexts) await showTextHits(ui, q);
   } catch (e) {
     if (seq !== ui.searchSeq) return;
@@ -73,7 +75,7 @@ export async function runSearch(ui: Ui, query: string): Promise<void> {
 }
 
 /** Lists file paths as buttons in the results pane, one page at a time. */
-function showHits(ui: Ui, hits: string[], limit: number, limitKey: Key): void {
+function showHits(ui: Ui, hits: string[], limit: number, limitKey: Key, q = ""): void {
   ui.results.replaceChildren();
   if (hits.length === 0) ui.results.append(h("p", { class: "muted", text: ui.tr("noResults") }));
   if (hits.length > 0) {
@@ -96,7 +98,7 @@ function showHits(ui: Ui, hits: string[], limit: number, limitKey: Key): void {
       const btn = h(
         "button",
         { class: "node file", attrs: { type: "button", title: path } },
-        h("span", { class: "name", text: baseName(path) }),
+        h("span", { class: "name" }, ...highlight(baseName(path), q)),
         h("span", { class: "meta", text: path.slice(0, Math.max(0, path.length - baseName(path).length - 1)) }),
       );
       btn.addEventListener("click", () => {

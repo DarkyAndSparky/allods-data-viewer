@@ -27,19 +27,51 @@ import { texturedMaterialCount, texturesLost } from "./gltfcheck";
 /** Background colours of the scene; the first one is the default. */
 export const SCENE_BACKGROUNDS = { dark: 0x16181d, gray: 0x6b6f78, light: 0xe8e4d8, black: 0x000000 } as const;
 
+/** Where the axis arrows are drawn: not at all, at the model, or as a compass in the bottom-left corner. */
+export type AxesMode = "off" | "model" | "corner";
+/** Which grids are drawn: none, the horizontal "floor", the vertical "wall", or both. */
+export type GridMode = "off" | "floor" | "wall" | "both";
+
 /** The base scene settings of the model viewer. */
 export interface SceneOptions {
   background: keyof typeof SCENE_BACKGROUNDS;
-  /** Light strength in percent of the default (20..200). */
-  light: number;
-  axes: boolean;
-  grid: boolean;
+  /** Overall brightness change in percent, -100 (black) .. +300. */
+  brightness: number;
+  /** Strength of the movable light in percent of the default (0..400). */
+  lightPower: number;
+  /** Direction of the movable light seen from the camera: left/right angle and up/down angle, degrees. */
+  lightAzimuth: number;
+  lightElevation: number;
+  axes: AxesMode;
+  grid: GridMode;
+  /** Position of each grid along its axis, percent of the model radius (-200..200). */
+  floorPos: number;
+  wallPos: number;
+  /** Size of each grid, percent of the default (20..400). */
+  floorSize: number;
+  wallSize: number;
   autoRotate: boolean;
 }
 
-export const DEFAULT_SCENE: SceneOptions = { background: "dark", light: 100, axes: false, grid: false, autoRotate: false };
+export const DEFAULT_SCENE: SceneOptions = {
+  background: "dark",
+  brightness: 0,
+  lightPower: 100,
+  lightAzimuth: 18,
+  lightElevation: 32,
+  axes: "off",
+  grid: "off",
+  floorPos: -100,
+  wallPos: -100,
+  floorSize: 100,
+  wallSize: 100,
+  autoRotate: false,
+};
 
 /** A small orbit viewer for one untextured model. Call `dispose` when it is no longer shown. */
+export type ViewSide = "front" | "back" | "left" | "right" | "top" | "bottom";
+export const VIEW_SIDES: ViewSide[] = ["front", "back", "left", "right", "top", "bottom"];
+
 export class ModelViewer {
   private renderer: WebGLRenderer;
   private scene = new Scene();
@@ -60,8 +92,13 @@ export class ModelViewer {
   private ambient = new AmbientLight(0xffffff, 0.55);
   private sun = new DirectionalLight(0xffffff, 2.2);
   private axes: AxesHelper | null = null;
-  private grid: GridHelper | null = null;
+  private floor: GridHelper | null = null;
+  private wall: GridHelper | null = null;
+  private cornerAxes = false;
+  private compassScene = new Scene();
+  private compassCamera = new PerspectiveCamera(40, 1, 0.1, 20);
   private radius = 1;
+  private dims: [number, number, number] = [0, 0, 0];
   private center: [number, number, number] = [0, 0, 0];
 
   /** Throws when WebGL is not available. */
@@ -80,12 +117,14 @@ export class ModelViewer {
     this.pivot.add(this.mesh);
     this.scene.add(this.pivot);
 
+    this.compassScene.add(new AxesHelper(1));
     this.scene.add(this.ambient);
     this.sun.position.set(1, 2, 3);
     this.camera.add(this.sun);
     this.scene.add(this.camera);
 
     const [x0, y0, z0, x1, y1, z1] = data.bounds;
+    this.dims = [x1 - x0, y1 - y0, z1 - z0];
     this.center = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
     this.radius = Math.max(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, 1e-3);
     this.mesh.position.set(-this.center[0], -this.center[1], -this.center[2]);
@@ -103,6 +142,7 @@ export class ModelViewer {
       const dt = this.clock.getDelta();
       if (this.mixer && !this.paused) this.mixer.update(dt);
       this.renderer.render(this.scene, this.camera);
+      if (this.cornerAxes) this.drawCompass();
     };
     tick();
   }
@@ -123,28 +163,67 @@ export class ModelViewer {
     this.controls.update();
   }
 
-  /** Applies the base scene settings: background, light strength, axes, grid and auto-rotation. */
+  /** Applies the base scene settings: background, light, axes, grids and auto-rotation. */
   setScene(o: SceneOptions): void {
     this.scene.background = new Color(SCENE_BACKGROUNDS[o.background] ?? SCENE_BACKGROUNDS.dark);
-    const k = Math.min(200, Math.max(20, o.light)) / 100;
+    const k = Math.max(0, 1 + o.brightness / 100);
     this.ambient.intensity = 0.55 * k;
-    this.sun.intensity = 2.2 * k;
+    this.sun.intensity = 2.2 * (o.lightPower / 100) * k;
+    const az = (o.lightAzimuth * Math.PI) / 180;
+    const el = (o.lightElevation * Math.PI) / 180;
+    this.sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(3);
     this.axes?.removeFromParent();
     this.axes?.dispose();
     this.axes = null;
-    if (o.axes) {
+    this.cornerAxes = o.axes === "corner";
+    if (o.axes === "model") {
       this.axes = new AxesHelper(this.radius * 1.3);
       this.scene.add(this.axes);
     }
-    this.grid?.removeFromParent();
-    this.grid?.dispose();
-    this.grid = null;
-    if (o.grid) {
-      this.grid = new GridHelper(this.radius * 4, 20, 0x8a8472, 0x4a4638);
-      this.grid.position.y = -this.radius;
-      this.scene.add(this.grid);
+    for (const g of [this.floor, this.wall]) {
+      g?.removeFromParent();
+      g?.dispose();
+    }
+    this.floor = this.wall = null;
+    const size = (pct: number): number => this.radius * 4 * (pct / 100);
+    if (o.grid === "floor" || o.grid === "both") {
+      this.floor = new GridHelper(size(o.floorSize), 20, 0x8a8472, 0x4a4638);
+      this.floor.position.y = (this.radius * o.floorPos) / 100;
+      this.scene.add(this.floor);
+    }
+    if (o.grid === "wall" || o.grid === "both") {
+      this.wall = new GridHelper(size(o.wallSize), 20, 0x728a84, 0x384a46);
+      this.wall.rotation.x = Math.PI / 2;
+      this.wall.position.z = (this.radius * o.wallPos) / 100;
+      this.scene.add(this.wall);
     }
     this.controls.autoRotate = o.autoRotate;
+  }
+
+  /** The picture the user sees now, as PNG bytes (empty when the browser cannot make one). */
+  async snapshotPng(): Promise<Uint8Array> {
+    this.renderer.render(this.scene, this.camera);
+    if (this.cornerAxes) this.drawCompass();
+    const blob = await new Promise<Blob | null>((done) => this.renderer.domElement.toBlob(done, "image/png"));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : new Uint8Array();
+  }
+
+  /** The compass in the corner: the same orientation as the main camera, drawn in its own small viewport. */
+  private drawCompass(): void {
+    const size = Math.min(96, this.host.clientHeight / 2, this.host.clientWidth / 2);
+    this.compassCamera.position.copy(this.camera.position).sub(this.controls.target).setLength(3);
+    this.compassCamera.up.copy(this.camera.up);
+    this.compassCamera.lookAt(0, 0, 0);
+    const r = this.renderer;
+    r.autoClear = false;
+    r.clearDepth();
+    r.setScissorTest(true);
+    r.setViewport(8, 8, size, size);
+    r.setScissor(8, 8, size, size);
+    r.render(this.compassScene, this.compassCamera);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, this.host.clientWidth, this.host.clientHeight);
+    r.autoClear = true;
   }
 
   setWireframe(on: boolean): void {
@@ -153,6 +232,29 @@ export class ModelViewer {
       const mat = (o as ThreeMesh).material;
       for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) (m as { wireframe?: boolean }).wireframe = on;
     });
+  }
+
+  /** Width, height and depth of the model's bounding box in model units. */
+  size(): [number, number, number] {
+    return this.dims;
+  }
+
+  /** Flat shading shows the faces; smooth shading (the default) hides them. */
+  setFlat(on: boolean): void {
+    this.material.flatShading = on;
+    this.material.needsUpdate = true;
+  }
+
+  /** Looks at the model from one side, keeping the current distance. The Z-up switch is respected by the pivot. */
+  viewFrom(side: ViewSide): void {
+    const d = Math.max(this.camera.position.distanceTo(this.controls.target), this.radius);
+    const dir: Record<ViewSide, [number, number, number]> = {
+      front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0.001], bottom: [0, -1, 0.001],
+    };
+    const [x, y, z] = dir[side];
+    this.camera.position.set(x * d, y * d, z * d);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
   }
 
   /** Many game formats are Z-up; turning the model by -90° about X makes it stand. */
@@ -251,7 +353,8 @@ export class ModelViewer {
     this.observer.disconnect();
     this.controls.dispose();
     this.axes?.dispose();
-    this.grid?.dispose();
+    this.floor?.dispose();
+    this.wall?.dispose();
     this.geometry.dispose();
     this.material.dispose();
     this.renderer.dispose();

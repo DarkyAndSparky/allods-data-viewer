@@ -2,6 +2,7 @@ import { toAppError, type Api } from "./api";
 const NL = String.fromCharCode(10);
 import { h } from "./dom";
 import type { Key } from "./i18n";
+import { consolePanel } from "./console";
 import { save, saved } from "./state";
 
 /** What the Tools panels need: the api facade and nothing else. */
@@ -92,45 +93,6 @@ function jobPanel(
     label.textContent = `${p.done}/${p.total} ${p.note}`;
   });
   box.append(h("div", { class: "tool-row" }, ...inputs, runBtn, cancelBtn, pauseBtn), h("div", { class: "tool-row" }, bar, label), report);
-  return box;
-}
-
-/** The console panel: `adv <args>` runs in-process, the report is listed below. */
-function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLElement {
-  const badge = h("span", { class: "tool-badge writes", text: tr("toolBadgeWrites") });
-  const box = h(
-    "details",
-    { class: "parts", attrs: { open: "" } },
-    h("summary", {}, h("span", { text: tr("toolConsoleTitle") }), badge),
-  );
-  const input = h("input", {
-    class: "path",
-    attrs: { type: "text", placeholder: tr("toolConsolePlaceholder"), "aria-label": tr("toolConsoleTitle"), spellcheck: "false" },
-  });
-  const run = h("button", { class: "btn", text: tr("toolRun"), attrs: { type: "button" } });
-  run.disabled = !api;
-  const out = h("pre", { class: "text console-out", text: tr("toolConsoleEmpty") });
-  const go = (): void => {
-    if (!api) return;
-    const line = input.value.trim();
-    if (line === "") return;
-    const args = line.split(/\s+/);
-    out.textContent = "…";
-    api
-      .cliConsole(args)
-      .then((r) => {
-        const text = [r.stdout, r.stderr].filter((x) => x.trim() !== "").join("--- stderr ---")
-        out.textContent = `exit ${r.code}` + NL + text;
-      })
-      .catch((e) => {
-        out.textContent = String(e);
-      });
-  };
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") go();
-  });
-  run.addEventListener("click", go);
-  box.append(h("div", { class: "tool-row" }, input, run), out);
   return box;
 }
 

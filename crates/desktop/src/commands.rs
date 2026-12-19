@@ -367,6 +367,14 @@ pub struct LocPageDto {
     items: Vec<LocItemDto>,
 }
 
+/// One level of a `.loc` file seen as folders.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct LocFolderDto {
+    folders: Vec<(String, usize)>,
+    here: usize,
+    items: Vec<LocItemDto>,
+}
+
 /// Files of one kind and their total size.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct KindCount {
@@ -512,6 +520,36 @@ async fn loc_page(
                 matched: p.matched,
                 offset: p.offset,
                 items: p
+                    .items
+                    .into_iter()
+                    .map(|i| LocItemDto {
+                        id: i.id,
+                        key: i.key,
+                        text: i.text,
+                    })
+                    .collect(),
+            })
+            .map_err(AppError::from)
+    })
+    .await
+}
+
+/// One folder level of a `.loc` file whose keys are paths.
+#[tauri::command]
+async fn loc_folder(
+    state: State<'_, AppState>,
+    path: String,
+    prefix: String,
+    query: String,
+    limit: usize,
+) -> Result<LocFolderDto, AppError> {
+    let s = state.session()?;
+    blocking(move || {
+        s.loc_folder(&path, &prefix, &query, limit)
+            .map(|f| LocFolderDto {
+                folders: f.folders,
+                here: f.here,
+                items: f
                     .items
                     .into_iter()
                     .map(|i| LocItemDto {
@@ -1064,6 +1102,34 @@ async fn save_as(
     .await
 }
 
+/// The largest screenshot the app writes.
+const MAX_SCREENSHOT: usize = 64 * 1024 * 1024;
+
+/// Writes a PNG screenshot of the 3D view, made by the page, to a file chosen in the save dialog.
+#[tauri::command]
+async fn save_screenshot(dest: String, data: Vec<u8>) -> Result<(), AppError> {
+    blocking(move || {
+        let target = PathBuf::from(&dest);
+        if !target.is_absolute() {
+            return Err(AppError {
+                code: "bad_path",
+                detail: format!("{dest}: the destination must be an absolute path"),
+            });
+        }
+        if data.len() > MAX_SCREENSHOT || !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err(AppError {
+                code: "wrong_kind",
+                detail: "the screenshot is not a PNG picture of a sensible size".to_string(),
+            });
+        }
+        std::fs::write(&target, data).map_err(|e| AppError {
+            code: "failed",
+            detail: format!("{}: {e}", target.display()),
+        })
+    })
+    .await
+}
+
 /// Starts the app.
 pub fn run() {
     let result = tauri::Builder::default()
@@ -1076,6 +1142,7 @@ pub fn run() {
             search,
             search_text,
             loc_page,
+            loc_folder,
             preview,
             get_image,
             get_mesh,
@@ -1089,6 +1156,7 @@ pub fn run() {
             video_frames,
             video_audio,
             save_as,
+            save_screenshot,
             census,
             find_kind,
             game_version,

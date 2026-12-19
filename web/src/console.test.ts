@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import cliDoc from "../../docs/CLI.md?raw";
+import { describe, expect, it } from "vitest";
+import { ADV_COMMANDS, completeCommand, consolePanel, splitArgs } from "./console";
+import { t } from "./i18n";
+
+describe("splitArgs", () => {
+  it("splits on spaces and keeps quoted paths whole", () => {
+    expect(splitArgs("doctor C:\\games\\allods")).toEqual(["doctor", "C:\\games\\allods"]);
+    expect(splitArgs('list "C:\\My Games\\data.pak" --long')).toEqual(["list", "C:\\My Games\\data.pak", "--long"]);
+    expect(splitArgs("search 'a b' x")).toEqual(["search", "a b", "x"]);
+  });
+
+  it("keeps an empty quoted argument and ignores extra spaces", () => {
+    expect(splitArgs('  a   ""  b ')).toEqual(["a", "", "b"]);
+    expect(splitArgs("")).toEqual([]);
+  });
+});
+
+describe("completeCommand", () => {
+  it("completes word by word and ignores a leading adv", () => {
+    expect(completeCommand("ex")).toEqual(["extract", "extract-all"]);
+    expect(completeCommand("adv tex c")).toEqual(["tex convert"]);
+    expect(completeCommand("doctor")).toEqual([]);
+  });
+});
+
+describe("the command list", () => {
+  it("names every command that docs/CLI.md has a heading for", () => {
+    const doc: string = cliDoc;
+    const names = new Set<string>();
+    for (const m of doc.matchAll(/^#{2,3} `adv ([a-z-]+(?: [a-z-]+)?)/gm)) {
+      const words = (m[1] ?? "").split(" ");
+      const two = ["audio", "db", "loc", "tex", "geom"].includes(words[0] ?? "");
+      names.add(two ? words.join(" ") : (words[0] ?? ""));
+    }
+    for (const n of names) expect(ADV_COMMANDS as readonly string[], n).toContain(n);
+  });
+});
+
+describe("the console panel", () => {
+  it("runs a command, keeps the transcript and answers help locally", async () => {
+    localStorage.clear();
+    const calls: string[][] = [];
+    const api = {
+      cliConsole: (args: string[]) => {
+        calls.push(args);
+        return Promise.resolve({ code: 0, stdout: "all fine", stderr: "" });
+      },
+    } as unknown as Parameters<typeof consolePanel>[0];
+    const box = consolePanel(api, (k) => t("en", k));
+    const input = box.querySelector<HTMLInputElement>("input")!;
+    const press = async (value: string): Promise<void> => {
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    await press('adv list "C:\\My Games\\x.pak"');
+    expect(calls).toEqual([["list", "C:\\My Games\\x.pak"]]);
+    expect(box.textContent).toContain("all fine");
+    expect(box.textContent).toContain("exit 0");
+    await press("help");
+    expect(calls).toHaveLength(1);
+    expect(box.textContent).toContain("adv doctor");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+    expect(input.value).toBe("help");
+  });
+});

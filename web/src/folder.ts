@@ -1,3 +1,5 @@
+import { batchExportButton } from "./batch-export";
+import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
 import { toAppError, type Kind } from "./api";
 import { h } from "./dom";
 import { formatBytes } from "./format";
@@ -6,7 +8,8 @@ import { isJunkName, joinPath } from "./paths";
 import { ModelSnapshot } from "./thumbs";
 import { filterItems, sortItems, withKinds } from "./view";
 import type { Ui } from "./ctx";
-import { iconBtn, panelState, setPanels, syncPanels } from "./layout";
+import { copyPath } from "./shortcuts";
+import { iconBtn, panelState, setPanelKind, setPanels, syncPanels } from "./layout";
 import { KIND_KEYS } from "./search";
 import { save } from "./state";
 
@@ -39,19 +42,29 @@ function navCluster(ui: Ui, path: string, folderView: boolean): HTMLElement {
     const target = ui.folderHistory[ui.folderPos + delta];
     const b = iconBtn(glyph, label, act);
     if (target === undefined) b.disabled = true;
-    b.addEventListener("click", () => {
-      ui.folderPos += delta;
-      void showFolder(ui, target ?? "", false);
-    });
+    b.addEventListener("click", () => goHistory(ui, delta));
     box.append(b);
   };
   step(-1, "←", ui.tr("folderBack"), "back");
   step(1, "→", ui.tr("folderForward"), "forward");
   const up = iconBtn("↑", ui.tr("folderUp"), "up");
-  const parent = path.split("/").slice(0, -1).join("/");
   if (path === "") up.disabled = true;
-  up.addEventListener("click", () => void showFolder(ui, parent));
-  box.append(up, h("span", { class: "navsep" }));
+  up.addEventListener("click", () => goUp(ui, path));
+  const copy = iconBtn("⧉", ui.tr("copyPath"), "copy");
+  copy.addEventListener("click", () => void copyPath(ui, path));
+  const star = iconBtn(isBookmarked(path) ? "★" : "☆", ui.tr("bookmarkToggle"), "bookmark");
+  star.addEventListener("click", () => {
+    star.textContent = toggleBookmark(path, folderView) ? "★" : "☆";
+  });
+  const marks = bookmarks();
+  const jump = h("select", { class: "bookmarks", attrs: { "aria-label": ui.tr("bookmarksLabel"), title: ui.tr("bookmarksLabel") } });
+  jump.append(h("option", { text: `${ui.tr("bookmarksLabel")} (${marks.length})`, attrs: { value: "" } }));
+  marks.forEach((m, i) => jump.append(h("option", { text: `${m.dir ? "📁" : "·"} ${m.path === "" ? "/" : m.path}`, attrs: { value: String(i) } })));
+  jump.addEventListener("change", () => {
+    const m = marks[Number(jump.value)];
+    if (m) goBookmark(ui, m, showFolder);
+  });
+  box.append(up, copy, star, jump, h("span", { class: "navsep" }));
   const toggle = (glyph: string, act: string, apply: () => void): void => {
     const b = iconBtn(glyph, "", act);
     b.addEventListener("click", apply);
@@ -59,6 +72,8 @@ function navCluster(ui: Ui, path: string, folderView: boolean): HTMLElement {
   };
   toggle("◧", "side", () => setPanels(ui.host, (k) => ui.tr(k), { side: !panelState().side }));
   if (!folderView) toggle("◨", "info", () => setPanels(ui.host, (k) => ui.tr(k), { info: !panelState().info }));
+  if (!folderView) toggle("▣", "zen", () => setPanels(ui.host, (k) => ui.tr(k), { zen: !panelState().zen }));
+  toggle("▔", "header", () => setPanels(ui.host, (k) => ui.tr(k), { header: !panelState().header }));
   toggle("⛶", "focus", () => {
     const both = panelState().side && panelState().info;
     setPanels(ui.host, (k) => ui.tr(k), { side: !both, info: !both });
@@ -70,6 +85,8 @@ function navCluster(ui: Ui, path: string, folderView: boolean): HTMLElement {
 /** Explorer-like view of one folder in the main area: crumbs, "up" and the folder's contents. */
 export async function showFolder(ui: Ui, path: string, record = true): Promise<void> {
   if (!ui.api) return;
+  setPanelKind("folder");
+  save("adv.place", JSON.stringify({ folder: path }));
   if (record && ui.folderHistory[ui.folderPos] !== path) {
     ui.folderHistory = ui.folderHistory.slice(0, ui.folderPos + 1);
     ui.folderHistory.push(path);
@@ -107,6 +124,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
     };
     mode("list", "viewList");
     mode("thumbs", "viewThumbs");
+    head.append(batchExportButton(ui, path, items.filter((i) => !i.is_dir).map((i) => i.name)));
     const tiles = ui.folderMode === "thumbs";
     const pending: (() => void)[] = [];
     const list = h("ul", { class: tiles ? "folder-grid" : "folder-list" });
@@ -130,6 +148,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
           h("span", { class: "meta", text: meta }),
         );
         tile.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
+        entryMenu(ui, tile, full, item.is_dir, () => tile.click());
         list.append(h("li", {}, tile));
         if (!item.is_dir && (item.kind === "texture" || item.kind === "model")) {
           box.append(h("span", { class: "spinner small", attrs: { role: "status" } }));
@@ -145,10 +164,15 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
         h("span", { class: "meta", text: meta }),
       );
       b.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
+      entryMenu(ui, b, full, item.is_dir, () => b.click());
       list.append(h("li", {}, b));
     }
     ui.view.replaceChildren(h("div", { class: "view-body" }, crumbs(ui, path, true), head, list));
     for (const watch of pending) watch();
+    // Focus the first entry so the arrow keys work, but never take it from a field being typed in.
+    const active = document.activeElement;
+    const typing = active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement;
+    if (!typing) ui.view.querySelector<HTMLElement>(".node, .tile")?.focus({ preventScroll: true });
   } catch (e) {
     if (ui.folderView === path) {
       ui.view.replaceChildren();
@@ -209,4 +233,64 @@ function watchTile(ui: Ui, tile: HTMLElement, box: HTMLElement, full: string, ki
       });
   };
   ui.thumbObserver.observe(tile);
+}
+
+/** Back (-1) or forward (+1) in the folder history. */
+function goHistory(ui: Ui, delta: number): void {
+  const target = ui.folderHistory[ui.folderPos + delta];
+  if (target === undefined) return;
+  ui.folderPos += delta;
+  void showFolder(ui, target, false);
+}
+
+/** One level up from a folder or a file. */
+function goUp(ui: Ui, path: string): void {
+  if (path === "") return;
+  void showFolder(ui, path.split("/").slice(0, -1).join("/"));
+}
+
+/**
+ * Keys in the preview pane, like in the file tree: Alt+Left / Alt+Right go back and forward, Alt+Up or
+ * Backspace go up; in a folder the arrow keys move between the entries (Right enters a folder, Left goes up).
+ */
+export function onViewKey(ui: Ui, e: KeyboardEvent): void {
+  const t = e.target;
+  if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
+  const here = ui.folderView ?? (ui.selected || null);
+  if (here === null) return;
+  if (e.altKey && e.key === "ArrowLeft") return void (e.preventDefault(), goHistory(ui, -1));
+  if (e.altKey && e.key === "ArrowRight") return void (e.preventDefault(), goHistory(ui, 1));
+  if ((e.altKey && e.key === "ArrowUp") || (e.key === "Backspace" && !e.ctrlKey)) {
+    e.preventDefault();
+    return goUp(ui, here);
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey || ui.folderView === null) return;
+  const items = [...ui.view.querySelectorAll<HTMLElement>(".view-body .node, .view-body .tile")];
+  if (items.length === 0) return;
+  const i = t instanceof HTMLElement ? items.indexOf(t) : -1;
+  const grid = items[0]?.classList.contains("tile") === true;
+  // In the tile grid Up/Down jump to the tile in the same column of the previous or next row.
+  const row = (dir: number): HTMLElement | undefined => {
+    const from = items[i];
+    if (!from) return undefined;
+    const rect = from.getBoundingClientRect();
+    const rest = dir > 0 ? items.slice(i + 1) : items.slice(0, i).reverse();
+    const other = rest.find((n) => Math.abs(n.getBoundingClientRect().top - rect.top) > 4);
+    if (!other) return undefined;
+    const top = other.getBoundingClientRect().top;
+    return rest.filter((n) => Math.abs(n.getBoundingClientRect().top - top) <= 4)
+      .reduce((best, n) => (Math.abs(n.getBoundingClientRect().left - rect.left) < Math.abs(best.getBoundingClientRect().left - rect.left) ? n : best));
+  };
+  let next: HTMLElement | undefined;
+  switch (e.key) {
+    case "ArrowDown": next = i < 0 ? items[0] : grid ? row(1) : items[i + 1]; break;
+    case "ArrowUp": next = i < 0 ? items[0] : grid ? row(-1) : items[i - 1]; break;
+    case "ArrowRight": next = grid ? items[i + 1] : items[i]?.classList.contains("dir") ? (items[i]?.click(), undefined) : undefined; break;
+    case "ArrowLeft": if (grid) next = items[i - 1]; else goUp(ui, here); break;
+    case "Home": next = items[0]; break;
+    case "End": next = items[items.length - 1]; break;
+    default: return;
+  }
+  e.preventDefault();
+  next?.focus();
 }

@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { applyChannel } from "./channels";
+
+describe("applyChannel", () => {
+  const px = () => new Uint8ClampedArray([10, 20, 30, 40, 1, 2, 3, 4]);
+  it("rgb makes the picture opaque", () => {
+    const p = px();
+    applyChannel(p, "rgb");
+    expect([...p]).toEqual([10, 20, 30, 255, 1, 2, 3, 255]);
+  });
+  it("alpha and single channels become grey", () => {
+    const a = px();
+    applyChannel(a, "a");
+    expect([...a]).toEqual([40, 40, 40, 255, 4, 4, 4, 255]);
+    const g = px();
+    applyChannel(g, "g");
+    expect([...g.slice(0, 4)]).toEqual([20, 20, 20, 255]);
+  });
+  it("rgba and a cut-off tail change nothing harmful", () => {
+    const p = new Uint8ClampedArray([1, 2, 3, 4, 9, 9]);
+    applyChannel(p, "r");
+    expect([...p]).toEqual([1, 1, 1, 255, 9, 9]);
+  });
+});

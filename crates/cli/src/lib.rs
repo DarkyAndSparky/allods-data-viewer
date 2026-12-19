@@ -1809,6 +1809,34 @@ pub fn run(
             }
             Ok(0)
         }
+        Command::VersionDiff { a, b } => {
+            let limits = Limits::default();
+            let load = |p: &Path| -> Result<adv_core::gamever::GameVersion, String> {
+                let len = std::fs::metadata(p)
+                    .map_err(|e| format!("{}: {e}", p.display()))?
+                    .len();
+                if len > 64 * 1024 * 1024 {
+                    return Err(format!("{}: the file is too large for game.version", p.display()));
+                }
+                let raw = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                adv_core::gamever::parse(&raw, &limits).map_err(|e| format!("{}: {e}", p.display()))
+            };
+            let (va, vb) = (load(&a)?, load(&b)?);
+            let d = adv_core::gamever::diff(&va, &vb);
+            say!(out, "A: {} ({})", va.version, va.tag);
+            say!(out, "B: {} ({})", vb.version, vb.tag);
+            for (title, list, sign) in [
+                ("Added", &d.added, '+'),
+                ("Removed", &d.removed, '-'),
+                ("Changed", &d.changed, '~'),
+            ] {
+                say!(out, "{title}: {}", list.len());
+                for p in list {
+                    say!(out, "{sign} {p}");
+                }
+            }
+            Ok(0)
+        }
         Command::Doctor { path, json } => {
             let checks = adv_session::doctor::run(&path);
             if json {

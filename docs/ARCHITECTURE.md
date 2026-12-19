@@ -27,9 +27,10 @@ will wrap). The header holds the tabs, the path box and pictogram buttons (open,
 text is the tooltip), a theme select and an `RU`/`EN` language select; it has no logo (the window title and About have it).
 The viewer pane is three columns (tree / preview / info panel with the export buttons). The path row above a preview
 starts with back, forward and up buttons, then toggles for the tree, the info panel and focus mode (hides both); their
-state is kept in `adv.sideCollapsed` and `adv.infoHidden`. A model preview shows the stage first and the controls under
-it: wireframe, Z up, texture, parts, animation, "Reset all", and a "Scene" panel (background, light, axes, grid,
-auto-rotate; `adv.scene`). The window opens maximized, remembers its size, closes through the `core:window:allow-destroy`
+state is kept in `adv.sideCollapsed`, `adv.infoHidden.<kind>` (per kind of file) and `adv.headerHidden`; the `▔` button hides the header. A model preview shows the stage first and the controls under
+it: wireframe, Z up, texture, parts, animation, "Reset all", and a "Scene" panel (background, brightness, a movable light, axes or a corner compass, horizontal/vertical grids,
+auto-rotate; `adv.scene`). "Screenshot…" saves the 3D view as PNG (`save_screenshot`). Pictures, videos and models fill the preview area. `.loc` files with keys can be browsed as
+folders (`loc_folder` command; the table mode uses `loc_page`). In a folder the arrow keys and `Alt`+arrows navigate. `console.ts` is the `adv` console of the Tools tab. `bookmarks.ts` (bookmarks, right-click menu), `search-history.ts`, `errlog.ts` (error log), `settings.ts`, `media.ts` (remembered volume), `batch-export.ts` and `previews/channels.ts` are small modules of the same kind; `adv_core::gamever` reads `game.version` `ver3`, `ver4`, `ver5` and compares two (`diff`). `shortcuts.ts` holds the global keys, the key help, the interface zoom (`adv.zoom`), the recent paths (`adv.recent`) and the reopening of the last place (`adv.place`) at start. The window opens maximized, remembers its size, closes through the `core:window:allow-destroy`
 permission, and `F11` toggles the real fullscreen.
 `web/src/app.ts` is a thin coordinator over the modules (`ctx`, `layout`, `search`, `tree`, `folder`, `previews/*`,
 `saveas`, `tools`, `tools-jobs`); the translation tables live in `i18n-en.ts` and `i18n-ru.ts`; a ratchet test caps the size of every web file. The end-to-end tests
