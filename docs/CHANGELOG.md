@@ -34,25 +34,40 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 - The zoom of a picture is kept for the session while paging through pictures.
 - Models: "View from" (front, back, left, right, top, bottom), flat shading, and the size of the bounding box.
 - Folder view: "Save all files..." writes every file of the folder (not subfolders, up to 5 000) byte for byte to a
-  chosen folder, one after another; a second click cancels. Existing files with the same name are overwritten.
+  chosen folder, one after another; a second click cancels. Existing files with the same name are overwritten, so after the folder is chosen the
+  button asks to click again to confirm (it falls back after 10 seconds).
 
 - `adv version-diff <A> <B>`: compares two `game.version` files (two client versions) and lists the files added,
   removed and changed (`adv_core::gamever::diff`, unit test; documented in `docs/CLI.md`).
+- `scripts/local/build-linux.sh`: a Linux release build (checks the tools and the WebKitGTK libraries first, `--check` only checks), result and log in `dist-linux/`.
+- `scripts/local/build-linux-docker.ps1` / `.sh` and `scripts/docker/`: the same Linux release build inside a Docker container (Debian 12,
+  Rust 1.100, Node 26, WebKitGTK 4.1), so it can be run from Windows; sources are copied in read-only, caches live in Docker volumes.
 - Tools > Settings: interface size, and "forget" buttons for recent paths, search history, bookmarks and console history.
 - The console button becomes "Stop waiting" while a command runs: the page stops waiting, but the command itself cannot be
   interrupted (it may finish in the background; its output is dropped).
 
+### Tests
+- Rust: `ver4` preview as a listing and the "unreadable manifest shows the header, not raw bytes" case (`adv-session`); `adv version-diff`
+  end to end on synthetic files, and its errors for a missing and a damaged file (`adv-cli`).
+- Guards against "described or used, but not declared": every command of `docs/CLI.md` must run with `--help` and every command of the
+  binary must be in the doc (`adv-cli`); every `invoke("...")` of the page must be in `generate_handler!` of the desktop shell; every
+  window call of `layout.ts` must have its permission in `capabilities/default.json` (the cause of the unclosable window in 0.1.123).
+- Web: "Stop waiting" in the console, the batch export run (safe names, count, stop on the first error), the Space key.
+
 ### Not verified
+- `build-linux-docker`: on the first real run the image build failed on a `503` from deb.debian.org; the Dockerfile now retries each download and the install once more. The base image tags `rust:1.100-bookworm` and `node:26-bookworm-slim` were confirmed to exist by that run. The image and the run were not built here (no usable Docker daemon); only the copy step and the exit-code
+  hand-over of `build-in-container.sh` were run, with the paths replaced.
+- `build-linux.sh`: its tool check ran here (it reported the missing GTK libraries); the build itself could not (no GTK dev packages).
 - Model views, flat shading and the batch export: not tried in a window (WebGL and native dialogs).
 - Viewer-only mode, the info panel button and the header fix: CSS and state unit-tested, not seen in a window.
 - Search history list and highlight: logic unit-tested, not tried in a window.
 - Bookmarks and the right-click menu: logic unit-tested, the menu itself not tried in a window.
 - Channel view uses `createImageBitmap`/canvas: only the pixel function is unit-tested, not the browser path.
-- `ver4` parsing and the fallback preview: Rust is not built here; checked by decoding the two real files with a script only.
-- Verified: `npm run typecheck`, `npm test` (97 passed), `npm run build`, `check-repo`, `check-cli-docs`, `version check`.
-- Rust was not compiled (no Rust 1.100 here): `ver4` parsing, the fallback preview and `version-diff` are checked by CI only;
-  `ver4` was also checked by decoding the two real files with a script.
-- `adv version-diff` was not run on real files; the "Stop waiting" button and the Settings panel were not tried in a window.
+- Verified: `npm run typecheck`, `npm test` (108 passed), `npm run build`, `check-repo`, `check-cli-docs`, `version check`.
+- Rust: `cargo fmt --check` (all crates), `clippy -D warnings` and `cargo test` for `adv-core`, `adv-session` and `adv-cli` passed on
+  Rust 1.97 (the pinned 1.100 cannot be installed here); `adv-desktop` was not compiled here. The first 0.1.124 upload failed CI
+  (a missing `Command::VersionDiff` variant and unformatted code); both are fixed.
+- `adv version-diff` ran on two real `ver4` files; the Settings panel, "Stop waiting" and the other new UI were not tried in a window.
 
 ## 0.1.123
 

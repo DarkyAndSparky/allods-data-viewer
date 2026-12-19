@@ -7,6 +7,9 @@ import type { Ui } from "./ctx";
 /** Most files one batch export writes. */
 export const BATCH_LIMIT = 5000;
 
+/** How long the "click again to confirm" state lasts. */
+const CONFIRM_MS = 10_000;
+
 /** True for a file name that is safe to create inside the chosen folder (no separators, no `..`). */
 export function safeName(name: string): boolean {
   return name !== "" && name !== "." && name !== ".." && !/[\\/:\0]/.test(name);
@@ -28,14 +31,28 @@ export function batchExportButton(ui: Ui, folder: string, files: string[]): HTML
   btn.disabled = !ui.dialogs || usable.length === 0;
   let running = false;
   let stop = false;
+  let armed: { dir: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  const disarm = (): void => {
+    if (armed) clearTimeout(armed.timer);
+    armed = null;
+    btn.textContent = ui.tr("batchExport");
+  };
   btn.addEventListener("click", async () => {
     if (running) {
       stop = true;
       return;
     }
     if (!ui.api || !ui.dialogs) return;
-    const dir = await ui.dialogs.pickFolder();
-    if (!dir) return;
+    if (!armed) {
+      // Step 1: choose the folder. Step 2 (a second click) confirms, because files with the same names are replaced.
+      const picked = await ui.dialogs.pickFolder();
+      if (!picked) return;
+      btn.textContent = tf(ui.lang, "batchConfirm", { count: usable.length, path: picked });
+      armed = { dir: picked, timer: setTimeout(disarm, CONFIRM_MS) };
+      return;
+    }
+    const dir = armed.dir;
+    disarm();
     running = true;
     stop = false;
     ui.clearError();

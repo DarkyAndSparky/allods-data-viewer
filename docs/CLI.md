@@ -184,7 +184,7 @@ prints the version line of each (`A: 1.1.00.41 (ver4)`), then `Added: N`, `Remov
 its files (`+`, `-`, `~` and the full path such as `/data/Packs/Client.pak`). A file counts as changed when its size
 differs, or when its checksum differs and both lists store a checksum of the same width (`ver3` and `ver4` keep 4 bytes,
 `ver5` two 16 byte values, which are not compared with 4 byte ones). **Exit:** 0 when both files are read, 1 on a hard error.
-Written from the code; not run against real files yet.
+Run on two real `ver4` files (1.1.02.0 against 1.1.00.41): it lists the added `bin` files.
 
 ### `adv doctor [PATH] [--json]`
 Checks a game folder (the client root, `data`, `data/Packs` or a `.pak` — whatever the viewer opens) and prints one row per

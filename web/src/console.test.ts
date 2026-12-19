@@ -66,3 +66,28 @@ describe("the console panel", () => {
     expect(input.value).toBe("help");
   });
 });
+
+describe("stop waiting", () => {
+  it("lets the person stop waiting for a slow command and drops its output", async () => {
+    let finish: (v: { code: number; stdout: string; stderr: string }) => void = () => undefined;
+    const api = {
+      cliConsole: () => new Promise((r) => (finish = r as typeof finish)),
+    } as unknown as Parameters<typeof consolePanel>[0];
+    const box = consolePanel(api, (k) => t("en", k));
+    const input = box.querySelector<HTMLInputElement>("input")!;
+    const run = box.querySelector<HTMLButtonElement>(".tool-row .btn")!;
+    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+    input.value = "verify slow.pak";
+    run.click();
+    await tick();
+    expect(run.textContent).toBe(t("en", "consoleStopWaiting"));
+    run.click();
+    await tick();
+    expect(box.textContent).toContain(t("en", "consoleStopped"));
+    expect(run.textContent).toBe(t("en", "toolRun"));
+    finish({ code: 0, stdout: "late output", stderr: "" });
+    await tick();
+    expect(box.textContent).not.toContain("late output");
+  });
+});
+

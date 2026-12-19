@@ -56,7 +56,7 @@ The `⧉` button in the path row copies the path on screen.
   back. The info panel has its own fold button at its edge.
 - **Models** also have "View from" (front, back, left, right, top, bottom), flat shading and the size of the model.
 - **Bookmarks**: the star marks the current place, the list next to it jumps to a bookmark (up to 50). Right-click on an
-  entry: open, copy path, bookmark. In a folder, **Save all files...** writes the files of that folder to a chosen folder.
+  entry: open, copy path, bookmark. In a folder, **Save all files...** writes the files of that folder to a chosen folder (the button asks for a second click to confirm, because files with the same names are replaced).
 - **Sound and video**: `Space` plays and pauses; the volume is remembered.
 - **Search** remembers the last 15 searches and highlights the match in the names.
 - **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel, kept while you page through pictures), a channel view (all, colour only, R, G, B, alpha),

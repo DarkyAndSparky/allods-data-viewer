@@ -2059,6 +2059,61 @@ mod tests {
     }
 
     #[test]
+    fn ver4_game_version_file_previews_as_a_listing() {
+        let mut m = 1u32.to_le_bytes().to_vec();
+        m.extend(20u32.to_le_bytes());
+        m.extend(lp("/bin/"));
+        m.extend(1u32.to_le_bytes());
+        m.extend(lp("a.dll"));
+        m.extend(7u32.to_le_bytes());
+        m.extend([9u8; 4]);
+        m.push(1);
+        let z = stored_zlib(&m);
+        let mut f = vec![0, 0, 0, 0];
+        f.extend(b"ver4");
+        f.extend(lp("1.1.02.0"));
+        f.extend(u32::try_from(z.len()).expect("len").to_le_bytes());
+        f.extend(z);
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("game.version"), &f).expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        match s
+            .preview("game.version", Options::default())
+            .expect("preview")
+        {
+            Preview::Text { text, .. } => {
+                assert!(text.starts_with("1.1.02.0 (ver4)\n"), "{text}");
+                assert!(text.contains("/bin/\n  a.dll\t7"), "{text}");
+            }
+            _ => panic!("expected text"),
+        }
+    }
+
+    #[test]
+    fn unreadable_game_version_manifest_shows_the_header_not_raw_bytes() {
+        // A valid header, then a manifest that is not a zlib stream.
+        let mut f = vec![0, 0, 0, 0];
+        f.extend(b"ver4");
+        f.extend(lp("1.1.02.0"));
+        f.extend(8u32.to_le_bytes());
+        f.extend([0xef, 0xbf, 0xbd, 0x11, 0x15, 0x00, 0x00, 0x01]);
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("game.version"), &f).expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        match s
+            .preview("game.version", Options::default())
+            .expect("preview")
+        {
+            Preview::Text { text, truncated } => {
+                assert!(text.starts_with("1.1.02.0 (ver4)\n"), "{text}");
+                assert!(text.contains("could not be read"), "{text}");
+                assert!(!text.contains('\u{fffd}') && !truncated, "{text}");
+            }
+            _ => panic!("expected text"),
+        }
+    }
+
+    #[test]
     fn ver3_game_version_file_is_read_and_previews_as_a_listing() {
         let mut rec = lp("/Profiles/");
         rec.extend(1u32.to_le_bytes());
@@ -2243,7 +2298,9 @@ mod tests {
         assert_eq!((spells.here, spells.items.len()), (13, 5));
         let found = s.loc_folder("pack.loc", "", "шар", 100).expect("query");
         assert_eq!(found.folders, vec![("Spells".to_string(), 1)]);
-        let found = s.loc_folder("pack.loc", "Spells/", "fire", 100).expect("query");
+        let found = s
+            .loc_folder("pack.loc", "Spells/", "fire", 100)
+            .expect("query");
         assert_eq!((found.here, found.items.len()), (1, 1));
         assert!(s.loc_folder("loose.txt", "", "", 5).is_err());
         assert!(s.loc_page("loose.txt", "", 0, 5).is_err());

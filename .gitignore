@@ -26,3 +26,4 @@ web/public/fonts/*
 
 # Output of scripts/local/check-all
 /check-logs/
+dist-linux/

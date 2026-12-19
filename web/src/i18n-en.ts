@@ -74,6 +74,7 @@ export const en = {
   modelSize: "Size {{x}} × {{y}} × {{z}}",
   batchExport: "Save all files…",
   batchExportTip: "Writes every file of this folder (not subfolders) to a folder you choose; click again to cancel",
+  batchConfirm: "Write {{count}} files to {{path}}? Files with the same names are replaced. Click again to confirm.",
   batchCancel: "Cancel",
   batchDone: "Saved {{count}} files to {{path}}",
   batchStopped: "Stopped after {{count}} files in {{path}}",

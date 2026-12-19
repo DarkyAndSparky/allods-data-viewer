@@ -1225,3 +1225,150 @@ fn verify_roundtrip_hard_error_points_at_the_work_files() {
     std::fs::remove_dir_all(work).expect("cleanup");
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+mod version_diff {
+    use std::process::Command;
+
+    fn adv() -> Command {
+        Command::new(env!("CARGO_BIN_EXE_adv"))
+    }
+
+    fn text(s: &str) -> Vec<u8> {
+        let mut v = u32::try_from(s.len()).expect("len").to_le_bytes().to_vec();
+        v.extend(s.as_bytes());
+        v
+    }
+
+    /// A `ver3` file (plain manifest, 4 byte checksums) with the given files in `/bin/`.
+    fn ver3(version: &str, files: &[(&str, u32)]) -> Vec<u8> {
+        let mut rec = text("/bin/");
+        rec.extend(u32::try_from(files.len()).expect("count").to_le_bytes());
+        for (name, size) in files {
+            rec.extend(text(name));
+            rec.extend(size.to_le_bytes());
+            rec.extend([1, 2, 3, 4, 1]);
+        }
+        let mut f = 0x1511u32.to_le_bytes().to_vec();
+        f.extend(0x952c_20b0u32.to_le_bytes());
+        f.extend(5u32.to_le_bytes());
+        f.extend(b"ver3");
+        f.extend(text(version));
+        f.extend((u32::try_from(rec.len()).expect("len") + 4).to_le_bytes());
+        f.extend(rec);
+        f
+    }
+
+    #[test]
+    fn lists_added_removed_and_changed_files() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let a = dir.path().join("a.version");
+        let b = dir.path().join("b.version");
+        std::fs::write(
+            &a,
+            ver3("1.0.0.1", &[("keep", 1), ("gone", 2), ("size", 3)]),
+        )
+        .expect("a");
+        std::fs::write(&b, ver3("1.0.0.2", &[("keep", 1), ("new", 5), ("size", 9)])).expect("b");
+        let out = adv()
+            .arg("version-diff")
+            .arg(&a)
+            .arg(&b)
+            .output()
+            .expect("run");
+        assert!(out.status.success());
+        let s = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            s.contains("A: 1.0.0.1 (ver3)") && s.contains("B: 1.0.0.2 (ver3)"),
+            "{s}"
+        );
+        assert!(s.contains("Added: 1\n+ /bin/new"), "{s}");
+        assert!(s.contains("Removed: 1\n- /bin/gone"), "{s}");
+        assert!(s.contains("Changed: 1\n~ /bin/size"), "{s}");
+    }
+
+    #[test]
+    fn missing_or_damaged_files_are_errors() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let good = dir.path().join("good.version");
+        std::fs::write(&good, ver3("1.0.0.1", &[("a", 1)])).expect("good");
+        let bad = dir.path().join("bad.version");
+        std::fs::write(&bad, b"not a version file at all").expect("bad");
+        for other in [dir.path().join("missing.version"), bad] {
+            let out = adv()
+                .arg("version-diff")
+                .arg(&good)
+                .arg(&other)
+                .output()
+                .expect("run");
+            assert!(!out.status.success());
+            assert!(!String::from_utf8_lossy(&out.stderr).is_empty());
+        }
+    }
+}
+
+mod docs_match_the_binary {
+    use std::collections::BTreeSet;
+    use std::process::Command;
+
+    fn adv() -> Command {
+        Command::new(env!("CARGO_BIN_EXE_adv"))
+    }
+
+    /// The command words of every `adv ...` in a heading of docs/CLI.md, for example `["loc", "dump"]`.
+    fn documented() -> BTreeSet<Vec<String>> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/CLI.md");
+        let doc = std::fs::read_to_string(path).expect("docs/CLI.md");
+        let mut out = BTreeSet::new();
+        for line in doc.lines().filter(|l| l.starts_with("##")) {
+            for part in line.split('`').skip(1).step_by(2) {
+                let Some(rest) = part.strip_prefix("adv ") else {
+                    continue;
+                };
+                let words: Vec<String> = rest
+                    .split_whitespace()
+                    .take_while(|w| w.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+                    .map(str::to_owned)
+                    .collect();
+                if !words.is_empty() {
+                    out.insert(words);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_documented_command_exists() {
+        let docs = documented();
+        assert!(docs.len() >= 15, "found only {docs:?}");
+        for words in docs {
+            let out = adv().args(&words).arg("--help").output().expect("run");
+            assert!(
+                out.status.success(),
+                "`adv {}` is documented but has no --help",
+                words.join(" ")
+            );
+            assert!(
+                String::from_utf8_lossy(&out.stdout).contains("Usage"),
+                "adv {}",
+                words.join(" ")
+            );
+        }
+    }
+
+    #[test]
+    fn every_command_of_the_binary_is_documented() {
+        let out = adv().arg("--help").output().expect("run");
+        let help = String::from_utf8_lossy(&out.stdout).into_owned();
+        let docs: BTreeSet<String> = documented().into_iter().map(|w| w[0].clone()).collect();
+        let listed = help
+            .lines()
+            .skip_while(|l| !l.starts_with("Commands:"))
+            .skip(1)
+            .take_while(|l| l.starts_with("  "))
+            .filter_map(|l| l.split_whitespace().next());
+        for name in listed.filter(|n| *n != "help") {
+            assert!(docs.contains(name), "`adv {name}` is not in docs/CLI.md");
+        }
+    }
+}

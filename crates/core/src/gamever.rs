@@ -67,7 +67,10 @@ pub fn diff(a: &GameVersion, b: &GameVersion) -> VersionDiff {
         let mut m = BTreeMap::new();
         for d in &v.dirs {
             for f in &d.files {
-                m.insert(format!("{}{}", d.path, f.name), (f.size, f.hashes.as_slice()));
+                m.insert(
+                    format!("{}{}", d.path, f.name),
+                    (f.size, f.hashes.as_slice()),
+                );
             }
         }
         m
@@ -85,7 +88,11 @@ pub fn diff(a: &GameVersion, b: &GameVersion) -> VersionDiff {
             }
         }
     }
-    out.added = ib.keys().filter(|k| !ia.contains_key(*k)).cloned().collect();
+    out.added = ib
+        .keys()
+        .filter(|k| !ia.contains_key(*k))
+        .cloned()
+        .collect();
     out
 }
 
@@ -360,12 +367,20 @@ mod tests {
 
     #[test]
     fn diff_lists_added_removed_and_changed() {
-        let a = gv(&[("keep", 1, 1), ("gone", 2, 2), ("size", 3, 3), ("sum", 4, 4)]);
+        let a = gv(&[
+            ("keep", 1, 1),
+            ("gone", 2, 2),
+            ("size", 3, 3),
+            ("sum", 4, 4),
+        ]);
         let b = gv(&[("keep", 1, 1), ("new", 5, 5), ("size", 9, 3), ("sum", 4, 8)]);
         let d = diff(&a, &b);
         assert_eq!(d.added, vec!["/data/new".to_string()]);
         assert_eq!(d.removed, vec!["/data/gone".to_string()]);
-        assert_eq!(d.changed, vec!["/data/size".to_string(), "/data/sum".to_string()]);
+        assert_eq!(
+            d.changed,
+            vec!["/data/size".to_string(), "/data/sum".to_string()]
+        );
         assert_eq!(diff(&a, &a), VersionDiff::default());
     }
 

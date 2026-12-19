@@ -138,7 +138,9 @@ Enter the path to your game data folder (for example `C:\AstrumPlay\Аллоды
 
 # Linux
 
-Same project, same result. The Linux script is `scripts/local/run-app.sh`. The window needs a desktop session (X11 or Wayland); it will not open on a headless server.
+Same project, same result. The Linux script is `scripts/local/run-app.sh`. The window needs a desktop session (X11 or Wayland); it will not open on a headless server. To get a ready release build (the window and the `adv` CLI in `dist-linux/`, plus a `.tar.gz`), run `./scripts/local/build-linux.sh`; `./scripts/local/build-linux.sh --check` only checks that the tools and libraries from L2 are installed.
+
+No Linux at hand? On Windows (or any system with Docker) `.\scripts\local\build-linux-docker.ps1` (Linux: `./scripts/local/build-linux-docker.sh`) builds the same release inside a Debian 12 container and writes it to `dist-linux\`; it needs only Docker, not Rust or Node. The first run takes 10 to 20 minutes, later runs are much faster. The result runs on distributions with glibc 2.36 or newer and WebKitGTK 4.1 installed.
 
 ## L1. Unpack the source code
 

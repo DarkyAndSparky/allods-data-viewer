@@ -79,6 +79,14 @@ pub enum Command {
         /// File (zlib compressed or already inflated).
         file: PathBuf,
     },
+    /// Compare the file lists of two `game.version` files (two client versions): files added,
+    /// removed and changed.
+    VersionDiff {
+        /// The older `game.version`.
+        a: PathBuf,
+        /// The newer `game.version`.
+        b: PathBuf,
+    },
     /// Check a game folder (or a `.pak`): does it open, are the archives readable, is the game
     /// version known, is the external audio decoder available. Every problem names its fix.
     Doctor {
@@ -1816,7 +1824,10 @@ pub fn run(
                     .map_err(|e| format!("{}: {e}", p.display()))?
                     .len();
                 if len > 64 * 1024 * 1024 {
-                    return Err(format!("{}: the file is too large for game.version", p.display()));
+                    return Err(format!(
+                        "{}: the file is too large for game.version",
+                        p.display()
+                    ));
                 }
                 let raw = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
                 adv_core::gamever::parse(&raw, &limits).map_err(|e| format!("{}: {e}", p.display()))

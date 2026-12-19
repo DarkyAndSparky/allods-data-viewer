@@ -29,6 +29,8 @@ Each script exists as `name.ps1` (Windows PowerShell 5.1 or 7) and `name.sh` (ba
 | Script | What it does | Windows | Linux, macOS |
 |---|---|---|---|
 | `check-all` | every check of `CLAUDE.md` in order: web install, typecheck, tests, build; `fmt`, `clippy`, `cargo test`; the three `ci` checks | `.\scripts\local\check-all.ps1` | `./scripts/local/check-all.sh` |
+| `build-linux` | Linux only: checks the tools and system libraries (`--check` does only that), builds the release window and CLI, and packs them with `build-info.txt` into `dist-linux/` (log in `dist-linux/build.log`) | - | `./scripts/local/build-linux.sh` |
+| `build-linux-docker` | the same Linux release build, but inside Docker, so it works from Windows (Docker Desktop in Linux-containers mode) or any system without the Linux libraries; your working copy is mounted read-only and copied in, caches live in Docker volumes; `scripts/docker/linux-build.Dockerfile` is the tools image (Rust, Node, WebKitGTK on Debian 12) | `.\scripts\local\build-linux-docker.ps1` | `./scripts/local/build-linux-docker.sh` |
 | `run-app` | builds the web part and starts the desktop window | `.\scripts\local\run-app.ps1` | `./scripts/local/run-app.sh` |
 | `samples-test` | runs `cargo test -p adv-core --test samples` on real packs (`ADV_SAMPLES` is set to the folder; the packs stay outside the repository) | `.\scripts\local\samples-test.ps1 -Packs "C:\...\data\Packs"` | `./scripts/local/samples-test.sh /path/to/Packs` |
 | `collect-client-info` | a client's file list and the small version files, for the notes on client versions | `.\scripts\local\collect-client-info.ps1 -Client "C:\..." -Name current` | `./scripts/local/collect-client-info.sh /path/to/client current` |
