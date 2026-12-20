@@ -4,7 +4,7 @@ import rustSource from "../../crates/desktop/src/commands.rs?raw";
 import { describe, expect, it } from "vitest";
 
 const called = new Set<string>();
-for (const m of (apiSource as string).matchAll(/invoke<[^>]*(?:<[^>]*>[^>]*)*>\(\s*"([a-z_]+)"/g)) called.add(m[1] ?? "");
+for (const m of (apiSource as string).matchAll(/invoke<[^()"]*>\(\s*"([a-z_]+)"/g)) called.add(m[1] ?? "");
 
 const registered = new Set<string>();
 const block = /generate_handler!\[([\s\S]*?)\]/.exec(rustSource as string)?.[1] ?? "";

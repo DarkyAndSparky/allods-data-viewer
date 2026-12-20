@@ -53,6 +53,8 @@ export async function runSearch(ui: Ui, query: string): Promise<void> {
     let hits = await ui.api.search(q, ui.searchScope());
     if (seq !== ui.searchSeq) return;
     if (ui.hideJunk) hits = hits.filter((p) => !isJunkPath(p));
+    const dirs = ui.show === "all" ? hits.filter(isDirHit) : [];
+    hits = hits.filter((p) => !isDirHit(p));
     if (ui.results.hidden) return;
     if (ui.show !== "all" || ui.sort === "kind") {
       await learnKinds(ui, hits.filter((p) => !ui.kinds.has(p)));
@@ -65,7 +67,7 @@ export async function runSearch(ui: Ui, query: string): Promise<void> {
       );
     }
     if (hits.length > 0) rememberSearch(q);
-    showHits(ui, hits, SEARCH_LIMIT, "resultsLimit", q);
+    showHits(ui, [...dirs, ...hits], SEARCH_LIMIT, "resultsLimit", q);
     if (ui.inTexts) await showTextHits(ui, q);
   } catch (e) {
     if (seq !== ui.searchSeq) return;
@@ -73,6 +75,9 @@ export async function runSearch(ui: Ui, query: string): Promise<void> {
     ui.showError(toAppError(e));
   }
 }
+
+/** A search hit that ends with a slash is a folder or a pack, not a file. */
+export const isDirHit = (p: string): boolean => p.endsWith("/");
 
 /** Lists file paths as buttons in the results pane, one page at a time. */
 function showHits(ui: Ui, hits: string[], limit: number, limitKey: Key, q = ""): void {
@@ -95,16 +100,19 @@ function showHits(ui: Ui, hits: string[], limit: number, limitKey: Key, q = ""):
     list.replaceChildren();
     const from = page * HITS_PAGE;
     for (const path of hits.slice(from, from + HITS_PAGE)) {
+      const dir = isDirHit(path);
+      const clean = dir ? path.slice(0, -1) : path;
       const btn = h(
         "button",
-        { class: "node file", attrs: { type: "button", title: path } },
-        h("span", { class: "name" }, ...highlight(baseName(path), q)),
-        h("span", { class: "meta", text: path.slice(0, Math.max(0, path.length - baseName(path).length - 1)) }),
+        { class: dir ? "node dir" : "node file", attrs: { type: "button", title: clean } },
+        h("span", { class: "name" }, ...highlight(baseName(clean), q)),
+        h("span", { class: "meta", text: clean.slice(0, Math.max(0, clean.length - baseName(clean).length - 1)) }),
       );
       btn.addEventListener("click", () => {
         ui.results.querySelector(".node.selected")?.classList.remove("selected");
         btn.classList.add("selected");
-        void ui.select(path);
+        if (dir) void ui.showFolder(clean);
+        else void ui.select(path);
       });
       list.append(btn);
     }

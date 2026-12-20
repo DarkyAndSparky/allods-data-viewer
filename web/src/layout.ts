@@ -138,6 +138,8 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   langSel.addEventListener("change", () => {
     ui.relanguage(langSel.value === "ru" ? "ru" : "en");
   });
+  const hideBtn = iconBtn("\u2594", ui.tr("headerHide"), "header");
+  hideBtn.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { header: true }));
   const keysBtn = iconBtn("⌨", ui.tr("keysHint"), "keys");
   keysBtn.addEventListener("click", () => showHelp(ui));
   const aboutBtn = iconBtn("ℹ", ui.tr("about"), "about");
@@ -175,6 +177,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
     h("span", { class: "spring" }),
     themeSel,
     langSel,
+    hideBtn,
     keysBtn,
     aboutBtn,
   );
@@ -216,7 +219,9 @@ export function syncPanels(host: HTMLElement, tr: (key: Key) => string): void {
   const { side, info, header, zen } = panelState();
   // The header can only be hidden while the button that brings it back is on screen.
   const topbar = host.querySelector<HTMLElement>("header.topbar");
-  if (topbar) topbar.hidden = header && host.querySelector(".navcluster") !== null;
+  if (topbar) topbar.hidden = header && host.querySelector(".navcluster, .header-fab") !== null;
+  const fab = host.querySelector<HTMLElement>(".header-fab");
+  if (fab) fab.hidden = !header;
   const main = host.querySelector("main.split");
   main?.classList.toggle("collapsed", side);
   main?.classList.toggle("info-hidden", info);
@@ -333,7 +338,7 @@ export function makeSplitter(ui: Pick<Ui, "host" | "tr">): HTMLElement {
     m.style.setProperty("--side-w", `${width}px`);
     syncPanels(ui.host, (k) => ui.tr(k));
   };
-  const toggle = h("button", { class: "split-toggle", attrs: { type: "button" } });
+  const toggle = h("button", { class: "btn icon split-toggle", attrs: { type: "button" } });
   const bar = h("div", {
     class: "splitter",
     attrs: { role: "separator", "aria-orientation": "vertical", tabindex: "0", title: ui.tr("sideResize") },
@@ -402,4 +407,12 @@ export function makeDock(ui: Ui): { dock: HTMLDivElement; audio: HTMLAudioElemen
   spinner.setAttribute("aria-label", ui.tr("audioLoading"));
   dock.replaceChildren(title, spinner, audio, loop, close);
   return { dock, audio, title, spinner };
+}
+
+/** A small button in the top-right corner that brings the hidden header back; it works on every tab. */
+export function headerFab(host: HTMLElement, tr: (key: Key) => string): HTMLButtonElement {
+  const b = iconBtn("\u25BE", tr("headerShow"), "header");
+  b.classList.add("header-fab");
+  b.addEventListener("click", () => setPanels(host, tr, { header: false }));
+  return b;
 }

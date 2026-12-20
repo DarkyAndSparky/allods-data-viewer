@@ -27,7 +27,7 @@ const purposeOf = new Map(purposes.components.map((c) => [c.name, c.purpose ?? '
 const npmNames = [...new Set(
   Object.keys(npmLock.packages ?? {})
     .filter((k) => k.startsWith('node_modules/'))
-    .map((k) => k.slice('node_modules/'.length).split(/\//)[0].replace(/^@/, '@')),
+    .map((k) => k.slice('node_modules/'.length).split('/')[0]),
 )];
 const npm = [...npmNames]
   .sort((a, b) => a.localeCompare(b))

@@ -37,6 +37,7 @@ export function loadScene(): SceneOptions {
       if (typeof x === "number" && x >= lo && x <= hi) out[name] = x;
     }
     out.autoRotate = o.autoRotate === true;
+    out.showLight = o.showLight === true;
   } catch {
     return { ...DEFAULT_SCENE };
   }
@@ -92,6 +93,12 @@ export function scenePanel(tr: (key: Key) => string, viewer: ModelViewer): { el:
     apply();
   });
   refreshers.push(() => (rotate.checked = opts.autoRotate));
+  const showLight = h("input", { attrs: { type: "checkbox" } });
+  showLight.addEventListener("change", () => {
+    opts = { ...opts, showLight: showLight.checked };
+    apply();
+  });
+  refreshers.push(() => (showLight.checked = opts.showLight));
   const floorOn = (): boolean => opts.grid === "floor" || opts.grid === "both";
   const wallOn = (): boolean => opts.grid === "wall" || opts.grid === "both";
   const bgPairs = (Object.keys(SCENE_BACKGROUNDS) as (keyof typeof SCENE_BACKGROUNDS)[]).map((k): [typeof k, Key] => [k, BG_KEYS[k]]);
@@ -107,6 +114,7 @@ export function scenePanel(tr: (key: Key) => string, viewer: ModelViewer): { el:
       slider("sceneLightPower", "lightPower", 10, "%"),
       slider("sceneLightAz", "lightAzimuth", 5, "°"),
       slider("sceneLightEl", "lightElevation", 5, "°"),
+      h("label", { class: "scene-row" }, showLight, h("span", { text: tr("sceneShowLight") })),
       select("sceneAxes", AXES_KEYS, () => opts.axes, (v) => (opts = { ...opts, axes: v })),
       select("sceneGrid", GRID_KEYS, () => opts.grid, (v) => (opts = { ...opts, grid: v })),
       slider("sceneFloorPos", "floorPos", 5, "%", floorOn),

@@ -1,3 +1,4 @@
+import { rememberFolder } from "./relang";
 import { batchExportButton } from "./batch-export";
 import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
 import { toAppError, type Kind } from "./api";
@@ -84,6 +85,7 @@ function navCluster(ui: Ui, path: string, folderView: boolean): HTMLElement {
 
 /** Explorer-like view of one folder in the main area: crumbs, "up" and the folder's contents. */
 export async function showFolder(ui: Ui, path: string, record = true): Promise<void> {
+  rememberFolder(path);
   if (!ui.api) return;
   setPanelKind("folder");
   save("adv.place", JSON.stringify({ folder: path }));
@@ -128,7 +130,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
     const tiles = ui.folderMode === "thumbs";
     const pending: (() => void)[] = [];
     const list = h("ul", { class: tiles ? "folder-grid" : "folder-list" });
-    if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr("emptyFolder") }));
+    if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr(ui.show === "all" ? "emptyFolder" : "emptyFiltered") }));
     for (const item of items) {
       const full = joinPath(path, item.name);
       const kindKey = KIND_KEYS[item.kind];

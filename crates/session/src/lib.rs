@@ -972,8 +972,13 @@ impl Session {
             } else {
                 format!("{vdir}/{}", item.name)
             };
-            if !item.is_dir && item.name.to_lowercase().contains(needle) {
-                hits.push(path.clone());
+            if item.name.to_lowercase().contains(needle) {
+                // A folder or a pack matches too; its hit ends with `/` so the page can open it.
+                hits.push(if item.is_dir {
+                    format!("{path}/")
+                } else {
+                    path.clone()
+                });
             }
             if item.is_dir {
                 // A damaged archive or an unreadable folder must not stop the search.
@@ -2739,6 +2744,12 @@ mod tests {
             ["Packs/A.pak/x/hello.txt"]
         );
         assert_eq!(s.search_in("", ".txt", 10).expect("search").len(), 3);
+        // Folders and packs are found by name as well; their hit ends with a slash.
+        assert!(
+            s.search("A.pak", 10)
+                .expect("search")
+                .contains(&"Packs/A.pak/".to_string())
+        );
         assert!(s.search_in("Packs/nope", ".txt", 10).is_err());
         assert!(
             s.search_text_in("Packs/A.pak/x", "zzz", 10)

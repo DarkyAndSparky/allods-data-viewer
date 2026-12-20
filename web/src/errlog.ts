@@ -1,3 +1,4 @@
+import { showNotice } from "./notice";
 import { h } from "./dom";
 import pkg from "../package.json";
 import { copyText } from "./shortcuts";
@@ -46,8 +47,7 @@ export function errorLogPanel(ui: Ui): HTMLElement {
   const copy = h("button", { class: "btn", text: ui.tr("errLogCopy"), attrs: { type: "button" } });
   copy.addEventListener("click", () => {
     void copyText(errorReport(pkg.version)).then((ok) => {
-      ui.notice.textContent = ui.tr(ok ? "copied" : "copyFailed");
-      ui.notice.hidden = false;
+      showNotice(ui.notice, ui.tr(ok ? "copied" : "copyFailed"), ui.tr("close"));
     });
   });
   const clear = h("button", { class: "btn", text: ui.tr("errLogClear"), attrs: { type: "button" } });

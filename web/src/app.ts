@@ -1,3 +1,4 @@
+import { captureView, restoreView } from "./relang";
 import { historyList } from "./search-history";
 import { logError } from "./errlog";
 import { insideApp, makeApi, trackBusy, toAppError, type Api, type Census, type GameVersion, type Invoke, type Kind } from "./api";
@@ -9,7 +10,7 @@ import type { Player } from "./player";
 import type { ModelViewer } from "./viewer";
 import type { Show, SortBy } from "./view";
 import { save, saved } from "./state";
-import { buildTopbar, makeDock, makeSplitter, restoreWindow, wireFullscreenKeys } from "./layout";
+import { buildTopbar, headerFab, makeDock, syncPanels, makeSplitter, restoreWindow, wireFullscreenKeys } from "./layout";
 import { loadCensus, renderStats, runSearch, learnKinds } from "./search";
 import { loadRoot, onTreeKey } from "./tree";
 import { applyZoom, rememberPath, reopenLast, wireShortcuts } from "./shortcuts";
@@ -406,12 +407,11 @@ export class App implements Ui {
           open: (path) => this.open(path),
           clearOpened: () => this.clearOpened(),
           relanguage: (lang) => {
+            const view = captureView(this);
             this.lang = lang;
             save("lang", this.lang);
-            this.stopAudio();
-            this.closeViewer();
-            this.render();
-            if (this.api && this.rootLabel) void this.loadRoot();
+            this.stopAudio(); this.closeViewer(); this.render();
+            if (this.api && this.rootLabel) void this.loadRoot().then(() => restoreView(this, view));
           },
         },
         this.tab,
@@ -437,9 +437,9 @@ export class App implements Ui {
       this.toolsBox,
       this.dock,
       this.stats,
-      dialog,
+      dialog, headerFab(this.host, (k) => this.tr(k)),
     );
-    this.applyTab();
+    this.applyTab(); syncPanels(this.host, (k) => this.tr(k));
     this.renderStats();
     if (!this.api) {
       this.showHintText(this.tr("emptyTitle"), this.tr("browserOnly"));

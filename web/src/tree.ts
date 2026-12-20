@@ -28,7 +28,7 @@ async function fill(ui: Ui, list: HTMLElement, path: string): Promise<void> {
     if (ui.hideJunk) items = items.filter((i) => !(i.is_dir && isJunkName(i.name)));
     items = sortItems(filterItems(withKinds(items, ui.kinds, path), ui.show), ui.sort);
     list.replaceChildren();
-    if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr("emptyFolder") }));
+    if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr(ui.show === "all" ? "emptyFolder" : "emptyFiltered") }));
     for (const item of items) list.append(row(ui, item, joinPath(path, item.name)));
   } catch (e) {
     list.replaceChildren();

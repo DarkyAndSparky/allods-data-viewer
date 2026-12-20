@@ -10,6 +10,11 @@ import {
   Color,
   DirectionalLight,
   GridHelper,
+  Line,
+  LineBasicMaterial,
+  MeshBasicMaterial,
+  SphereGeometry,
+  Vector3,
   Group,
   LoopOnce,
   LoopRepeat,
@@ -51,6 +56,8 @@ export interface SceneOptions {
   floorSize: number;
   wallSize: number;
   autoRotate: boolean;
+  /** Draw a small sun and a line to the model, so the light direction can be seen. */
+  showLight: boolean;
 }
 
 export const DEFAULT_SCENE: SceneOptions = {
@@ -66,6 +73,7 @@ export const DEFAULT_SCENE: SceneOptions = {
   floorSize: 100,
   wallSize: 100,
   autoRotate: false,
+  showLight: false,
 };
 
 /** A small orbit viewer for one untextured model. Call `dispose` when it is no longer shown. */
@@ -92,6 +100,7 @@ export class ModelViewer {
   private ambient = new AmbientLight(0xffffff, 0.55);
   private sun = new DirectionalLight(0xffffff, 2.2);
   private axes: AxesHelper | null = null;
+  private lightMark: Group | null = null;
   private floor: GridHelper | null = null;
   private wall: GridHelper | null = null;
   private cornerAxes = false;
@@ -172,6 +181,9 @@ export class ModelViewer {
     const az = (o.lightAzimuth * Math.PI) / 180;
     const el = (o.lightElevation * Math.PI) / 180;
     this.sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(3);
+    this.lightMark?.removeFromParent();
+    this.lightMark = null;
+    if (o.showLight) this.lightMark = this.makeLightMark();
     this.axes?.removeFromParent();
     this.axes?.dispose();
     this.axes = null;
@@ -198,6 +210,18 @@ export class ModelViewer {
       this.scene.add(this.wall);
     }
     this.controls.autoRotate = o.autoRotate;
+  }
+
+  /** A small sun on the light's side of the model and a line from it to the centre. */
+  private makeLightMark(): Group {
+    const dir = this.sun.position.clone().normalize().multiplyScalar(this.radius * 2.2);
+    const g = new Group();
+    const sun = new ThreeMesh(new SphereGeometry(Math.max(this.radius * 0.07, 1e-3), 16, 12), new MeshBasicMaterial({ color: 0xffd23c }));
+    sun.position.copy(dir);
+    const line = new Line(new BufferGeometry().setFromPoints([dir, new Vector3()]), new LineBasicMaterial({ color: 0xffd23c }));
+    g.add(sun, line);
+    this.scene.add(g);
+    return g;
   }
 
   /** The picture the user sees now, as PNG bytes (empty when the browser cannot make one). */

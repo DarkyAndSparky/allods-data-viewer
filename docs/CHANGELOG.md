@@ -7,7 +7,23 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.124
 
+### Verified
+- Linux build: `build-linux-docker.ps1` ran on the maintainer's Windows machine (Docker in WSL2; Rust 1.100.1, Node 26.12.0, WebKitGTK 2.50.6, release build 1m48s) and produced `adv`, `allods-data-viewer` and a `.tar.gz`. The first attempt failed on a `503` from deb.debian.org; the Dockerfile now retries downloads and the second run succeeded. The delivered `adv` is an x86-64 ELF; `adv --version` prints `adv 0.1.124` and `adv version-diff --help` works.
+
+### Added
+- Scene option "Show the light source": a small sun and a line to the model show where the light comes from.
+
 ### Fixed
+- The fold buttons of the left and right panels sit on the same height (middle of the window edge).
+- The bottom bar has the same height folded and open (it differed by 6 px).
+- "Show the header" is a small tab at the top centre instead of a large corner button.
+- Search finds folders and packs by name too (a hit ending in `/` opens that folder); the "Show" filter hides them as before.
+- A folder that only looks empty because the "Show" filter hides its files now says so instead of "This folder is empty".
+- Switching the interface language keeps the open search, file or folder.
+- Notices have a close button, hide themselves after 8 seconds, and say what was cleared.
+- The header can be hidden from any tab; a corner button brings it back (also on the Tools tab).
+- The left panel's fold button uses the same style as the right one; tiles show a gold keyboard focus outline.
+- CodeQL: removed a backtracking-prone regex in `contract.test.ts` and a no-op `replace` in `deps-table.mjs`.
 - "Hide the header" did nothing: the header's `display: flex` overrode the `hidden` attribute. Fixed in CSS.
 - `game.version` of client 1.1 (`ver4`, versions 1.1.00.41 and 1.1.02.0) showed garbled text: its file records carry a
   4 byte checksum, not two 16 byte values, so the manifest was rejected and raw bytes were shown. The reader now
@@ -55,8 +71,7 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 - Web: "Stop waiting" in the console, the batch export run (safe names, count, stop on the first error), the Space key.
 
 ### Not verified
-- `build-linux-docker`: on the first real run the image build failed on a `503` from deb.debian.org; the Dockerfile now retries each download and the install once more. The base image tags `rust:1.100-bookworm` and `node:26-bookworm-slim` were confirmed to exist by that run. The image and the run were not built here (no usable Docker daemon); only the copy step and the exit-code
-  hand-over of `build-in-container.sh` were run, with the paths replaced.
+- Linux window: the Docker build produced `allods-data-viewer`, but it was not started on any Linux system; only the build is confirmed.
 - `build-linux.sh`: its tool check ran here (it reported the missing GTK libraries); the build itself could not (no GTK dev packages).
 - Model views, flat shading and the batch export: not tried in a window (WebGL and native dialogs).
 - Viewer-only mode, the info panel button and the header fix: CSS and state unit-tested, not seen in a window.

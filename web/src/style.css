@@ -1204,3 +1204,18 @@ main.split.info-hidden .info-handle { right: 0; }
 main.split.zen .fill > :not(.stage):not(.picture-wrap):not(.video) { display: none; }
 main.split.zen .video-controls, main.split.zen .video > p { display: none; }
 main.split.zen .view-body { padding: .25rem; }
+
+.notice { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.notice-close { min-width: 0; padding: 0 .5rem; }
+.tile:focus-visible, .folder-grid .tile:focus-visible { outline: 2px solid var(--gold-strong); outline-offset: 1px; }
+.header-fab { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 30; width: 56px; height: 16px; min-width: 0; padding: 0; line-height: 1; font-size: .8rem; border-radius: 0 0 10px 10px; border-top: 0; opacity: .7; }
+.header-fab:hover, .header-fab:focus-visible { opacity: 1; }
+.header-fab[hidden] { display: none; }
+
+/* The two fold buttons of the side panels sit on the same height: the middle of the window's edge. */
+main.split > .view { position: relative; }
+.view-split { position: static; }
+.split-toggle { top: 50%; transform: translate(-50%, -50%); }
+.info-handle { top: 50%; transform: translateY(-50%); }
+/* Folded and open bottom bars have the same height. */
+.statusbar { min-height: 2.3rem; box-sizing: border-box; }

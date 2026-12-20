@@ -29,3 +29,13 @@ describe("loadScene", () => {
     expect(s.floorSize).toBe(50);
   });
 });
+
+describe("light marker setting", () => {
+  it("is off by default and read back from storage", async () => {
+    const { loadScene } = await import("./previews/scene");
+    expect(loadScene().showLight).toBe(false);
+    localStorage.setItem("adv.scene", JSON.stringify({ showLight: true }));
+    expect(loadScene().showLight).toBe(true);
+    localStorage.removeItem("adv.scene");
+  });
+});

@@ -1,3 +1,4 @@
+import { showNotice } from "./notice";
 import { toAppError } from "./api";
 import { h } from "./dom";
 import { tf } from "./i18n";
@@ -64,8 +65,7 @@ export function batchExportButton(ui: Ui, folder: string, files: string[]): HTML
         await ui.api.saveAs({ path: joinPath(folder, name), format: "raw", dest: destPath(dir, name) });
         done++;
       }
-      ui.notice.textContent = tf(ui.lang, stop ? "batchStopped" : "batchDone", { count: done, path: dir });
-      ui.notice.hidden = false;
+      showNotice(ui.notice, tf(ui.lang, stop ? "batchStopped" : "batchDone", { count: done, path: dir }), ui.tr("close"));
     } catch (e) {
       ui.showError(toAppError(e));
     } finally {
