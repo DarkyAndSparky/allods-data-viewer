@@ -1219,3 +1219,22 @@ main.split > .view { position: relative; }
 .info-handle { top: 50%; transform: translateY(-50%); }
 /* Folded and open bottom bars have the same height. */
 .statusbar { min-height: 2.3rem; box-sizing: border-box; }
+dialog.quick { width: min(40rem, 92vw); max-height: 70vh; overflow: auto; }
+dialog.quick input.search { width: 100%; box-sizing: border-box; }
+.picture-wrap { cursor: grab; }
+.picture-wrap.panning { cursor: grabbing; user-select: none; }
+dialog.compare { width: min(70rem, 94vw); max-height: 86vh; overflow: auto; }
+.diff { font-size: .85rem; max-height: 60vh; overflow: auto; }
+.diff-add { background: rgba(60, 160, 80, .25); }
+.diff-del { background: rgba(200, 70, 70, .25); }
+.diff-same { color: var(--muted); }
+.cmp-stage { position: relative; display: inline-block; max-width: 100%; }
+.cmp-img { display: block; max-width: 100%; }
+.cmp-img.over { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.cmp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.cmp-pane { overflow: auto; max-height: 60vh; border: 1px solid var(--border); }
+.cmp-pane img { display: block; max-width: none; }
+.cmp-pair[hidden], .cmp-stage[hidden] { display: none; }
+.tools .pathrow { display: flex; flex: 1; gap: .4rem; min-width: 16rem; }
+.tools .pathrow .path { flex: 1; min-width: 0; }
+.error .notice-close { float: right; }

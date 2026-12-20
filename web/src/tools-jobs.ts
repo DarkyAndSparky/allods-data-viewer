@@ -1,3 +1,5 @@
+import type { Dialogs } from "./dialogs";
+import { withBrowse, type PickMode } from "./pathpick";
 import { toAppError, type Api } from "./api";
 const NL = String.fromCharCode(10);
 import { h } from "./dom";
@@ -106,8 +108,9 @@ export interface WiredTools {
 }
 
 /** The wired tools of the workbench: unpack, verify CRCs, pack, round trip and the console. */
-export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress: ToolsUi["onProgress"]): WiredTools {
+export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress: ToolsUi["onProgress"], dialogs: Dialogs | null = null): WiredTools {
   const ui: ToolsUi = { api, tr, onProgress };
+  const pick = (input: HTMLInputElement, mode: PickMode): HTMLElement => withBrowse(input, mode, dialogs, tr);
   const pakPath = h("input", {
     class: "path",
     attrs: { type: "text", placeholder: tr("toolUnpackPath"), "aria-label": tr("toolUnpackPath"), spellcheck: "false" },
@@ -128,8 +131,8 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
       save("tool.out", outPath.value);
       return api2.toolExtractAll(pakPath.value.trim(), outPath.value.trim());
     },
-    pakPath,
-    outPath,
+    pick(pakPath, "pak"),
+    pick(outPath, "folder"),
   );
   const verifyPath = h("input", {
     class: "path",
@@ -145,7 +148,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
       save("tool.verify", verifyPath.value);
       return api2.toolVerify(verifyPath.value.trim());
     },
-    verifyPath,
+    pick(verifyPath, "either"),
   );
   const packFolder = h("input", {
     class: "path",
@@ -167,9 +170,9 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     async (api2) => {
       return api2.toolPack(packFolder.value.trim(), packSource.value.trim(), packOutput.value.trim());
     },
-    packFolder,
-    packSource,
-    packOutput,
+    pick(packFolder, "folder"),
+    pick(packSource, "pak"),
+    pick(packOutput, "newpak"),
   );
   const rtPath = h("input", {
     class: "path",
@@ -181,7 +184,7 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     "roundtrip",
     false,
     async (api2) => api2.toolRoundtrip(rtPath.value.trim()),
-    rtPath,
+    pick(rtPath, "pak"),
   );
   const console = consolePanel(api, tr);
   return { unpack, verify, pack, roundtrip, console };

@@ -1372,3 +1372,156 @@ mod docs_match_the_binary {
         }
     }
 }
+
+mod client_diff {
+    use std::io::Write;
+    use std::path::Path;
+    use std::process::Command;
+
+    fn adv() -> Command {
+        Command::new(env!("CARGO_BIN_EXE_adv"))
+    }
+
+    fn pak(path: &Path, files: &[(&str, &[u8])]) {
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(path).expect("create"));
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, data) in files {
+            zw.start_file(*name, opts).expect("start");
+            zw.write_all(data).expect("write");
+        }
+        zw.finish().expect("finish");
+    }
+
+    fn run(args: &[&str]) -> (i32, String) {
+        let o = adv().args(args).output().expect("run");
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    fn two_client_folders_are_compared_by_their_archives() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        pak(&a.join("data/Packs/Same.pak"), &[("x.txt", b"1")]);
+        pak(&b.join("data/Packs/Same.pak"), &[("x.txt", b"1")]);
+        pak(
+            &a.join("data/Packs/Edit.pak"),
+            &[("k.txt", b"1"), ("gone.txt", b"2"), ("c.txt", b"abc")],
+        );
+        pak(
+            &b.join("data/Packs/Edit.pak"),
+            &[("k.txt", b"1"), ("new.txt", b"3"), ("c.txt", b"abcdef")],
+        );
+        pak(&a.join("data/Packs/Old.pak"), &[("o.txt", b"1")]);
+        pak(&b.join("data/Packs/New.PAK"), &[("n.txt", b"1")]);
+        let (code, text) = run(&[
+            "diff",
+            a.to_str().expect("a"),
+            b.to_str().expect("b"),
+            "--paths",
+        ]);
+        assert_eq!(code, 0, "{text}");
+        assert!(text.contains("~ data/Packs/Edit.pak  (+1 -1 ~1)"), "{text}");
+        assert!(
+            text.contains("    + new.txt")
+                && text.contains("    - gone.txt")
+                && text.contains("    ~ c.txt"),
+            "{text}"
+        );
+        assert!(!text.contains("Same.pak  ("), "{text}");
+        assert!(
+            text.contains("Archives only in A: 1\n- data/Packs/Old.pak"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Archives only in B: 1\n+ data/Packs/New.PAK"),
+            "{text}"
+        );
+        assert!(text.contains("Archives changed: 1"), "{text}");
+    }
+
+    #[test]
+    fn two_single_paks_are_compared_whatever_they_are_called() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (a, b) = (dir.path().join("one.pak"), dir.path().join("two.pak"));
+        pak(&a, &[("f.txt", b"1")]);
+        pak(&b, &[("f.txt", b"1"), ("g.txt", b"2")]);
+        let (code, text) = run(&["diff", a.to_str().expect("a"), b.to_str().expect("b")]);
+        assert_eq!(code, 0, "{text}");
+        assert!(text.contains("~ one.pak / two.pak  (+1 -0 ~0)"), "{text}");
+    }
+
+    #[test]
+    fn the_file_list_can_be_cut_and_identical_clients_are_quiet() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (a, b) = (dir.path().join("a.pak"), dir.path().join("b.pak"));
+        pak(&a, &[("f.txt", b"1")]);
+        let many: Vec<(String, Vec<u8>)> =
+            (0..5).map(|i| (format!("n{i}.txt"), vec![b'x'])).collect();
+        let mut files: Vec<(&str, &[u8])> = vec![("f.txt", b"1")];
+        files.extend(many.iter().map(|(n, d)| (n.as_str(), d.as_slice())));
+        pak(&b, &files);
+        let (_, text) = run(&[
+            "diff",
+            a.to_str().expect("a"),
+            b.to_str().expect("b"),
+            "--paths",
+            "--limit",
+            "2",
+        ]);
+        assert_eq!(text.matches("    + n").count(), 2, "{text}");
+        assert!(text.contains("raise --limit"), "{text}");
+        let (code, same) = run(&["diff", a.to_str().expect("a"), a.to_str().expect("a")]);
+        assert_eq!(code, 0);
+        assert!(same.contains("Archives changed: 0"), "{same}");
+    }
+
+    #[test]
+    fn parts_of_an_archive_count_as_one_unless_told_otherwise() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        // The update moved `y.txt` of Big.pak into the part Big_1.pak.
+        pak(
+            &a.join("data/Packs/Big.pak"),
+            &[("x.txt", b"1"), ("y.txt", b"2")],
+        );
+        pak(&b.join("data/Packs/Big.pak"), &[("x.txt", b"1")]);
+        pak(&b.join("data/Packs/Big_1.pak"), &[("y.txt", b"2")]);
+        // A name with digits that is not a part stays itself.
+        pak(
+            &a.join("data/Packs/Kania_AL1.Client.pak"),
+            &[("k.txt", b"1")],
+        );
+        pak(
+            &b.join("data/Packs/Kania_AL1.Client.pak"),
+            &[("k.txt", b"1")],
+        );
+        let (a, b) = (a.to_str().expect("a"), b.to_str().expect("b"));
+        let (code, text) = run(&["diff", a, b]);
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            text.contains("Archives only in A: 0") && text.contains("Archives only in B: 0"),
+            "{text}"
+        );
+        assert!(text.contains("Archives changed: 0"), "{text}");
+        let (_, each) = run(&["diff", a, b, "--per-archive"]);
+        assert!(each.contains("~ data/Packs/Big.pak  (+0 -1 ~0)"), "{each}");
+        assert!(
+            each.contains("Archives only in B: 1\n+ data/Packs/Big_1.pak"),
+            "{each}"
+        );
+    }
+
+    #[test]
+    fn a_missing_folder_is_an_error() {
+        let o = adv()
+            .args(["diff", "/no/such/dir-a", "/no/such/dir-b"])
+            .output()
+            .expect("run");
+        assert_eq!(o.status.code(), Some(1));
+    }
+}

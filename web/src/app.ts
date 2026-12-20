@@ -1,3 +1,4 @@
+import { closeButton } from "./notice";
 import { captureView, restoreView } from "./relang";
 import { historyList } from "./search-history";
 import { logError } from "./errlog";
@@ -217,7 +218,7 @@ export class App implements Ui {
   showError(e: ReturnType<typeof toAppError>): void {
     logError(e);
     const details = h("details", {}, h("summary", { text: this.tr("errDetails") }), h("code", { text: e.detail }));
-    this.error.replaceChildren(h("strong", { text: this.tr(errorKey(e.code)) }), details);
+    this.error.replaceChildren(h("strong", { text: this.tr(errorKey(e.code)) }), details, closeButton(this.error, this.tr("close")));
     this.error.hidden = false;
   }
 

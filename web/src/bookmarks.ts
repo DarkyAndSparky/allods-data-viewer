@@ -2,6 +2,10 @@ import { h } from "./dom";
 import { save, saved } from "./state";
 import { copyPath } from "./shortcuts";
 import type { Ui } from "./ctx";
+import { captureMark, markedForCompare, showCompare } from "./compare";
+import { showNotice } from "./notice";
+import { tf } from "./i18n";
+import { baseName } from "./paths";
 
 /** A remembered place: a folder or a file inside the opened data. */
 export interface Bookmark {
@@ -74,6 +78,15 @@ export function entryMenu(ui: Ui, el: HTMLElement, path: string, dir: boolean, o
         ui.host.dispatchEvent(new Event("bookmarks"));
       }),
     );
+    if (!dir) {
+      const left = markedForCompare();
+      menu.append(item(ui.tr("compareMark"), () => {
+        void captureMark(ui, path).then((m) =>
+          showNotice(ui.notice, m ? tf(ui.lang, "compareMarked", { name: m.name }) : ui.tr("compareUnsupported"), ui.tr("close")),
+        ).catch(() => showNotice(ui.notice, ui.tr("compareUnsupported"), ui.tr("close")));
+      }));
+      if (left !== null) menu.append(item(tf(ui.lang, "compareWith", { name: left.name }), () => void showCompare(ui, left, path)));
+    }
     menu.style.left = `${Math.min(e.clientX, window.innerWidth - 200)}px`;
     menu.style.top = `${Math.min(e.clientY, window.innerHeight - 120)}px`;
     document.body.append(menu);

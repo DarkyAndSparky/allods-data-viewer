@@ -35,6 +35,7 @@ pub mod ogv;
 pub mod pack;
 pub mod packsinfo;
 pub mod pak;
+pub mod pakdiff;
 pub mod picture;
 pub mod preview;
 #[cfg(test)]

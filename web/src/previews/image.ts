@@ -4,6 +4,7 @@ import { tf, type Lang } from "../i18n";
 import { baseName } from "../paths";
 import type { Ui } from "../ctx";
 import { textureTools } from "./channels";
+import { wirePanZoom } from "./panzoom";
 
 /** The zoom of the last picture, kept for the session so paging through pictures keeps the size. */
 let lastZoom = 0;
@@ -51,13 +52,11 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
     };
     const range = h("input", { attrs: { type: "range", min: "0", max: "800", step: "25", value: String(lastZoom), "aria-label": ui.tr("zoomLabel") } });
     range.addEventListener("input", () => { zoom = Number(range.value); apply(); });
-    wrap.addEventListener("wheel", (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      zoom = Math.min(800, Math.max(25, (zoom === 0 ? 100 : zoom) + (e.deltaY < 0 ? 25 : -25)));
+    wirePanZoom(wrap, img, () => zoom, (z) => {
+      zoom = z;
       range.value = String(zoom);
       apply();
-    }, { passive: false });
+    });
     apply();
     // Back to the default view: automatic size, fit to the window.
     const reset = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });

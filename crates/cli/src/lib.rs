@@ -87,6 +87,24 @@ pub enum Command {
         /// The newer `game.version`.
         b: PathBuf,
     },
+    /// Compare two client folders (or two `.pak` files) by the catalogues of their archives:
+    /// archives added, removed and changed, and with `--paths` the files inside.
+    Diff {
+        /// The older client folder or `.pak`.
+        a: PathBuf,
+        /// The newer client folder or `.pak`.
+        b: PathBuf,
+        /// List the added, removed and changed files of every changed archive.
+        #[arg(long)]
+        paths: bool,
+        /// With `--paths`: at most this many files per archive (0 means all).
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        /// Compare every `.pak` on its own. By default `Name.pak` and its parts `Name_1.pak`,
+        /// `Name_2.pak` ... count as one archive, because a client update moves files into parts.
+        #[arg(long)]
+        per_archive: bool,
+    },
     /// Check a game folder (or a `.pak`): does it open, are the archives readable, is the game
     /// version known, is the external audio decoder available. Every problem names its fix.
     Doctor {
@@ -1451,6 +1469,150 @@ fn difference_report(manifest: &Path, source: &Path, offset: u64) -> Vec<String>
     lines
 }
 
+/// The `.pak` files under `root` as (path relative to `root` with `/`, full path), sorted. A single
+/// file gives one row. Links are not followed; at most 100 000 archives and 16 levels are read.
+fn list_paks(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    const MAX_PAKS: usize = 100_000;
+    const MAX_DEPTH: usize = 16;
+    let meta = std::fs::symlink_metadata(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    if meta.is_file() {
+        let name = root
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        return Ok(vec![(name, root.to_path_buf())]);
+    }
+    let mut found = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), String::new(), 0usize)];
+    while let Some((dir, rel, depth)) = stack.pop() {
+        let rd = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for entry in rd {
+            let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let sub = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() && depth < MAX_DEPTH {
+                stack.push((entry.path(), sub, depth + 1));
+            } else if kind.is_file() && name.to_ascii_lowercase().ends_with(".pak") {
+                if found.len() >= MAX_PAKS {
+                    return Err(format!("{}: more than {MAX_PAKS} archives", root.display()));
+                }
+                found.push((sub, entry.path()));
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// One archive of a client: `Name.pak` with its parts `Name_1.pak`, `Name_2.pak` ... in order.
+struct PakGroup {
+    key: String,
+    parts: Vec<PathBuf>,
+}
+
+/// `Name_3.pak` is part 3 of `Name.pak`; any other name is part 0 of itself. Only a short run of
+/// digits after the last `_` counts, so names such as `Kania_AL1.Client.pak` stay themselves.
+fn part_of(rel: &str) -> (String, u32) {
+    let cut = rel.len().saturating_sub(4);
+    let (name, ext) = match (rel.get(..cut), rel.get(cut..)) {
+        (Some(n), Some(e)) if e.eq_ignore_ascii_case(".pak") => (n, e),
+        _ => return (rel.to_owned(), 0),
+    };
+    if let Some((base, tail)) = name.rsplit_once('_')
+        && (1..=3).contains(&tail.len())
+        && tail.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(n) = tail.parse::<u32>()
+    {
+        return (format!("{base}{ext}"), n);
+    }
+    (rel.to_owned(), 0)
+}
+
+fn group_paks(list: &[(String, PathBuf)], per_archive: bool) -> Vec<PakGroup> {
+    if per_archive {
+        return list
+            .iter()
+            .map(|(k, p)| PakGroup {
+                key: k.clone(),
+                parts: vec![p.clone()],
+            })
+            .collect();
+    }
+    let mut map: std::collections::BTreeMap<String, Vec<(u32, PathBuf)>> =
+        std::collections::BTreeMap::new();
+    for (rel, path) in list {
+        let (key, n) = part_of(rel);
+        map.entry(key).or_default().push((n, path.clone()));
+    }
+    map.into_iter()
+        .map(|(key, mut parts)| {
+            parts.sort();
+            PakGroup {
+                key,
+                parts: parts.into_iter().map(|(_, p)| p).collect(),
+            }
+        })
+        .collect()
+}
+
+/// The entries of all parts of an archive; a later part replaces an earlier entry of the same path
+/// (assumed to be how a patch part works; not verified against the game).
+fn merged_entries(parts: &[PathBuf]) -> Result<Vec<adv_core::pak::Entry>, String> {
+    let mut map = std::collections::BTreeMap::new();
+    for p in parts {
+        for e in open(p)?.entries() {
+            map.insert(e.path.as_str().to_owned(), e.clone());
+        }
+    }
+    Ok(map.into_values().collect())
+}
+
+/// Archives of two clients matched by their key.
+struct PakPairs {
+    both: Vec<(String, Vec<PathBuf>, Vec<PathBuf>)>,
+    only_a: Vec<String>,
+    only_b: Vec<String>,
+}
+
+fn pair_paks(a: &[PakGroup], b: &[PakGroup], direct: bool) -> PakPairs {
+    if direct && let (Some(x), Some(y)) = (a.first(), b.first()) {
+        return PakPairs {
+            both: vec![(
+                format!("{} / {}", x.key, y.key),
+                x.parts.clone(),
+                y.parts.clone(),
+            )],
+            only_a: Vec::new(),
+            only_b: Vec::new(),
+        };
+    }
+    let mut out = PakPairs {
+        both: Vec::new(),
+        only_a: Vec::new(),
+        only_b: Vec::new(),
+    };
+    for g in a {
+        match b.iter().find(|h| h.key == g.key) {
+            Some(h) => out
+                .both
+                .push((g.key.clone(), g.parts.clone(), h.parts.clone())),
+            None => out.only_a.push(g.key.clone()),
+        }
+    }
+    for g in b {
+        if !a.iter().any(|h| h.key == g.key) {
+            out.only_b.push(g.key.clone());
+        }
+    }
+    out
+}
+
 fn open(path: &Path) -> Result<PakArchive<BufReader<File>>, String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     PakArchive::open(BufReader::new(file), Limits::default())
@@ -1844,6 +2006,91 @@ pub fn run(
                 say!(out, "{title}: {}", list.len());
                 for p in list {
                     say!(out, "{sign} {p}");
+                }
+            }
+            Ok(0)
+        }
+        Command::Diff {
+            a,
+            b,
+            paths,
+            limit,
+            per_archive,
+        } => {
+            let (la, lb) = (list_paks(&a)?, list_paks(&b)?);
+            say!(out, "A: {} ({} archive(s))", a.display(), la.len());
+            say!(out, "B: {} ({} archive(s))", b.display(), lb.len());
+            // Two single files are compared directly, whatever they are called.
+            let direct = a.is_file() && b.is_file();
+            let (ga, gb) = (
+                group_paks(&la, per_archive || direct),
+                group_paks(&lb, per_archive || direct),
+            );
+            let pairs = pair_paks(&ga, &gb, direct);
+            let mut totals = [0usize; 3];
+            let mut changed_paks = 0usize;
+            let mut broken = Vec::new();
+            for (name, pa, pb) in &pairs.both {
+                let diff = match (merged_entries(pa), merged_entries(pb)) {
+                    (Ok(x), Ok(y)) => adv_core::pakdiff::diff_entries(&x, &y),
+                    (Err(e), _) | (_, Err(e)) => {
+                        broken.push(e);
+                        continue;
+                    }
+                };
+                if diff.is_empty() {
+                    continue;
+                }
+                changed_paks += 1;
+                totals[0] += diff.added.len();
+                totals[1] += diff.removed.len();
+                totals[2] += diff.changed.len();
+                say!(
+                    out,
+                    "~ {name}  (+{} -{} ~{})",
+                    diff.added.len(),
+                    diff.removed.len(),
+                    diff.changed.len()
+                );
+                if paths {
+                    let cap = if limit == 0 { usize::MAX } else { limit };
+                    let all = diff
+                        .added
+                        .iter()
+                        .map(|p| ('+', p))
+                        .chain(diff.removed.iter().map(|p| ('-', p)))
+                        .chain(diff.changed.iter().map(|p| ('~', p)));
+                    for (sign, p) in all.clone().take(cap) {
+                        say!(out, "    {sign} {p}");
+                    }
+                    if all.count() > cap {
+                        say!(
+                            out,
+                            "    ... more files differ; raise --limit (0 shows all)"
+                        );
+                    }
+                }
+            }
+            say!(out, "Archives only in A: {}", pairs.only_a.len());
+            for n in &pairs.only_a {
+                say!(out, "- {n}");
+            }
+            say!(out, "Archives only in B: {}", pairs.only_b.len());
+            for n in &pairs.only_b {
+                say!(out, "+ {n}");
+            }
+            say!(out, "Archives changed: {changed_paks}");
+            say!(
+                out,
+                "Files in changed archives: +{} -{} ~{}",
+                totals[0],
+                totals[1],
+                totals[2]
+            );
+            if !broken.is_empty() {
+                say!(out, "Archives that could not be read: {}", broken.len());
+                for e in &broken {
+                    say!(out, "! {e}");
                 }
             }
             Ok(0)

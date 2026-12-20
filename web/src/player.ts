@@ -20,6 +20,17 @@ export interface Player {
   dispose(): void;
   /** Starts or pauses playback (the Space key). */
   toggle(): void;
+  /** Pauses; does nothing when already paused. */
+  pause(): void;
+  isPlaying(): boolean;
+  /** Jumps by a number of seconds (negative goes back); keeps playing when it was playing. */
+  seekBy(seconds: number): void;
+  /** Jumps to a time in seconds. */
+  seekTo(seconds: number): void;
+  /** Turns the sound off or on; returns the new "muted" state. */
+  toggleMute(): boolean;
+  /** Starts playing as soon as the video is loaded (used when the next video is opened). */
+  playWhenReady(): void;
 }
 
 /** Frames fetched per call, and how many frames ahead of the picture are kept ready. */
@@ -66,6 +77,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   let clockStart = 0;
   let clockPos = 0;
   let disposed = false;
+  let wantPlay = false;
 
   const busy = (on: boolean): void => {
     if (on) spinner.removeAttribute("hidden");
@@ -250,11 +262,33 @@ export function createPlayer(deps: PlayerDeps): Player {
       slider.removeAttribute("disabled");
       playBtn.removeAttribute("disabled");
       await show(0);
+      if (wantPlay && !disposed) play();
     })
     .catch(fail);
 
+  const jump = (frame: number): void => {
+    if (!info) return;
+    const wasPlaying = playing;
+    pause();
+    void show(frame).then(() => {
+      if (wasPlaying) play();
+    });
+  };
+
   return {
     el,
+    pause,
+    isPlaying: () => playing,
+    seekBy: (seconds) => info && jump(pos + Math.round(seconds * info.fps)),
+    seekTo: (seconds) => info && jump(Math.round(seconds * info.fps)),
+    toggleMute(): boolean {
+      sound.muted = !sound.muted;
+      return sound.muted;
+    },
+    playWhenReady(): void {
+      if (info) play();
+      else wantPlay = true;
+    },
     toggle(): void {
       if (!playBtn.hasAttribute("disabled")) playBtn.click();
     },

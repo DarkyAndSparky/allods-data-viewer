@@ -5,6 +5,62 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.127
+
+- Added: Tools tab, Archives section: "Compare two clients" panel (runs `adv diff`, shows changed archives, archives only in A/B, optional files inside, filter, copy report; folder pickers). Parser `parseDiff` covered by unit tests; window behaviour not verified.
+
+### Added
+- `adv diff <A> <B> [--paths] [--limit N]`: compares two client folders or two `.pak` files by the catalogues of their archives (path, size, stored CRC32; nothing is inflated). Reports archives only in A, only in B and the changed ones with `+`/`-`/`~` counts; `--paths` lists the files. Described in `docs/CLI.md`. In the app it can be run from the Tools tab console (`diff A B`).
+- `adv diff` treats `Name.pak` with `Name_1.pak`, `Name_2.pak` ... as one archive (found on real clients 1.1.00.41 and 1.1.04.28, where the update moved thousands of files into `_1` parts and a per-file comparison reported them as removed); `--per-archive` gives the old per-file comparison.
+- Core: `adv_core::pakdiff::diff_entries` (the comparison itself, with tests); the CLI only walks the folders and prints.
+
+### Changed
+- Pictures: zoom is on Ctrl + wheel again (the plain wheel scrolls); dragging still moves the picture. (0.1.126 had put zoom on the plain wheel.)
+- Video: the plain `←` / `→` keys seek 10 seconds back / forward while a video is on show (not inside text fields; when the focus is on the file tree the arrows move in the tree, `←` goes up one folder).
+- Tools tab: every path box has buttons that open the system file dialog (Folder..., File..., Save as... for a new archive), so paths no longer have to be typed.
+- Every notice ("Copied: ...", "Saved: ...", cleared settings, batch export, copy picture) has a close button and hides itself after 8 seconds; the error banner has a close button too. A test fails when code writes into the notice box directly.
+- `check-tracked` is skipped (with a message) instead of crashing when the folder is not a git repository, for example an unpacked archive.
+
+### Tests
+- `notice-rule`, path box buttons (web, 134 tests in total).
+- `pakdiff` (3 tests in the core), `client_diff` (4 end-to-end tests of the CLI: two client folders, two single paks, `--limit`, identical input, a missing folder).
+
+### Not verified
+- `adv diff` was not run on the maintainer's real client folders (thousands of archives): the speed and the memory on them are unknown. It reads only the archive directories.
+- The two-pane window for working in two clients at once is not written yet; it needs changes in `crates/desktop`, which cannot be compiled in the environment of the assistant.
+
+## 0.1.126
+
+### Added
+- Pictures: Ctrl + wheel zooms around the pointer and a drag moves the picture.
+- Compare two files: right-click a file, "Mark for comparison", then right-click another file, "Compare with ...". The mark keeps the content and the name of the source, so it survives opening another folder or another client version (one file can be marked at a time; the mark is lost when the app closes). Text and binary dumps get a line diff (added / removed lines, up to 2000 lines per side); two pictures get an overlay with a slider and a "show the difference" mode, or a side-by-side view with one zoom and linked scrolling. Other pairs say they cannot be compared.
+
+### Tests
+- `compare.test.ts`: line diff, long-text refusal, marked file, zoom steps and the wheel handler (web, 128 tests in total).
+
+### Not verified
+- Not run in the real window: the wheel / drag feel and the compare window (jsdom only). Binary files are compared by the hex dump the preview gives, not by all bytes.
+- Dragging a folder or archive onto the window was already supported (since an earlier version); nothing changed there.
+
+## 0.1.125
+
+### Added
+- `Ctrl+P` quick open: a window that searches every file, folder and pack name; Enter or a click opens the hit.
+- `[` and `]` open the previous / next file of the current folder.
+- Doctor: a plain-words note under a `warn`/`fail` check (vgmstream, packs, game version, folder) and a tooltip on the status word.
+- Model view: "Copy picture" puts the current picture on the clipboard; the chosen "View from" side is remembered for the next model.
+- Shift+click on a breadcrumb copies that path.
+- Media keys of the system (play/pause, stop, previous, next, seek) control the sound in the dock and the video player through the Media Session API. Previous/next go to the neighbouring stream of the sound bank, then to the neighbouring sound (or video) file of the folder and keep playing.
+- `M` mutes / unmutes; `Shift+←` / `Shift+→` seek 10 seconds back / forward; both work for sound and video. The volume and mute state are remembered as before.
+
+### Tests
+- `stepping`, `doctor-hints`, `snapshot-copy`, `quick-open`, `mediakeys` (web, 122 tests in total).
+
+### Not verified
+- The real keyboard media keys were not pressed: Windows / WebView2 must deliver them to the page; only the handlers are tested (with a fake `mediaSession`). Hardware volume keys are handled by Windows itself and are not intercepted.
+- Copying the picture to the clipboard and the quick-open window were not run in the real app window (checked in jsdom only).
+- "Export the picture with the scene" was not added: the saved screenshot already contains the scene.
+
 ## 0.1.124
 
 ### Verified

@@ -184,7 +184,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 
 ## 5. Ideas (no commitment)
 
-Full-text search across all files and localization keys; hex view; compare two client versions (`adv diff`); localization
+Full-text search across all files and localization keys; hex view; compare two client versions (`adv diff` written in 0.1.127; the two-pane window for it is planned); localization
 browser with Russian and English side by side; plugins for new formats; browser build of the core (WebAssembly);
 office/PDF viewers (npm packages, owner approval); Lua decompile (after the Atlas); `.rar` and `.tar.bz2` (no suitable crate);
 object card (geometry, animations, textures, sounds in one view); match replicas with characters and quests.

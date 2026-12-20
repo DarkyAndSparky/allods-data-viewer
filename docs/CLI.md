@@ -186,6 +186,19 @@ differs, or when its checksum differs and both lists store a checksum of the sam
 `ver5` two 16 byte values, which are not compared with 4 byte ones). **Exit:** 0 when both files are read, 1 on a hard error.
 Run on two real `ver4` files (1.1.02.0 against 1.1.00.41): it lists the added `bin` files.
 
+### `adv diff <A> <B> [--paths] [--limit N] [--per-archive]`
+Compares two client folders (or two `.pak` files) by the catalogues of their archives; nothing is inflated. Every `.pak` under each
+folder (up to 16 levels, links not followed) is matched by its path relative to the folder, for example `data/Packs/Client.pak`.
+`Name.pak` and its parts `Name_1.pak`, `Name_2.pak` (1 to 3 digits after the last `_`) count as one archive, because a client update
+moves files into parts; a later part replaces an earlier entry of the same path (an assumption, not checked against the game).
+`--per-archive` compares every file on its own. two
+single files are compared whatever they are called. **Output:** `A: <path> (N archive(s))`, `B: ...`; for every archive in both that
+differs `~ <path>  (+added -removed ~changed)` (a file counts as changed when its size differs, or when both archives store a CRC32 and
+the CRC32 differs); `Archives only in A: N` (`-`) and `Archives only in B: N` (`+`) with the paths; `Archives changed: N`;
+`Files in changed archives: +N -N ~N`; archives that could not be read are listed with `!`. `--paths` lists the files of every
+changed archive (`+`, `-`, `~`), at most `--limit` per archive (50 by default, 0 shows all). **Exit:** 0 when both sides were read
+(differences are not an error), 1 when a folder or file cannot be read.
+
 ### `adv doctor [PATH] [--json]`
 Checks a game folder (the client root, `data`, `data/Packs` or a `.pak` — whatever the viewer opens) and prints one row per
 check: `ok`/`warn`/`fail`, the check name and a message; a problem message names its fix. Checks: the folder opens

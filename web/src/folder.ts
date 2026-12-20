@@ -1,3 +1,5 @@
+import { copyText } from "./shortcuts";
+import { showNotice } from "./notice";
 import { rememberFolder } from "./relang";
 import { batchExportButton } from "./batch-export";
 import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
@@ -22,7 +24,10 @@ export function crumbs(ui: Ui, path: string, withLast: boolean): HTMLElement {
   const add = (text: string, target: string, current: boolean): void => {
     const b = h("button", { class: "crumb", text, attrs: { type: "button", title: target || text } });
     if (current) b.setAttribute("aria-current", "page");
-    b.addEventListener("click", () => void ui.showFolder(target));
+    b.addEventListener("click", (e) => {
+      if (!e.shiftKey) return void ui.showFolder(target);
+      void copyText(target === "" ? "/" : target).then((ok) => showNotice(ui.notice, ui.tr(ok ? "copied" : "copyFailed"), ui.tr("close")));
+    });
     nav.append(b);
   };
   add(ui.tr("crumbRoot"), "", shown === 0 && path === "");

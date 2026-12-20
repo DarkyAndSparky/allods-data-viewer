@@ -6,7 +6,7 @@ import { save, saved } from "./state";
 
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and `help`. */
 export const ADV_COMMANDS = [
-  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item",
+  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff",
   "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "info", "list", "loc dump", "pack",
   "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
 ] as const;

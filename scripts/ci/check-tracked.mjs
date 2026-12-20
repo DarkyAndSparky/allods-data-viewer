@@ -31,9 +31,15 @@ function walk(dir, out = []) {
   return out;
 }
 
-const tracked = new Set(
-  execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n'),
-);
+let listed;
+try {
+  listed = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+} catch {
+  // An unpacked archive has no .git: there is nothing to compare the files with.
+  console.log('check-tracked: skipped (not a git repository)');
+  process.exit(0);
+}
+const tracked = new Set(listed.split('\n'));
 const problems = [];
 const untracked = [];
 for (const f of walk(root)) {

@@ -5,10 +5,12 @@ import { formatDuration } from "../paths";
 import { tf, type Key } from "../i18n";
 import type { Ui } from "../ctx";
 import { saveButton } from "../saveas";
+import { rememberBank, rememberStream } from "../mediakeys";
 
 /** The list of the streams of a sound bank with play and save buttons. */
 export function audioPane(ui: Ui, path: string, streams: { name: string; seconds: number | null; frequency: number | null; channels: number }[]): HTMLElement {
   const box = h("div", {}, h("p", { text: tf(ui.lang, "audioInfo", { count: streams.length }) }));
+  rememberBank(path, streams.map((s, i) => s.name || tf(ui.lang, "unnamedStream", { n: i + 1 })));
   streams.forEach((s, i) => {
     const name = s.name || tf(ui.lang, "unnamedStream", { n: i + 1 });
     const info = [
@@ -41,6 +43,7 @@ export function audioPane(ui: Ui, path: string, streams: { name: string; seconds
 export async function playStream(ui: Ui, path: string, index: number, name: string): Promise<void> {
   if (!ui.api) return;
   ui.clearError();
+  rememberStream(path, index);
   ui.dockTitle.textContent = name;
   ui.dockTitle.setAttribute("title", name);
   ui.dock.removeAttribute("hidden");

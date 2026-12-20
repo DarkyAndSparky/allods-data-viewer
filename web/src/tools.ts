@@ -1,3 +1,6 @@
+import { clientDiffPanel } from "./clientdiff";
+import { withBrowse } from "./pathpick";
+import { doctorHint, statusHelp } from "./doctor-hints";
 import { errorLogPanel } from "./errlog";
 import { settingsPanel } from "./settings";
 import { toAppError } from "./api";
@@ -13,7 +16,7 @@ import type { Ui } from "./ctx";
  */
 export function toolsPane(ui: Ui): HTMLElement {
   const doctor = doctorPanel(ui);
-  const jobs = wiredTools(ui.api, (key) => ui.tr(key), (toolId, handler) => ui.api?.onToolProgress(toolId, handler) ?? Promise.resolve());
+  const jobs = wiredTools(ui.api, (key) => ui.tr(key), (toolId, handler) => ui.api?.onToolProgress(toolId, handler) ?? Promise.resolve(), ui.dialogs);
   const entries: [Key, string][] = [
     ["toolUnpack", "adv extract / extract-all"],
     ["toolRepack", "adv pack (R-2, R-5)"],
@@ -49,7 +52,7 @@ export function toolsPane(ui: Ui): HTMLElement {
     { class: "tools" },
     h("h2", { text: ui.tr("toolsTitle") }),
     h("p", { class: "muted", text: ui.tr("toolsNote") }),
-    section("toolsSectionArchive", jobs.unpack, jobs.verify, jobs.pack, jobs.roundtrip),
+    section("toolsSectionArchive", jobs.unpack, jobs.verify, jobs.pack, jobs.roundtrip, clientDiffPanel(ui)),
     section("toolsSectionDiagnostics", doctor, errorLogPanel(ui), jobs.console),
     section("toolsSectionSettings", settingsPanel(ui)),
     section("toolsSectionPlanned", h("p", { class: "muted", text: ui.tr("toolsPlannedNote") }), ...rows),
@@ -78,8 +81,9 @@ function doctorPanel(ui: Ui): HTMLElement {
             h(
               "div",
               { class: `tool-row doctor-${c.status}` },
-              h("span", { class: `chip${c.status === "fail" ? " active" : ""}`, text: c.status }),
-              h("span", {}, h("strong", { text: c.check }), " — ", c.message),
+              h("span", { class: `chip${c.status === "fail" ? " active" : ""}`, text: c.status, attrs: statusHelp(c.status) ? { title: ui.tr(statusHelp(c.status)!) } : {} }),
+              h("span", {}, h("strong", { text: c.check }), " — ", c.message,
+                ...(doctorHint(c.check, c.status) ? [h("br"), h("span", { class: "muted", text: ui.tr(doctorHint(c.check, c.status)!) })] : [])),
             ),
           ),
         );
@@ -92,7 +96,7 @@ function doctorPanel(ui: Ui): HTMLElement {
     "details",
     { class: "parts", attrs: { open: "" } },
     h("summary", {}, h("span", { text: ui.tr("toolDoctor") }), h("span", { class: "tool-badge safe", text: ui.tr("toolBadgeSafe") })),
-    h("div", { class: "tool-row" }, input, run),
+    h("div", { class: "tool-row" }, withBrowse(input, "either", ui.dialogs, (k) => ui.tr(k)), run),
     report,
   );
 }

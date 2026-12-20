@@ -7,13 +7,21 @@ const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 export function showNotice(box: HTMLElement, text: string, closeLabel: string): void {
   const old = timers.get(box);
   if (old !== undefined) clearTimeout(old);
-  const close = h("button", { class: "btn icon notice-close", text: "\u2715", attrs: { type: "button", title: closeLabel, "aria-label": closeLabel } });
   const hide = (): void => {
     box.hidden = true;
     box.replaceChildren();
   };
-  close.addEventListener("click", hide);
-  box.replaceChildren(h("span", { text }), close);
+  box.replaceChildren(h("span", { text }), closeButton(box, closeLabel));
   box.hidden = false;
   timers.set(box, setTimeout(hide, SHOW_MS));
+}
+
+/** The ✕ button of a message box: hides the box and empties it. */
+export function closeButton(box: HTMLElement, label: string): HTMLButtonElement {
+  const close = h("button", { class: "btn icon notice-close", text: "\u2715", attrs: { type: "button", title: label, "aria-label": label } });
+  close.addEventListener("click", () => {
+    box.hidden = true;
+    box.replaceChildren();
+  });
+  return close;
 }

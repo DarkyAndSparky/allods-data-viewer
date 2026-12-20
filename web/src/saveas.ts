@@ -1,3 +1,4 @@
+import { showNotice } from "./notice";
 import { toAppError } from "./api";
 import { withExtension } from "./dialogs";
 import { h } from "./dom";
@@ -26,8 +27,7 @@ export function saveButton(
     ctx.clearError();
     try {
       await ctx.api.saveAs({ path, format, dest, ...extra });
-      ctx.notice.textContent = tf(ctx.lang, "saved", { path: dest });
-      ctx.notice.hidden = false;
+      showNotice(ctx.notice, tf(ctx.lang, "saved", { path: dest }), ctx.tr("close"));
     } catch (e) {
       ctx.showError(toAppError(e));
     }

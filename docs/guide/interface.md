@@ -23,6 +23,13 @@ The header has no logo: the window title bar and About show it. `F11` toggles re
 | `Ctrl+F` or `/` | search by name |
 | `Ctrl+L` | the path box (it also offers the last ten paths) |
 | `Ctrl+O` | open a folder |
+| `Ctrl+P` | quick open: search every name |
+| `[` `]` | previous / next file in the folder |
+| `M` | mute / unmute |
+| `Ctrl` + wheel on a picture | zoom around the pointer; drag to move |
+| `←` `→` | seek a video 10 s back / forward |
+| `Shift+←` `Shift+→` | seek 10 s back / forward (sound and video) |
+| media keys | play/pause, stop, previous, next |
 | `F5` | open the last path again |
 | arrows, `Alt+←`/`Alt+→`, `Alt+↑` or `Backspace` | move, back/forward, one level up |
 | `▣` button | viewer only: hide the controls under the model, picture or video |

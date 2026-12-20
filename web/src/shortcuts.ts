@@ -1,3 +1,7 @@
+import { showNotice } from "./notice";
+import { SEEK_SECONDS, seekMedia, toggleMute, togglePlay, wireMediaSession } from "./mediakeys";
+import { stepFile } from "./stepping";
+import { showQuickOpen } from "./quick-open";
 import { rememberVolume } from "./media";
 import { h } from "./dom";
 import type { Key } from "./i18n";
@@ -6,18 +10,23 @@ import { save, saved } from "./state";
 import type { Ui } from "./ctx";
 
 /** What the keyboard help and the shortcuts need from the window. */
-export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio"> & { open(path: string): Promise<void> };
+export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio" | "api" | "selected" | "select" | "showFolder" | "play"> & { open(path: string): Promise<void> };
 
 /** What the keyboard help lists: the keys and the i18n key of what they do. */
 export const SHORTCUTS: [string, Key][] = [
   ["Ctrl+F  /", "keySearch"],
   ["Ctrl+L", "keyPath"],
   ["Ctrl+O", "keyOpenFolder"],
+  ["Ctrl+P", "keyQuickOpen"],
+  ["[  ]", "keyNeighbours"],
   ["F5", "keyReload"],
   ["← → ↑ ↓", "keyArrows"],
   ["Alt+← / Alt+→", "keyBackForward"],
   ["Alt+↑  Backspace", "keyUp"],
   ["Space", "keyPlay"],
+  ["M", "keyMute"],
+  ["← / →  (video),  Shift+← / Shift+→", "keySeek"],
+  ["⏯  ⏹  ⏮  ⏭", "keyMediaKeys"],
   ["Esc", "keyEsc"],
   ["F11", "keyFullscreen"],
   ["Ctrl +  /  Ctrl −  /  Ctrl 0", "keyZoom"],
@@ -89,8 +98,7 @@ export async function copyText(text: string): Promise<boolean> {
 /** Copies a path of the opened data and says so in the notice line. */
 export async function copyPath(ui: Pick<Ui, "tr" | "notice">, path: string): Promise<void> {
   const ok = await copyText(path === "" ? "/" : path);
-  ui.notice.textContent = ok ? `${ui.tr("copied")}: ${path === "" ? "/" : path}` : ui.tr("copyFailed");
-  ui.notice.hidden = false;
+  showNotice(ui.notice, ok ? `${ui.tr("copied")}: ${path === "" ? "/" : path}` : ui.tr("copyFailed"), ui.tr("close"));
 }
 
 let help: HTMLDialogElement | null = null;
@@ -134,6 +142,23 @@ export function showHelp(ui: Pick<Ui, "host" | "tr">): void {
 /** Global keys of the window; `F11` is handled by the desktop shell code in layout. */
 export function wireShortcuts(ui: ShortcutUi): void {
   rememberVolume(ui.dockAudio);
+  wireMediaSession(ui);
+  // While a video is on show, the plain arrows seek it, unless the focus is in a text field or on the file tree (there they move in the tree).
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !ui.player) return;
+      const t = e.target;
+      const own =
+        t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement ||
+        (t instanceof HTMLElement && (t.isContentEditable || t.closest("dialog") !== null || t.closest(".node, .tile") !== null));
+      if (own) return;
+      e.preventDefault();
+      e.stopPropagation();
+      seekMedia(ui, (e.key === "ArrowLeft" ? -1 : 1) * SEEK_SECONDS);
+    },
+    true,
+  );
   document.addEventListener("keydown", (e) => {
     const t = e.target;
     const typing =
@@ -161,6 +186,10 @@ export function wireShortcuts(ui: ShortcutUi): void {
         box?.select();
         return;
       }
+      if (k === "p") {
+        e.preventDefault();
+        return showQuickOpen(ui);
+      }
       if (k === "o") {
         e.preventDefault();
         return ui.host.querySelector<HTMLButtonElement>('header [data-act="folder"]')?.click();
@@ -172,11 +201,21 @@ export function wireShortcuts(ui: ShortcutUi): void {
     }
     if (typing || e.altKey || e.metaKey) return;
     if (e.key === " " && !(t instanceof HTMLButtonElement) && !(t instanceof HTMLAnchorElement)) {
-      if (ui.player) ui.player.toggle();
-      else if (ui.dockAudio.getAttribute("src")) void (ui.dockAudio.paused ? ui.dockAudio.play().catch(() => undefined) : ui.dockAudio.pause());
-      else return;
+      if (!togglePlay(ui)) return;
       e.preventDefault();
       return;
+    }
+    if (e.key.toLowerCase() === "m" && !e.shiftKey) {
+      if (toggleMute(ui)) e.preventDefault();
+      return;
+    }
+    if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if (seekMedia(ui, (e.key === "ArrowLeft" ? -1 : 1) * SEEK_SECONDS)) e.preventDefault();
+      return;
+    }
+    if (e.key === "[" || e.key === "]") {
+      e.preventDefault();
+      return void stepFile(ui, e.key === "[" ? -1 : 1);
     }
     if (e.key === "/") {
       e.preventDefault();

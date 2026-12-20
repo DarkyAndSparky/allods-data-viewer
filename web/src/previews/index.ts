@@ -10,7 +10,9 @@ import { saveButton } from "../saveas";
 import { withExtension } from "../dialogs";
 import { crumbs } from "../folder";
 import { iconBtn, setPanelKind, setPanels, panelState } from "../layout";
-import { save } from "../state";
+import { save, saved } from "../state";
+import { copyPng } from "../snapshot-copy";
+import { showNotice } from "../notice";
 import { locViewer } from "./loc";
 import { imagePane } from "./image";
 import { audioPane } from "./audio";
@@ -230,6 +232,7 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
   const resetAll = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });
   const shot = h("button", { class: "btn", text: ui.tr("screenshot"), attrs: { type: "button", title: ui.tr("screenshotTip") } });
   shot.disabled = !ui.dialogs;
+  const copyShot = h("button", { class: "btn", text: ui.tr("copyShot"), attrs: { type: "button", title: ui.tr("copyShotTip") } });
   bar.append(
     h("label", {}, wire, ui.tr("wireframe")),
     h("label", {}, zup, ui.tr("zUp")),
@@ -238,6 +241,7 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
     reset,
     resetAll,
     shot,
+    copyShot,
     infoLine,
     dimsLine,
   );
@@ -249,9 +253,14 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
     wire.addEventListener("change", () => viewer.setWireframe(wire.checked));
     flat.addEventListener("change", () => viewer.setFlat(flat.checked));
     sides.addEventListener("change", () => {
-      if (sides.value !== "") viewer.viewFrom(sides.value as ViewSide);
+      if (sides.value !== "") {
+        viewer.viewFrom(sides.value as ViewSide);
+        save("adv.viewSide", sides.value);
+      }
       sides.value = "";
     });
+    const side = saved("adv.viewSide");
+    if (side !== null && (VIEW_SIDES as readonly string[]).includes(side)) viewer.viewFrom(side as ViewSide);
     const [dx, dy, dz] = viewer.size().map((n) => Math.round(n * 100) / 100);
     dimsLine.textContent = tf(ui.lang, "modelSize", { x: dx ?? 0, y: dy ?? 0, z: dz ?? 0 });
     zup.addEventListener("change", () => viewer.setZUp(zup.checked));
@@ -263,11 +272,14 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
       ui.clearError();
       try {
         await api.saveScreenshot(dest, await viewer.snapshotPng());
-        ui.notice.textContent = tf(ui.lang, "saved", { path: dest });
-        ui.notice.hidden = false;
+        showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close"));
       } catch (e) {
         ui.showError(toAppError(e));
       }
+    });
+    copyShot.addEventListener("click", async () => {
+      const ok = await copyPng(await viewer.snapshotPng());
+      showNotice(ui.notice, ui.tr(ok ? "copied" : "copyFailed"), ui.tr("close"));
     });
     const scene = scenePanel((k) => ui.tr(k), viewer);
     box.append(scene.el);

@@ -63,3 +63,30 @@ describe("the keyboard help", () => {
     expect(localStorage.getItem("theme")).toBe("light");
   });
 });
+
+describe("arrows seek a video", () => {
+  it("seek 10 seconds while a video is on show, but not in a text field or when the focus is on the file tree", async () => {
+    const { wireShortcuts } = await import("./shortcuts");
+    const seeks: number[] = [];
+    const player = { seekBy: (s: number) => seeks.push(s), toggle() {}, pause() {}, isPlaying: () => false, seekTo() {}, toggleMute: () => false, playWhenReady() {} };
+    const audio = document.createElement("audio");
+    wireShortcuts({ host: document.body, tr: (k: string) => k, notice: document.createElement("div"), player, dockAudio: audio } as never);
+    const press = (target: Element, key: string): KeyboardEvent => {
+      const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(e);
+      return e;
+    };
+    press(document.body, "ArrowRight");
+    press(document.body, "ArrowLeft");
+    expect(seeks).toEqual([10, -10]);
+    const input = document.createElement("input");
+    document.body.append(input);
+    press(input, "ArrowRight");
+    const node = document.createElement("button");
+    node.className = "node file";
+    document.body.append(node);
+    press(node, "ArrowRight");
+    press(node, "ArrowLeft");
+    expect(seeks).toEqual([10, -10]);
+  });
+});
