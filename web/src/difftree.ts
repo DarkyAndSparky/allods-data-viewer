@@ -1,4 +1,5 @@
 import { h } from "./dom";
+import { paged } from "./paging";
 
 export type DiffKind = "added" | "removed" | "changed";
 export interface DiffEntry {
@@ -50,11 +51,17 @@ export function toCsv(entries: DiffEntry[]): string {
   return ["kind,path", ...entries.map((e) => `${e.kind},${q(e.path)}`)].join("\n") + "\n";
 }
 
-const FILE_LIMIT = 300;
+/** Files of one folder shown at a time. */
+const FILE_PAGE = 300;
 const SIGN: Record<DiffKind, string> = { added: "+", removed: "\u2212", changed: "~" };
 
 /** Renders the tree lazily: the children of a folder are built when it is opened. */
-export function renderTree(root: DNode, more: string, pick: (path: string, isFile: boolean) => void): HTMLElement {
+export function renderTree(root: DNode, more: (left: number) => string, pick: (path: string, isFile: boolean) => void): HTMLElement {
+  const fileRow = (f: DiffEntry): HTMLElement => {
+    const row = h("div", { class: `dt-file dt-${f.kind}`, text: `${SIGN[f.kind]} ${f.path.slice(f.path.lastIndexOf("/") + 1)}` });
+    row.addEventListener("click", () => pick(f.path, true));
+    return row;
+  };
   const label = (n: DNode): string => `${n.name}  +${n.added} \u2212${n.removed} ~${n.changed}`;
   const go = (path: string, file = false): HTMLButtonElement => {
     const b = h("button", { class: "btn icon", text: "\u2197", attrs: { type: "button" } });
@@ -73,12 +80,7 @@ export function renderTree(root: DNode, more: string, pick: (path: string, isFil
       filled = true;
       const kids = [...n.kids.values()].sort((x, y) => total(y) - total(x) || x.name.localeCompare(y.name));
       d.append(...kids.map(build));
-      for (const f of n.files.slice(0, FILE_LIMIT)) {
-        const row = h("div", { class: `dt-file dt-${f.kind}`, text: `${SIGN[f.kind]} ${f.path.slice(f.path.lastIndexOf("/") + 1)}` });
-        row.addEventListener("click", () => pick(f.path, true));
-        d.append(row);
-      }
-      if (n.files.length > FILE_LIMIT) d.append(h("div", { class: "muted", text: `\u2026 ${n.files.length - FILE_LIMIT} ${more}` }));
+      if (n.files.length > 0) d.append(paged(n.files, FILE_PAGE, fileRow, more));
     });
     return d;
   };

@@ -3,11 +3,12 @@ import { showNotice } from "./notice";
 import { rememberFolder } from "./relang";
 import { batchExportButton } from "./batch-export";
 import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
-import { toAppError, type Kind } from "./api";
+import { toAppError, type Item, type Kind } from "./api";
 import { h } from "./dom";
 import { formatBytes } from "./format";
 import { tf, type Key } from "./i18n";
 import { isJunkName, joinPath } from "./paths";
+import { PAGE_SIZE, pageRows } from "./paging";
 import { ModelSnapshot } from "./thumbs";
 import { filterItems, sortItems, withKinds } from "./view";
 import type { Ui } from "./ctx";
@@ -136,7 +137,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
     const pending: (() => void)[] = [];
     const list = h("ul", { class: tiles ? "folder-grid" : "folder-list" });
     if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr(ui.show === "all" ? "emptyFolder" : "emptyFiltered") }));
-    for (const item of items) {
+    const build = (item: Item): HTMLElement => {
       const full = joinPath(path, item.name);
       const kindKey = KIND_KEYS[item.kind];
       const meta =
@@ -156,12 +157,12 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
         );
         tile.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
         entryMenu(ui, tile, full, item.is_dir, () => tile.click());
-        list.append(h("li", {}, tile));
+        const li = h("li", {}, tile);
         if (!item.is_dir && (item.kind === "texture" || item.kind === "model")) {
           box.append(h("span", { class: "spinner small", attrs: { role: "status" } }));
           pending.push(() => watchTile(ui, tile, box, full, item.kind, path));
         }
-        continue;
+        return li;
       }
       const b = h(
         "button",
@@ -172,10 +173,15 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
       );
       b.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
       entryMenu(ui, b, full, item.is_dir, () => b.click());
-      list.append(h("li", {}, b));
-    }
+      return h("li", {}, b);
+    };
+    // A folder can hold thousands of entries: they come a page at a time (the thumbnails of a later page start when it is added).
+    const flush = (): void => {
+      for (const watch of pending.splice(0)) watch();
+    };
+    pageRows(list, items, PAGE_SIZE, build, (n) => tf(ui.lang, "moreRows", { n }), flush);
     ui.view.replaceChildren(h("div", { class: "view-body" }, crumbs(ui, path, true), head, list));
-    for (const watch of pending) watch();
+    flush();
     // Focus the first entry so the arrow keys work, but never take it from a field being typed in.
     const active = document.activeElement;
     const typing = active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement;

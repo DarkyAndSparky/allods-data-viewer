@@ -2,6 +2,7 @@ import { h } from "./dom";
 import { makeApi, sideInvoke, TAB_SIDES, toAppError, type Api, type Item, type Mark } from "./api";
 import { load, markForCompare, showCompare, type Marked } from "./compare";
 import type { Ui } from "./ctx";
+import { PAGE_SIZE, pageRows } from "./paging";
 import { JobQueue } from "./thumbs";
 import { clientTools } from "./clients-tools";
 import { tf, type Key } from "./i18n";
@@ -150,9 +151,8 @@ export function clientsPane(ui: Ui): HTMLElement {
       const active = marking && marks.length > 0 && where.a.dir === where.b.dir;
       const theirs = side === "a" ? "only_b" : "only_a";
       const ghosts = active ? lists[side === "a" ? "b" : "a"].filter((it) => by.get(it.name)?.status === theirs) : [];
-      const rows = sortItems([...mine, ...ghosts])
-        .filter((it) => !active || passes(by.get(it.name), filters[side], side))
-        .map((it) => {
+      const shown = sortItems([...mine, ...ghosts]).filter((it) => !active || passes(by.get(it.name), filters[side], side));
+      const build = (it: Item): HTMLElement => {
           const m = active ? by.get(it.name) : undefined;
           const ghost = m?.status === theirs;
           const full = joinPath(st.dir, it.name);
@@ -166,9 +166,11 @@ export function clientsPane(ui: Ui): HTMLElement {
           if (ghost) row.setAttribute("aria-disabled", "true");
           else row.addEventListener("click", () => void (it.is_dir || it.is_pak ? goDir(full, true) : choose(full, true)).catch(fail));
           return row;
-        });
+      };
       list.classList.toggle("ctiles", tiles);
-      list.replaceChildren(...(rows.length > 0 ? rows : [h("div", { class: "muted", text: ui.tr("paneBEmpty") })]));
+      list.replaceChildren();
+      if (shown.length === 0) list.append(h("div", { class: "muted", text: ui.tr("paneBEmpty") }));
+      else pageRows(list, shown, PAGE_SIZE, build, (n) => tf(ui.lang, "moreRows", { n }));
     };
     redraw[side] = draw;
     const showDir = async (path: string): Promise<void> => {

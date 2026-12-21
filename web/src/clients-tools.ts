@@ -5,6 +5,7 @@ import type { Ui } from "./ctx";
 import { buildTree, renderTree, toCsv, total, type DiffEntry } from "./difftree";
 import { tf } from "./i18n";
 import { showNotice } from "./notice";
+import { paged } from "./paging";
 import { joinPath } from "./paths";
 import { copyText } from "./shortcuts";
 
@@ -19,6 +20,11 @@ export interface ClientHooks {
   /** Shows `path` in both columns. */
   goBoth(path: string, isFile: boolean): void;
 }
+
+/** Rows shown at a time in the lists of results. */
+const PAGE = 300;
+const SEARCH_START = 300;
+const SEARCH_MAX = 20_000;
 
 const csvText = (marks: Mark[]): string => {
   const q = (s: string): string => `"${s.replaceAll('"', '""')}"`;
@@ -55,32 +61,51 @@ export function clientTools(ui: Ui, apiA: Api | null, apiB: Api | null, hk: Clie
       const pick = (path: string, isFile: boolean): void => hk.goBoth(joinPath(base, path), isFile);
       show(
         h("p", { text: tf(ui.lang, "clientsTreeSummary", { n: total(t), add: t.added, rem: t.removed, chg: t.changed }) + (r.truncated ? ` ${ui.tr("clientsTreeCut")}` : "") }),
-        renderTree(t, ui.tr("clientsMoreFiles"), pick),
+        renderTree(t, (n) => tf(ui.lang, "clientsMoreFiles", { n }), pick),
       );
     }, fail);
   });
 
+  const more = (n: number): string => tf(ui.lang, "clientsMoreFiles", { n });
+  const fileList = (title: string, items: string[], base: string): HTMLElement[] =>
+    items.length === 0
+      ? []
+      : [
+          h("strong", { text: `${title}: ${items.length}` }),
+          h(
+            "div",
+            { class: "dt" },
+            paged(items, PAGE, (p) => {
+              const row = h("div", { class: "dt-file", text: p });
+              row.addEventListener("click", () => hk.goBoth(joinPath(base, p), true));
+              return row;
+            }, more),
+          ),
+        ];
+
+  // The content check goes on in portions: the files read so far are kept while the next ones are asked for.
   const content = btn("clientsContent", () => {
     if (!apiA) return;
     const base = hk.dir();
-    busy("clientsCounting");
-    apiA.compareContent(base, ...TAB_SIDES).then((r) => {
-      const list = (title: string, items: string[]): HTMLElement[] => {
-        if (items.length === 0) return [];
-        const box = h("div", { class: "dt" });
-        for (const p of items.slice(0, 300)) {
-          const row = h("div", { class: "dt-file", text: p });
-          row.addEventListener("click", () => hk.goBoth(joinPath(base, p), true));
-          box.append(row);
-        }
-        return [h("strong", { text: title }), box];
-      };
-      show(
-        h("p", { text: tf(ui.lang, "clientsContentSummary", { checked: r.checked, diff: r.different.length, same: r.identical.length, skipped: r.skipped }) }),
-        ...list(ui.tr("clientsContentDiff"), r.different),
-        ...list(ui.tr("clientsContentSame"), r.identical),
-      );
-    }, fail);
+    const sum = { checked: 0, skipped: 0, different: [] as string[], identical: [] as string[] };
+    const step = (offset: number): void => {
+      busy("clientsCounting");
+      apiA.compareContent(base, ...TAB_SIDES, offset).then((r) => {
+        sum.checked += r.checked;
+        sum.skipped += r.skipped;
+        sum.different.push(...r.different);
+        sum.identical.push(...r.identical);
+        const next = h("button", { class: "btn", text: tf(ui.lang, "clientsContentNext", { n: r.remaining }), attrs: { type: "button" } });
+        next.addEventListener("click", () => step(offset + r.checked + r.skipped));
+        show(
+          h("p", { text: tf(ui.lang, "clientsContentSummary", { checked: sum.checked, diff: sum.different.length, same: sum.identical.length, skipped: sum.skipped }) }),
+          ...(r.remaining > 0 ? [next] : []),
+          ...fileList(ui.tr("clientsContentDiff"), sum.different, base),
+          ...fileList(ui.tr("clientsContentSame"), sum.identical, base),
+        );
+      }, fail);
+    };
+    step(0);
   });
 
   const report = btn("clientsReport", () => {
@@ -90,24 +115,26 @@ export function clientTools(ui: Ui, apiA: Api | null, apiB: Api | null, hk: Clie
   });
 
   const q = h("input", { class: "search", attrs: { type: "search", placeholder: ui.tr("clientsSearch"), "aria-label": ui.tr("clientsSearch") } }) as HTMLInputElement;
-  const search = (): void => {
+  const search = (limit = SEARCH_START): void => {
     const text = q.value.trim();
     if (text === "" || !apiA || !apiB) return;
-    Promise.all([apiA.search(text), apiB.search(text).catch(() => [] as string[])]).then(([ra, rb]) => {
+    Promise.all([apiA.search(text, undefined, limit), apiB.search(text, undefined, limit).catch(() => [] as string[])]).then(([ra, rb]) => {
       const col = (side: "a" | "b", title: string, hits: string[]): HTMLElement => {
-        const box = h("div", { class: "dt" });
-        for (const p of hits.slice(0, 300)) {
+        const rows = paged(hits, PAGE, (p) => {
           const dir = p.endsWith("/");
           const row = h("div", { class: "dt-file", text: p });
           row.addEventListener("click", () => hk.go(side, dir ? p.slice(0, -1) : p, !dir));
-          box.append(row);
-        }
-        return h("div", {}, h("strong", { text: `${title}: ${hits.length}` }), box);
+          return row;
+        }, more);
+        return h("div", {}, h("strong", { text: `${title}: ${hits.length}` }), h("div", { class: "dt" }, rows));
       };
-      show(h("div", { class: "clients-cols" }, col("a", ui.tr("clientsA"), ra), col("b", ui.tr("clientsB"), rb)));
+      const capped = Math.max(ra.length, rb.length) >= limit && limit < SEARCH_MAX;
+      const deeper = h("button", { class: "btn", text: tf(ui.lang, "clientsSearchMore", { n: Math.min(limit * 4, SEARCH_MAX) }), attrs: { type: "button" } });
+      deeper.addEventListener("click", () => search(Math.min(limit * 4, SEARCH_MAX)));
+      show(...(capped ? [h("p", { class: "muted", text: tf(ui.lang, "clientsSearchCapped", { n: limit }) }), deeper] : []), h("div", { class: "clients-cols" }, col("a", ui.tr("clientsA"), ra), col("b", ui.tr("clientsB"), rb)));
     }, fail);
   };
   q.addEventListener("keydown", (e) => e.key === "Enter" && search());
 
-  return { bar: h("div", { class: "tool-row clients-bar" }, tree, content, report, q, btn("clientsFind", search)), panel };
+  return { bar: h("div", { class: "tool-row clients-bar" }, tree, content, report, q, btn("clientsFind", () => search())), panel };
 }

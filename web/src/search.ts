@@ -8,7 +8,8 @@ import pkg from "../package.json";
 import type { Ui } from "./ctx";
 import { save, saved } from "./state";
 
-const SEARCH_LIMIT = 300;
+/** The most name matches asked for; they are shown 200 to a page. */
+const SEARCH_LIMIT = 5000;
 const TEXT_HIT_LIMIT = 300;
 const KIND_LIMIT = 200_000;
 /** Files shown per page in a result list. */
@@ -50,7 +51,7 @@ export async function runSearch(ui: Ui, query: string): Promise<void> {
   ui.clearError();
   ui.results.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
   try {
-    let hits = await ui.api.search(q, ui.searchScope());
+    let hits = await ui.api.search(q, ui.searchScope(), SEARCH_LIMIT);
     if (seq !== ui.searchSeq) return;
     if (ui.hideJunk) hits = hits.filter((p) => !isJunkPath(p));
     const dirs = ui.show === "all" ? hits.filter(isDirHit) : [];

@@ -30,6 +30,9 @@ const DIRS: Record<string, MockItem[]> = {
   ],
 };
 
+// A folder with a thousand files, for the tests of paging.
+DIRS.big = Array.from({ length: 1000 }, (_, i) => ({ name: `file${String(i).padStart(4, "0")}.txt`, is_dir: false, kind: "text", size: 10, files: null, is_pak: false }));
+
 const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -51,6 +54,9 @@ export function mockInvoke(): Invoke {
       case "complete_path":
         return Promise.resolve([]);
       case "list_dir":
+        // The right client of the "Two clients" tab has one more folder, so the tab can show it as missing on the left.
+        if (a.side === "d" && String(a.path ?? "") === "")
+          return Promise.resolve([...(DIRS[""] ?? []), { name: "extra", is_dir: true, kind: "other", size: null, files: 1, is_pak: false }]);
         return Promise.resolve(DIRS[String(a.path ?? "")] ?? []);
       case "file_kinds":
         return Promise.resolve([]);
@@ -85,6 +91,19 @@ export function mockInvoke(): Invoke {
         );
       case "search":
         return Promise.resolve(String(a.query ?? "") ? ["tex_blue.(Texture).bin"] : []);
+      case "compare_dir": {
+        const m = (name: string, status: string, added: number, removed: number, changed: number): Record<string, unknown> => ({ name, parts: [name], status, added, removed, changed, same: 3, files_a: 5, files_b: 6 });
+        return Promise.resolve([m("data", "differs", 1, 0, 2), m("readme.txt", "only_a", 0, 0, 0), m("extra", "only_b", 0, 0, 0)]);
+      }
+      case "compare_tree":
+        return Promise.resolve({
+          entries: Array.from({ length: 1000 }, (_, i) => ({ path: `data/Packs/X.pak/f${String(i).padStart(4, "0")}.bin`, kind: "changed" })),
+          truncated: false,
+        });
+      case "compare_content": {
+        const first = Number(a.offset ?? 0) === 0;
+        return Promise.resolve({ checked: 1, different: [first ? "data/a.bin" : "data/b.bin"], identical: [], skipped: 0, remaining: first ? 1 : 0 });
+      }
       case "search_text":
         return Promise.resolve([]);
       case "preview": {

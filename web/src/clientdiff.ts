@@ -1,4 +1,5 @@
 import { h } from "./dom";
+import { PAGE_SIZE, paged } from "./paging";
 import type { Ui } from "./ctx";
 import { tf } from "./i18n";
 import { copyText } from "./shortcuts";
@@ -96,6 +97,7 @@ export function clientDiffPanel(ui: Ui): HTMLElement {
   let raw = "";
   let parsed: ClientDiff | null = null;
 
+  const more = (n: number): string => tf(ui.lang, "moreRows", { n });
   const draw = (): void => {
     if (!parsed) return;
     const d = filterDiff(parsed, filter.value);
@@ -104,18 +106,18 @@ export function clientDiffPanel(ui: Ui): HTMLElement {
     ];
     const list = (key: "toolDiffOnlyA" | "toolDiffOnlyB", names: string[]): void => {
       if (names.length === 0) return;
-      items.push(h("details", {}, h("summary", { text: tf(ui.lang, key, { n: names.length }) }), h("pre", { class: "diff", text: names.join("\n") })));
+      items.push(h("details", {}, h("summary", { text: tf(ui.lang, key, { n: names.length }) }), paged(names, PAGE_SIZE, (n) => h("div", { class: "mono", text: n }), more)));
     };
     list("toolDiffOnlyA", d.onlyA);
     list("toolDiffOnlyB", d.onlyB);
-    for (const r of d.rows) {
-      const head = `${r.name}  +${r.added} \u2212${r.removed} ~${r.changed}`;
-      if (r.files.length === 0) items.push(h("div", { class: "mono", text: head }));
-      else {
-        const body = r.files.map((f) => `${f.sign} ${f.path}`).join("\n") + (r.more ? `\n\u2026 ${ui.tr("toolDiffMore")}` : "");
-        items.push(h("details", {}, h("summary", { class: "mono", text: head }), h("pre", { class: "diff", text: body })));
-      }
-    }
+    items.push(
+      paged(d.rows, PAGE_SIZE, (r) => {
+        const head = `${r.name}  +${r.added} \u2212${r.removed} ~${r.changed}`;
+        if (r.files.length === 0) return h("div", { class: "mono", text: head });
+        const files = paged(r.files, PAGE_SIZE, (f) => h("div", { class: "mono", text: `${f.sign} ${f.path}` }), more);
+        return h("details", {}, h("summary", { class: "mono", text: head }), files, ...(r.more ? [h("div", { class: "muted", text: `\u2026 ${ui.tr("toolDiffMore")}` })] : []));
+      }, more),
+    );
     if (d.rows.length === 0 && d.onlyA.length === 0 && d.onlyB.length === 0) items.push(h("p", { class: "muted", text: ui.tr("toolDiffNothing") }));
     if (parsed.unreadable.length > 0) items.push(h("pre", { class: "diff", text: parsed.unreadable.join("\n") }));
     report.replaceChildren(...items);

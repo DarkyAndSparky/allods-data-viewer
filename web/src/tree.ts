@@ -1,5 +1,6 @@
 import { toAppError, type Item } from "./api";
 import { h } from "./dom";
+import { PAGE_SIZE, pageRows } from "./paging";
 import { formatBytes } from "./format";
 import { tf, type Key } from "./i18n";
 import { isJunkName, joinPath } from "./paths";
@@ -29,7 +30,7 @@ async function fill(ui: Ui, list: HTMLElement, path: string): Promise<void> {
     items = sortItems(filterItems(withKinds(items, ui.kinds, path), ui.show), ui.sort);
     list.replaceChildren();
     if (items.length === 0) list.append(h("li", { class: "muted", text: ui.tr(ui.show === "all" ? "emptyFolder" : "emptyFiltered") }));
-    for (const item of items) list.append(row(ui, item, joinPath(path, item.name)));
+    pageRows(list, items, PAGE_SIZE, (item) => row(ui, item, joinPath(path, item.name)), (n) => tf(ui.lang, "moreRows", { n }));
   } catch (e) {
     list.replaceChildren();
     ui.showError(toAppError(e));

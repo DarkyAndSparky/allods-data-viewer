@@ -234,7 +234,7 @@ pub fn compare_dir(a: &Session, b: &Session, vpath: &str) -> Result<Vec<Mark>, S
         let mut sorted: Vec<&String> = members.iter().collect();
         sorted.sort();
         for m in sorted {
-            out.extend(s.digest(&join(vpath, m))?);
+            out.extend(s.digest_with(&join(vpath, m), true)?);
         }
         Ok(out)
     };
@@ -326,12 +326,15 @@ pub struct ContentDiff {
     pub different: Vec<String>,
     /// Files with another size or checksum in the archive but the same bytes.
     pub identical: Vec<String>,
-    /// Files left unread: over the limit or unreadable.
+    /// Files left unread because they could not be read.
     pub skipped: usize,
+    /// Files that differ by size or checksum and are still waiting: ask again with a later `offset`.
+    pub remaining: usize,
 }
 
 /// Reads the files below `vpath` that differ by size or stored checksum, on both sides, and
-/// compares their bytes. At most `limit` files are read.
+/// compares their bytes. The files are taken in path order: the first `offset` are passed over and at
+/// most `limit` are read; `remaining` tells how many come after.
 ///
 /// # Errors
 ///
@@ -340,10 +343,12 @@ pub fn content_diff(
     a: &Session,
     b: &Session,
     vpath: &str,
+    offset: usize,
     limit: usize,
 ) -> Result<ContentDiff, SessionError> {
     let (da, db) = (a.digest(vpath)?, b.digest(vpath)?);
     let mut out = ContentDiff::default();
+    let mut seen = 0usize;
     for (path, (size, crc)) in &da {
         let Some((s2, c2)) = db.get(path) else {
             continue;
@@ -351,8 +356,12 @@ pub fn content_diff(
         if size == s2 && (*crc == 0 || *c2 == 0 || crc == c2) {
             continue;
         }
-        if out.checked >= limit {
-            out.skipped += 1;
+        seen += 1;
+        if seen <= offset {
+            continue;
+        }
+        if out.checked + out.skipped >= limit {
+            out.remaining += 1;
             continue;
         }
         let full = join(vpath, path);
@@ -484,6 +493,30 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_with_split_archives_counts_them_as_one() {
+        let dir = |files: &[(&str, Files)]| {
+            let d = tempfile::tempdir().expect("tmp");
+            std::fs::create_dir(d.path().join("Packs")).expect("mkdir");
+            for (n, f) in files {
+                pak(&d.path().join("Packs").join(n), f);
+            }
+            d
+        };
+        let a = dir(&[("P.pak", &[("f1.txt", b"1"), ("f2.txt", b"2")])]);
+        let b = dir(&[
+            ("P.pak", &[("f1.txt", b"1")]),
+            ("P_1.pak", &[("f2.txt", b"2")]),
+        ]);
+        let (sa, sb) = (
+            Session::open(a.path()).expect("a"),
+            Session::open(b.path()).expect("b"),
+        );
+        let v = compare_dir(&sa, &sb, "").expect("compare");
+        assert_eq!(v[0].name, "Packs");
+        assert_eq!(v[0].status, Status::Same);
+    }
+
+    #[test]
     fn lists_differing_paths_of_the_whole_client() {
         let a = client(&[("P.pak", &[("d/a.txt", b"1"), ("d/b.txt", b"2")])], &[]);
         let b = client(
@@ -516,14 +549,17 @@ mod tests {
             Session::open(a.path()).expect("a"),
             Session::open(b.path()).expect("b"),
         );
-        let c = content_diff(&sa, &sb, "P.pak", 10).expect("content");
+        let c = content_diff(&sa, &sb, "P.pak", 0, 10).expect("content");
         assert_eq!(
             (c.checked, c.different.as_slice()),
             (1, &["y.txt".to_owned()][..])
         );
         assert!(c.identical.is_empty());
-        let none = content_diff(&sa, &sb, "P.pak", 0).expect("content");
-        assert_eq!((none.checked, none.skipped), (0, 1));
+        assert_eq!(c.remaining, 0);
+        let none = content_diff(&sa, &sb, "P.pak", 0, 0).expect("content");
+        assert_eq!((none.checked, none.remaining), (0, 1));
+        let past = content_diff(&sa, &sb, "P.pak", 1, 10).expect("content");
+        assert_eq!((past.checked, past.remaining), (0, 0));
     }
 
     #[test]

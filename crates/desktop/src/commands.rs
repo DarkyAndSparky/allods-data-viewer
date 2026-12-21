@@ -392,9 +392,9 @@ pub struct TreeDto {
 }
 
 /// The most differing files sent to the window at once.
-const TREE_LIMIT: usize = 300_000;
-/// The most files whose bytes one content check reads.
-const CONTENT_LIMIT: usize = 3000;
+const TREE_LIMIT: usize = 1_000_000;
+/// The most files whose bytes one content check reads; the window asks again for the next ones.
+const CONTENT_LIMIT: usize = 2000;
 
 /// Lists the files that differ between client A and client B below a folder.
 #[tauri::command]
@@ -432,6 +432,7 @@ pub struct ContentDto {
     different: Vec<String>,
     identical: Vec<String>,
     skipped: usize,
+    remaining: usize,
 }
 
 /// Reads the files below a folder that differ by size or checksum and compares their bytes.
@@ -439,6 +440,7 @@ pub struct ContentDto {
 async fn compare_content(
     state: State<'_, AppState>,
     path: String,
+    offset: Option<usize>,
     left: Option<String>,
     right: Option<String>,
 ) -> Result<ContentDto, AppError> {
@@ -447,12 +449,13 @@ async fn compare_content(
         state.session(right.as_deref().or(Some("b")))?,
     );
     blocking(move || {
-        adv_session::compare::content_diff(&a, &b, &path, CONTENT_LIMIT)
+        adv_session::compare::content_diff(&a, &b, &path, offset.unwrap_or(0), CONTENT_LIMIT)
             .map(|c| ContentDto {
                 checked: c.checked,
                 different: c.different,
                 identical: c.identical,
                 skipped: c.skipped,
+                remaining: c.remaining,
             })
             .map_err(AppError::from)
     })
@@ -639,11 +642,13 @@ async fn search(
     state: State<'_, AppState>,
     query: String,
     scope: Option<String>,
+    limit: Option<usize>,
     side: Option<String>,
 ) -> Result<Vec<String>, AppError> {
     let s = state.session(side.as_deref())?;
     let scope = scope.unwrap_or_default();
-    blocking(move || s.search_in(&scope, &query, 300).map_err(AppError::from)).await
+    let limit = limit.unwrap_or(300).clamp(1, 20_000);
+    blocking(move || s.search_in(&scope, &query, limit).map_err(AppError::from)).await
 }
 
 /// Finds files by part of their text, including `.loc` keys and texts (at most 300 hits).

@@ -211,7 +211,7 @@ export function makeApi(invoke: Invoke) {
     listDir: (path: string) => invoke<Item[]>("list_dir", { path }),
     compareDir: (path: string, left = "a", right = "b") => invoke<Mark[]>("compare_dir", { path, left, right }),
     compareTree: (path: string, left = "a", right = "b") => invoke<{ entries: { path: string; kind: "added" | "removed" | "changed" }[]; truncated: boolean }>("compare_tree", { path, left, right }),
-    compareContent: (path: string, left = "a", right = "b") => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number }>("compare_content", { path, left, right }),
+    compareContent: (path: string, left = "a", right = "b", offset = 0) => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number; remaining: number }>("compare_content", { path, left, right, offset }),
     saveAs: (args: {
       path: string;
       format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml";
@@ -271,7 +271,7 @@ export function makeApi(invoke: Invoke) {
   census: () => invoke<Census>("census"),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),
-    search: (query: string, scope?: string) => invoke<string[]>("search", { query, scope: scope ?? null }),
+    search: (query: string, scope?: string, limit?: number) => invoke<string[]>("search", { query, scope: scope ?? null, limit: limit ?? null }),
     locPage: (path: string, query: string, offset: number, limit: number) =>
       invoke<LocPage>("loc_page", { path, query, offset, limit }),
     locFolder: (path: string, prefix: string, query: string, limit: number) =>
