@@ -11,7 +11,8 @@ import type { Player } from "./player";
 import type { ModelViewer } from "./viewer";
 import type { Show, SortBy } from "./view";
 import { save, saved } from "./state";
-import { buildTopbar, headerFab, makeDock, syncPanels, makeSplitter, restoreWindow, wireFullscreenKeys } from "./layout";
+import { clientsPane } from "./clients";
+import { buildTopbar, tabFromSaved, showPane, type TabId, headerFab, makeDock, syncPanels, makeSplitter, restoreWindow, wireFullscreenKeys } from "./layout";
 import { loadCensus, renderStats, runSearch, learnKinds } from "./search";
 import { loadRoot, onTreeKey } from "./tree";
 import { applyZoom, rememberPath, reopenLast, wireShortcuts } from "./shortcuts";
@@ -22,7 +23,7 @@ import { toolsPane } from "./tools";
 import type { Ui } from "./ctx";
 import { errorKey } from "./paths";
 
-type Tab = "view" | "tools";
+type Tab = TabId;
 
 /** The whole window. `invoke` is injected so the UI can be tested without the desktop app. */
 export class App implements Ui {
@@ -62,7 +63,7 @@ export class App implements Ui {
   error = h("div", { class: "error", attrs: { role: "alert", hidden: "" } });
   notice = h("div", { class: "notice", attrs: { role: "status", hidden: "" } });
   /** The tab shown in the main area; the viewer is the default. */
-  private tab: Tab = saved("adv.tab") === "tools" ? "tools" : "view";
+  private tab: Tab = tabFromSaved(saved("adv.tab"));
   private toolsBox: HTMLElement | null = null;
   thumbQueue = new JobQueue(2);
   snapshot: ModelSnapshot | null = null;
@@ -283,9 +284,7 @@ export class App implements Ui {
   }
 
   private applyTab(): void {
-    const split = this.host.querySelector("main.split");
-    if (split) split.toggleAttribute("hidden", this.tab === "tools");
-    if (this.toolsBox) this.toolsBox.toggleAttribute("hidden", this.tab !== "tools");
+    showPane(this.host, this.tab);
     for (const b of this.host.querySelectorAll<HTMLButtonElement>(".tab")) {
       const active = b.dataset.tab === this.tab;
       b.classList.toggle("active", active);
@@ -436,6 +435,7 @@ export class App implements Ui {
         this.view,
       ),
       this.toolsBox,
+      clientsPane(this),
       this.dock,
       this.stats,
       dialog, headerFab(this.host, (k) => this.tr(k)),

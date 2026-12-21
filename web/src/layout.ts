@@ -11,6 +11,20 @@ import { save, saved } from "./state";
 
 const REPO_URL = "https://github.com/DarkyAndSparky/allods-data-viewer";
 
+/** The tabs of the main window. */
+export type TabId = "view" | "clients" | "tools";
+
+/** Parses the saved tab; anything unknown means the viewer. */
+export function tabFromSaved(v: string | null): TabId {
+  return v === "tools" || v === "clients" ? v : "view";
+}
+
+/** Shows the pane of the active tab and hides the others (the panes are found by their class). */
+export function showPane(host: HTMLElement, tab: TabId): void {
+  const panes: [string, TabId][] = [["main.split", "view"], [".clients", "clients"], [".tools", "tools"]];
+  for (const [sel, id] of panes) host.querySelector(sel)?.toggleAttribute("hidden", id !== tab);
+}
+
 /** What the top bar needs from the application. */
 export interface TopbarUi {
   readonly host: HTMLElement;
@@ -26,7 +40,7 @@ export interface TopbarUi {
 }
 
 /** The header: tabs, the path box with completion, the open buttons, language and About. */
-export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (tab: "view" | "tools") => void): { top: HTMLElement; dialog: HTMLElement } {
+export function buildTopbar(ui: TopbarUi, activeTab: TabId, setTab: (tab: TabId) => void): { top: HTMLElement; dialog: HTMLElement } {
   const lang = ui.lang;
   const input = h("input", {
     class: "path",
@@ -156,7 +170,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   });
   aboutBtn.addEventListener("click", () => dialog.showModal());
 
-  const tab = (id: "view" | "tools", key: Key): HTMLElement => {
+  const tab = (id: TabId, key: Key): HTMLElement => {
     const b = h("button", {
       class: `tab${activeTab === id ? " active" : ""}`,
       text: t(lang, key),
@@ -168,7 +182,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: "view" | "tools", setTab: (
   const top = h(
     "header",
     { class: "topbar" },
-    h("div", { class: "tabs", attrs: { role: "tablist" } }, tab("view", "tabView"), tab("tools", "tabTools")),
+    h("div", { class: "tabs", attrs: { role: "tablist" } }, tab("view", "tabView"), tab("clients", "tabClients"), tab("tools", "tabTools")),
     h("div", { class: "pathbox" }, input, suggest, recent),
     openBtn,
     folderBtn,

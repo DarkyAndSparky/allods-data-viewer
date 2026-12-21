@@ -7,6 +7,19 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.127
 
+- Changed: the "Two clients" tab no longer depends on the "Overview" tab: both columns have their own path box, folder/file buttons and Open, and their own sessions (`c` and `d` in the desktop shell; the main window keeps `a`). `compare_dir`, `compare_tree` and `compare_content` take the two session names. The tab's panels scroll when the window is small.
+
+- Added ("Two clients" tab): parts `Name_N.pak` are compared as one archive (as in `adv diff`), so files moved into a `_1` part no longer show as removed; "Tree of differences" (every differing file of the shown folder or the whole client, folders with counts, ↗ shows the folder in both columns); "Check the contents" (reads the files that differ by size/checksum and tells really different bytes from archives that only store the same bytes differently, at most 3000 files); "Copy the report (CSV)"; a name search in both clients at once; a "Thumbnails" switch per column (pictures of textures, loaded when they scroll into view). Core: `adv_session::compare::{archive_base, diff_paths, content_diff}` + `Session::digest_with` (6 tests); desktop commands `compare_tree`, `compare_content`.
+- Changed: the report is copied to the clipboard (a file save would need a new write command); model thumbnails are not made in the columns.
+- Not verified: the three new desktop commands, the tree and tiles in a window, and the time of a whole-client tree (two real clients).
+
+- Added: differences inside the "Two clients" tab. When both columns show the same folder (the "Follow" switch keeps them together), every name is marked: identical, differs (+added −removed ~changed files), only here, and names that exist in the other client only appear as dimmed rows. Each column has a filter (everything / only what differs / only in this client / only in the other / only identical) and a statistics line (counts of names and files). Core: `adv_session::compare` (`Session::digest`, `compare_dir`, 3 tests); desktop command `compare_dir`. Compared by size and the CRC32 an archive stores, loose files by size; parts `Name_N.pak` are not joined here (unlike `adv diff`).
+- Not verified: `compare_dir` in `adv-desktop` and the marks in a window; the time of a root-level comparison of two real clients.
+
+- Added: tab "Two clients" (Ctrl+B): client A (main window) and client B (opened in its own session) side by side; each column browses folders and packs and previews text/pictures; "Find A's file in B", "Find B's file in A", an optional "Follow" mode, and "Compare the chosen files" (text diff, overlay/difference for pictures, across clients).
+- Changed: every session command of the desktop shell takes an optional `side` (`"b"` is the second client, anything else the first); sessions are kept per side. The first client behaves as before.
+- Not verified: the desktop crate (`adv-desktop`) cannot be built in the sandbox, so the Rust change of `commands.rs` was only formatted, not compiled or run; the tab itself was not run in a window.
+
 - Added: Tools tab, Archives section: "Compare two clients" panel (runs `adv diff`, shows changed archives, archives only in A/B, optional files inside, filter, copy report; folder pickers). Parser `parseDiff` covered by unit tests; window behaviour not verified.
 
 ### Added

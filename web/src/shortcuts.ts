@@ -18,6 +18,7 @@ export const SHORTCUTS: [string, Key][] = [
   ["Ctrl+L", "keyPath"],
   ["Ctrl+O", "keyOpenFolder"],
   ["Ctrl+P", "keyQuickOpen"],
+  ["Ctrl+B", "keyPaneB"],
   ["[  ]", "keyNeighbours"],
   ["F5", "keyReload"],
   ["← → ↑ ↓", "keyArrows"],
@@ -185,6 +186,10 @@ export function wireShortcuts(ui: ShortcutUi): void {
         box?.focus();
         box?.select();
         return;
+      }
+      if (k === "b") {
+        e.preventDefault();
+        return ui.host.querySelector<HTMLButtonElement>('.tab[data-tab="clients"]')?.click();
       }
       if (k === "p") {
         e.preventDefault();

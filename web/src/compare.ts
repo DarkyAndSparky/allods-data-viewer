@@ -1,5 +1,9 @@
 import { h } from "./dom";
+import type { Api } from "./api";
 import type { Ui } from "./ctx";
+
+/** What the comparison window needs from the application. */
+export type CmpUi = Pick<Ui, "host" | "tr" | "lang" | "rootLabel" | "blobUrl" | "api">;
 import { tf } from "./i18n";
 import { baseName } from "./paths";
 
@@ -17,8 +21,8 @@ export function markForCompare(m: Marked | null): void {
 }
 
 /** Reads the file now and keeps it as the left side; returns the mark, or null when it cannot be compared. */
-export async function captureMark(ui: Ui, path: string): Promise<Marked | null> {
-  const side = await load(ui, path);
+export async function captureMark(ui: CmpUi, path: string): Promise<Marked | null> {
+  const side = await load(ui.api, path);
   if (side.kind === "none") return null;
   marked = { name: baseName(path), source: ui.rootLabel, side };
   return marked;
@@ -61,8 +65,7 @@ export function lineDiff(a: string[], b: string[]): DiffLine[] | null {
 
 export type Side = { kind: "text"; text: string } | { kind: "image"; png: ArrayBuffer } | { kind: "none" };
 
-async function load(ui: Ui, path: string): Promise<Side> {
-  const api = ui.api;
+export async function load(api: Api | null, path: string): Promise<Side> {
   if (!api) return { kind: "none" };
   const p = await api.preview(path);
   if (p.kind === "text") return { kind: "text", text: p.text };
@@ -74,12 +77,12 @@ async function load(ui: Ui, path: string): Promise<Side> {
 let box: HTMLDialogElement | null = null;
 
 /** Compares two files in a window: a line diff for text and binary dumps, an overlay for pictures. */
-export async function showCompare(ui: Ui, left: Marked, b: string): Promise<void> {
+export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { api: Api; label: string }): Promise<void> {
   const a = left.name;
   box?.remove();
   const body = h("div", { class: "compare-body" }, h("p", { class: "muted", text: ui.tr("loading") }));
   const close = h("button", { class: "btn", text: ui.tr("close"), attrs: { type: "button" } });
-  const dialog = h("dialog", { class: "compare" }, h("h2", { text: tf(ui.lang, "compareTitle", { a: `${left.name} (${left.source})`, b: `${baseName(b)} (${ui.rootLabel})` }) }), body, h("div", { class: "toolbar" }, close));
+  const dialog = h("dialog", { class: "compare" }, h("h2", { text: tf(ui.lang, "compareTitle", { a: `${left.name} (${left.source})`, b: `${baseName(b)} (${right?.label ?? ui.rootLabel})` }) }), body, h("div", { class: "toolbar" }, close));
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => dialog.remove());
   ui.host.append(dialog);
@@ -87,7 +90,7 @@ export async function showCompare(ui: Ui, left: Marked, b: string): Promise<void
   dialog.showModal();
   try {
     const x = left.side;
-    const y = await load(ui, b);
+    const y = await load(right?.api ?? ui.api, b);
     if (x.kind === "text" && y.kind === "text") body.replaceChildren(...textView(ui, x.text, y.text));
     else if (x.kind === "image" && y.kind === "image") body.replaceChildren(...imageView(ui, x.png, y.png));
     else body.replaceChildren(h("p", { text: ui.tr("compareUnsupported") }));
@@ -96,7 +99,7 @@ export async function showCompare(ui: Ui, left: Marked, b: string): Promise<void
   }
 }
 
-function textView(ui: Ui, a: string, b: string): HTMLElement[] {
+function textView(ui: CmpUi, a: string, b: string): HTMLElement[] {
   const diff = lineDiff(a.split("\n"), b.split("\n"));
   if (diff === null) return [h("p", { text: tf(ui.lang, "compareTooBig", { max: DIFF_MAX_LINES }) })];
   const add = diff.filter((d) => d.op === "add").length;
@@ -107,7 +110,7 @@ function textView(ui: Ui, a: string, b: string): HTMLElement[] {
   return [h("p", { text: tf(ui.lang, "compareCounts", { add, del }) }), pre];
 }
 
-function imageView(ui: Ui, a: ArrayBuffer, b: ArrayBuffer): HTMLElement[] {
+function imageView(ui: CmpUi, a: ArrayBuffer, b: ArrayBuffer): HTMLElement[] {
   const mk = (data: ArrayBuffer): HTMLImageElement => h("img", { class: "cmp-img", attrs: { src: ui.blobUrl(data, "image/png"), alt: "" } }) as HTMLImageElement;
   const under = mk(a);
   const over = mk(b);

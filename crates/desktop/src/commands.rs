@@ -5,16 +5,17 @@ use adv_core::browse::FileKind;
 use adv_core::preview::{AudioStream, Options, Preview};
 use adv_session::{Item, Session, SessionError};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State};
 
-/// The session the window currently looks at.
+/// The sessions the window looks at: one per pane. Pane `"b"` is the second client; anything else is pane A.
 #[derive(Default)]
 pub struct AppState {
-    session: Mutex<Option<Arc<Session>>>,
+    sessions: Mutex<HashMap<&'static str, Arc<Session>>>,
     /// Set when the user cancels a long Tools operation (unpack, verify).
     pub tool_cancel: Arc<AtomicBool>,
     /// Set when the user pauses a long Tools operation.
@@ -45,12 +46,24 @@ impl From<SessionError> for AppError {
     }
 }
 
+/// The session a command works on. `"a"` (or none) is the main window; `"b"` is a spare one;
+/// `"c"` and `"d"` are the left and right client of the "Two clients" tab, which has its own
+/// sessions and does not depend on what the main window shows.
+fn pane(side: Option<&str>) -> &'static str {
+    match side {
+        Some("b") => "b",
+        Some("c") => "c",
+        Some("d") => "d",
+        _ => "a",
+    }
+}
+
 impl AppState {
-    fn session(&self) -> Result<Arc<Session>, AppError> {
-        self.session
+    fn session(&self, side: Option<&str>) -> Result<Arc<Session>, AppError> {
+        self.sessions
             .lock()
             .ok()
-            .and_then(|g| g.clone())
+            .and_then(|g| g.get(pane(side)).cloned())
             .ok_or(AppError {
                 code: "no_session",
                 detail: "no folder is open".into(),
@@ -294,20 +307,166 @@ async fn blocking<T: Send + 'static>(
 
 /// Opens a data folder or one `.pak`; returns the folder shown as the root.
 #[tauri::command]
-async fn open_path(state: State<'_, AppState>, path: String) -> Result<String, AppError> {
+async fn open_path(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<String, AppError> {
     let session =
         blocking(move || Session::open(&PathBuf::from(path)).map_err(AppError::from)).await?;
     let root = session.root().display().to_string();
-    if let Ok(mut guard) = state.session.lock() {
-        *guard = Some(Arc::new(session));
+    if let Ok(mut guard) = state.sessions.lock() {
+        guard.insert(pane(side.as_deref()), Arc::new(session));
     }
     Ok(root)
 }
 
+/// How one name of a folder compares between the two clients.
+#[derive(Debug, Serialize)]
+pub struct MarkDto {
+    name: String,
+    /// The items behind the name: one, or the parts `Name.pak`, `Name_1.pak`... of an archive.
+    parts: Vec<String>,
+    /// `same`, `differs`, `only_a` or `only_b`.
+    status: &'static str,
+    added: usize,
+    removed: usize,
+    changed: usize,
+    same: usize,
+    files_a: usize,
+    files_b: usize,
+}
+
+/// Compares a folder of two opened clients (`left` and `right` are session names; default A and B).
+#[tauri::command]
+async fn compare_dir(
+    state: State<'_, AppState>,
+    path: String,
+    left: Option<String>,
+    right: Option<String>,
+) -> Result<Vec<MarkDto>, AppError> {
+    let (a, b) = (
+        state.session(left.as_deref().or(Some("a")))?,
+        state.session(right.as_deref().or(Some("b")))?,
+    );
+    blocking(move || {
+        adv_session::compare::compare_dir(&a, &b, &path)
+            .map(|v| {
+                v.into_iter()
+                    .map(|m| MarkDto {
+                        name: m.name,
+                        parts: m.parts,
+                        status: match m.status {
+                            adv_session::compare::Status::Same => "same",
+                            adv_session::compare::Status::Differs => "differs",
+                            adv_session::compare::Status::OnlyA => "only_a",
+                            adv_session::compare::Status::OnlyB => "only_b",
+                        },
+                        added: m.added,
+                        removed: m.removed,
+                        changed: m.changed,
+                        same: m.same,
+                        files_a: m.files_a,
+                        files_b: m.files_b,
+                    })
+                    .collect()
+            })
+            .map_err(AppError::from)
+    })
+    .await
+}
+
+/// One differing file of the whole-client comparison.
+#[derive(Debug, Serialize)]
+pub struct PathDiffDto {
+    path: String,
+    /// `added`, `removed` or `changed`.
+    kind: &'static str,
+}
+
+/// Every differing file below a folder, and whether the list was cut.
+#[derive(Debug, Serialize)]
+pub struct TreeDto {
+    entries: Vec<PathDiffDto>,
+    truncated: bool,
+}
+
+/// The most differing files sent to the window at once.
+const TREE_LIMIT: usize = 300_000;
+/// The most files whose bytes one content check reads.
+const CONTENT_LIMIT: usize = 3000;
+
+/// Lists the files that differ between client A and client B below a folder.
+#[tauri::command]
+async fn compare_tree(
+    state: State<'_, AppState>,
+    path: String,
+    left: Option<String>,
+    right: Option<String>,
+) -> Result<TreeDto, AppError> {
+    let (a, b) = (
+        state.session(left.as_deref().or(Some("a")))?,
+        state.session(right.as_deref().or(Some("b")))?,
+    );
+    blocking(move || {
+        adv_session::compare::diff_paths(&a, &b, &path, TREE_LIMIT)
+            .map(|(v, truncated)| TreeDto {
+                entries: v
+                    .into_iter()
+                    .map(|d| PathDiffDto {
+                        path: d.path,
+                        kind: d.kind,
+                    })
+                    .collect(),
+                truncated,
+            })
+            .map_err(AppError::from)
+    })
+    .await
+}
+
+/// The result of reading the files that differ by checksum.
+#[derive(Debug, Serialize)]
+pub struct ContentDto {
+    checked: usize,
+    different: Vec<String>,
+    identical: Vec<String>,
+    skipped: usize,
+}
+
+/// Reads the files below a folder that differ by size or checksum and compares their bytes.
+#[tauri::command]
+async fn compare_content(
+    state: State<'_, AppState>,
+    path: String,
+    left: Option<String>,
+    right: Option<String>,
+) -> Result<ContentDto, AppError> {
+    let (a, b) = (
+        state.session(left.as_deref().or(Some("a")))?,
+        state.session(right.as_deref().or(Some("b")))?,
+    );
+    blocking(move || {
+        adv_session::compare::content_diff(&a, &b, &path, CONTENT_LIMIT)
+            .map(|c| ContentDto {
+                checked: c.checked,
+                different: c.different,
+                identical: c.identical,
+                skipped: c.skipped,
+            })
+            .map_err(AppError::from)
+    })
+    .await
+}
+
 /// Lists a directory of the open session.
 #[tauri::command]
-async fn list_dir(state: State<'_, AppState>, path: String) -> Result<Vec<ItemDto>, AppError> {
-    let s = state.session()?;
+async fn list_dir(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Vec<ItemDto>, AppError> {
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         s.list(&path)
             .map(|v| v.into_iter().map(ItemDto::from).collect())
@@ -321,8 +480,9 @@ async fn list_dir(state: State<'_, AppState>, path: String) -> Result<Vec<ItemDt
 async fn file_kinds(
     state: State<'_, AppState>,
     paths: Vec<String>,
+    side: Option<String>,
 ) -> Result<Vec<(String, &'static str)>, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         Ok(s.kinds(&paths)
             .into_iter()
@@ -396,8 +556,11 @@ pub struct GameVersionDto {
 
 /// The version of the opened game data, or nothing for raw data without that file.
 #[tauri::command]
-async fn game_version(state: State<'_, AppState>) -> Result<Option<GameVersionDto>, AppError> {
-    let s = state.session()?;
+async fn game_version(
+    state: State<'_, AppState>,
+    side: Option<String>,
+) -> Result<Option<GameVersionDto>, AppError> {
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         let v = s.game_version();
         let b = s.build_info().unwrap_or_default();
@@ -424,8 +587,8 @@ async fn game_version(state: State<'_, AppState>) -> Result<Option<GameVersionDt
 
 /// Counts everything in the open data (by file name, so a plain `.bin` counts as "other").
 #[tauri::command]
-async fn census(state: State<'_, AppState>) -> Result<CensusDto, AppError> {
-    let s = state.session()?;
+async fn census(state: State<'_, AppState>, side: Option<String>) -> Result<CensusDto, AppError> {
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         let c = s.census().map_err(AppError::from)?;
         Ok(CensusDto {
@@ -457,8 +620,12 @@ async fn complete_path(prefix: String) -> Result<Vec<String>, AppError> {
 const KIND_LIST_LIMIT: usize = 200_000;
 
 #[tauri::command]
-async fn find_kind(state: State<'_, AppState>, kind: String) -> Result<Vec<String>, AppError> {
-    let s = state.session()?;
+async fn find_kind(
+    state: State<'_, AppState>,
+    kind: String,
+    side: Option<String>,
+) -> Result<Vec<String>, AppError> {
+    let s = state.session(side.as_deref())?;
     let kind = FileKind::from_name(&kind).ok_or(AppError {
         code: "failed",
         detail: format!("unknown kind {kind}"),
@@ -472,8 +639,9 @@ async fn search(
     state: State<'_, AppState>,
     query: String,
     scope: Option<String>,
+    side: Option<String>,
 ) -> Result<Vec<String>, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let scope = scope.unwrap_or_default();
     blocking(move || s.search_in(&scope, &query, 300).map_err(AppError::from)).await
 }
@@ -484,8 +652,9 @@ async fn search_text(
     state: State<'_, AppState>,
     query: String,
     scope: Option<String>,
+    side: Option<String>,
 ) -> Result<Vec<TextHitDto>, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let scope = scope.unwrap_or_default();
     blocking(move || {
         s.search_text_in(&scope, &query, 300)
@@ -511,8 +680,9 @@ async fn loc_page(
     query: String,
     offset: usize,
     limit: usize,
+    side: Option<String>,
 ) -> Result<LocPageDto, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         s.loc_page(&path, &query, offset, limit)
             .map(|p| LocPageDto {
@@ -542,8 +712,9 @@ async fn loc_folder(
     prefix: String,
     query: String,
     limit: usize,
+    side: Option<String>,
 ) -> Result<LocFolderDto, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         s.loc_folder(&path, &prefix, &query, limit)
             .map(|f| LocFolderDto {
@@ -570,8 +741,9 @@ async fn preview(
     state: State<'_, AppState>,
     path: String,
     texture_index: Option<usize>,
+    side: Option<String>,
 ) -> Result<PreviewDto, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         s.preview(&path, Options { texture_index })
             .map(PreviewDto::from)
@@ -586,8 +758,9 @@ async fn get_image(
     state: State<'_, AppState>,
     path: String,
     texture_index: Option<usize>,
+    side: Option<String>,
 ) -> Result<Response, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let png = blocking(move || match s.preview(&path, Options { texture_index }) {
         Ok(Preview::Image { png, .. }) => Ok(png),
         Ok(_) => Err(AppError {
@@ -602,16 +775,24 @@ async fn get_image(
 
 /// A model packed as described in `adv_core::preview::mesh_bytes`.
 #[tauri::command]
-async fn get_mesh(state: State<'_, AppState>, path: String) -> Result<Response, AppError> {
-    let s = state.session()?;
+async fn get_mesh(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Response, AppError> {
+    let s = state.session(side.as_deref())?;
     let bytes = blocking(move || s.mesh(&path).map_err(AppError::from)).await?;
     Ok(Response::new(bytes))
 }
 
 /// Animation clips next to a model (virtual paths).
 #[tauri::command]
-async fn get_clips(state: State<'_, AppState>, path: String) -> Result<Vec<String>, AppError> {
-    let s = state.session()?;
+async fn get_clips(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Vec<String>, AppError> {
+    let s = state.session(side.as_deref())?;
     blocking(move || s.clips_of(&path).map_err(AppError::from)).await
 }
 
@@ -621,8 +802,9 @@ async fn get_animated_glb(
     state: State<'_, AppState>,
     path: String,
     clip: String,
+    side: Option<String>,
 ) -> Result<Response, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let bytes = blocking(move || s.glb_animated(&path, &clip).map_err(AppError::from)).await?;
     Ok(Response::new(bytes))
 }
@@ -634,8 +816,9 @@ async fn get_textured_glb(
     path: String,
     clip: Option<String>,
     texture: Option<String>,
+    side: Option<String>,
 ) -> Result<Response, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let bytes = blocking(move || {
         s.glb_textured(&path, clip.as_deref(), texture.as_deref())
             .map_err(AppError::from)
@@ -668,8 +851,9 @@ struct AssemblyDto {
 async fn get_model_parts(
     state: State<'_, AppState>,
     path: String,
+    side: Option<String>,
 ) -> Result<Vec<PartDto>, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         let parts = s.model_parts(&path).map_err(AppError::from)?;
         Ok(parts
@@ -692,8 +876,9 @@ async fn get_assembled_glb(
     path: String,
     clip: Option<String>,
     assembly: AssemblyDto,
+    side: Option<String>,
 ) -> Result<Response, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let bytes = blocking(move || {
         let choice = adv_session::Assembly {
             shown: assembly.shown,
@@ -714,16 +899,21 @@ async fn get_audio(
     state: State<'_, AppState>,
     path: String,
     index: usize,
+    side: Option<String>,
 ) -> Result<Response, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let sound = blocking(move || s.audio_play(&path, index).map_err(AppError::from)).await?;
     Ok(Response::new(sound))
 }
 
 /// Opens a video for the player.
 #[tauri::command]
-async fn video_open(state: State<'_, AppState>, path: String) -> Result<VideoInfoDto, AppError> {
-    let s = state.session()?;
+async fn video_open(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<VideoInfoDto, AppError> {
+    let s = state.session(side.as_deref())?;
     let m = blocking(move || s.video_open(&path).map_err(AppError::from)).await?;
     Ok(VideoInfoDto {
         width: m.width,
@@ -738,8 +928,12 @@ async fn video_open(state: State<'_, AppState>, path: String) -> Result<VideoInf
 
 /// The soundtrack of a video as WAV (empty when it has none).
 #[tauri::command]
-async fn video_audio(state: State<'_, AppState>, path: String) -> Result<Response, AppError> {
-    let s = state.session()?;
+async fn video_audio(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Response, AppError> {
+    let s = state.session(side.as_deref())?;
     let wav = blocking(move || s.video_audio(&path).map_err(AppError::from)).await?;
     Ok(Response::new(wav))
 }
@@ -751,8 +945,9 @@ async fn video_frames(
     path: String,
     start: u64,
     count: usize,
+    side: Option<String>,
 ) -> Result<Response, AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     let bytes =
         blocking(move || s.video_frames(&path, start, count).map_err(AppError::from)).await?;
     Ok(Response::new(bytes))
@@ -1061,8 +1256,9 @@ async fn save_as(
     dest: String,
     texture_index: Option<usize>,
     index: Option<usize>,
+    side: Option<String>,
 ) -> Result<(), AppError> {
-    let s = state.session()?;
+    let s = state.session(side.as_deref())?;
     blocking(move || {
         let target = PathBuf::from(&dest);
         if !target.is_absolute() {
@@ -1138,6 +1334,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_path,
             list_dir,
+            compare_dir,
+            compare_tree,
+            compare_content,
             file_kinds,
             search,
             search_text,
@@ -1199,7 +1398,7 @@ mod tests {
             AppError::from(SessionError::Failed("f".into())).code,
             "failed"
         );
-        let none = AppState::default().session().err().map(|e| e.code);
+        let none = AppState::default().session(None).err().map(|e| e.code);
         assert_eq!(none, Some("no_session"));
     }
 

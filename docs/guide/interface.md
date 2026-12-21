@@ -24,6 +24,7 @@ The header has no logo: the window title bar and About show it. `F11` toggles re
 | `Ctrl+L` | the path box (it also offers the last ten paths) |
 | `Ctrl+O` | open a folder |
 | `Ctrl+P` | quick open: search every name |
+| `Ctrl+B` | the "Two clients" tab: browse two clients side by side, compare their files |
 | `[` `]` | previous / next file in the folder |
 | `M` | mute / unmute |
 | `Ctrl` + wheel on a picture | zoom around the pointer; drag to move |

@@ -1238,3 +1238,41 @@ dialog.compare { width: min(70rem, 94vw); max-height: 86vh; overflow: auto; }
 .tools .pathrow { display: flex; flex: 1; gap: .4rem; min-width: 16rem; }
 .tools .pathrow .path { flex: 1; min-width: 0; }
 .error .notice-close { float: right; }
+
+/* second client panel */
+
+.paneb .toolbar { display: flex; justify-content: space-between; align-items: center; }
+.paneb-list { display: flex; flex-direction: column; max-height: 22vh; overflow: auto; margin: 0.4rem 0; }
+.paneb-row { text-align: left; background: none; border: 0; color: inherit; padding: 0.2rem 0.3rem; cursor: pointer; font: inherit; }
+.paneb-row:hover, .paneb-row:focus-visible { background: rgba(128, 128, 128, 0.25); }
+.paneb-peek { max-height: 28vh; overflow: auto; }
+.paneb-peek .cmp-img { max-width: 100%; }
+.clients { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0.6rem; gap: 0.5rem; overflow: hidden; }
+.clients[hidden] { display: none; }
+.clients-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; flex: 1; min-height: 0; }
+.clients-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 0.4rem; }
+.clients-title { font-weight: 600; }
+.clients-where { overflow-wrap: anywhere; }
+.clients-col .paneb-list { flex: 1 1 40%; max-height: none; min-height: 6rem; }
+.clients-col .paneb-peek { flex: 1 1 50%; max-height: none; min-height: 6rem; }
+.mk-differs { color: #e0a030; }
+.mk-only_a, .mk-only_b { color: #6fb7ff; }
+.mk-ghost { opacity: 0.45; font-style: italic; cursor: default; }
+.clients-stats { overflow-wrap: anywhere; }
+.clients-panel { max-height: 40vh; overflow: auto; border: 1px solid rgba(128,128,128,.4); border-radius: .4rem; padding: .4rem; }
+.clients-panel[hidden] { display: none; }
+.dt details { margin-left: .9rem; }
+.dt-file { cursor: pointer; padding: .05rem .3rem; overflow-wrap: anywhere; }
+.dt-file:hover { background: rgba(128,128,128,.25); }
+.dt-added { color: #6fcf7f; } .dt-removed { color: #e07070; } .dt-changed { color: #e0a030; }
+.paneb-list.ctiles { flex-direction: row; flex-wrap: wrap; gap: .4rem; align-content: flex-start; }
+.ctile { display: flex; flex-direction: column; width: 7.5rem; align-items: center; background: none; border: 1px solid transparent; color: inherit; font: inherit; cursor: pointer; padding: .2rem; border-radius: .3rem; }
+.ctile:hover, .ctile:focus-visible { background: rgba(128,128,128,.25); }
+.ctile .thumb { display: flex; width: 6.5rem; height: 5rem; align-items: center; justify-content: center; font-size: 1.8rem; overflow: hidden; }
+.ctile .thumb img { max-width: 100%; max-height: 100%; }
+.ctile .name { font-size: .8rem; overflow-wrap: anywhere; text-align: center; max-height: 2.4em; overflow: hidden; }
+.ctile .meta { font-size: .7rem; opacity: .8; }
+.clients { overflow: auto; }
+.clients-cols { min-height: 22rem; }
+.clients-panel { flex: 0 0 auto; max-height: 28vh; }
+.clients-bar { flex-wrap: wrap; }

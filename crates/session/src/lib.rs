@@ -1969,6 +1969,7 @@ impl Session {
     }
 }
 
+pub mod compare;
 pub mod doctor;
 pub mod tools;
 

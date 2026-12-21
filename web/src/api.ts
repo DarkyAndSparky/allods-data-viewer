@@ -11,6 +11,20 @@ export interface Item {
   kind: Kind;
 }
 
+/** How one name of a folder compares between client A and client B. */
+export interface Mark {
+  name: string;
+  /** The items behind the name: one, or the parts of an archive (`Name.pak`, `Name_1.pak`). */
+  parts: string[];
+  status: "same" | "differs" | "only_a" | "only_b";
+  added: number;
+  removed: number;
+  changed: number;
+  same: number;
+  files_a: number;
+  files_b: number;
+}
+
 /** A part of a model: name, the texture the database gives it and whether the default look shows it. */
 export interface ModelPart {
   index: number;
@@ -176,6 +190,14 @@ export function trackBusy(invoke: Invoke, onChange: (pending: number) => void): 
 
 type ToolProgress = { tool: string; done: number; total: number; note: string };
 
+/** The sessions of the "Two clients" tab: left and right. They are separate from the main window. */
+export const TAB_SIDES = ["c", "d"] as const;
+
+/** An invoke that talks to the second client: every call carries `side: "b"` (see `AppState` in the desktop crate). */
+export function sideInvoke(invoke: Invoke, side: "a" | "b" | "c" | "d"): Invoke {
+  return <T>(command: string, args?: Record<string, unknown>): Promise<T> => invoke<T>(command, { ...(args ?? {}), side });
+}
+
 export function makeApi(invoke: Invoke) {
   // One native listener for the app's whole life, routed by `tool` id. `toolsPane` is rebuilt on
   // every full render (language change, folder close…) and would otherwise call `listen()` again
@@ -184,8 +206,12 @@ export function makeApi(invoke: Invoke) {
   const progressHandlers = new Map<string, (p: ToolProgress) => void>();
   let progressSubscribed = false;
   return {
+    raw: invoke,
     openPath: (path: string) => invoke<string>("open_path", { path }),
     listDir: (path: string) => invoke<Item[]>("list_dir", { path }),
+    compareDir: (path: string, left = "a", right = "b") => invoke<Mark[]>("compare_dir", { path, left, right }),
+    compareTree: (path: string, left = "a", right = "b") => invoke<{ entries: { path: string; kind: "added" | "removed" | "changed" }[]; truncated: boolean }>("compare_tree", { path, left, right }),
+    compareContent: (path: string, left = "a", right = "b") => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number }>("compare_content", { path, left, right }),
     saveAs: (args: {
       path: string;
       format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml";
