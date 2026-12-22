@@ -10,16 +10,21 @@
 
 mod bands;
 mod cwrs;
+mod cwrs061;
 mod decoder;
+pub mod decoder061;
 mod laplace;
 mod mdct;
 mod mode;
+pub mod mode061;
 mod quant_bands;
 mod rangedec;
+mod rangedec061;
 mod rate;
 mod vq;
 
 pub use decoder::Decoder;
+pub use decoder061::Decoder061;
 
 #[cfg(test)]
 mod tests {

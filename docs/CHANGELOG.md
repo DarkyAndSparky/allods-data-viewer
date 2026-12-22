@@ -5,6 +5,14 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.128
+
+- Added (A-6, sound): native decoding of FSB4 CELT streams with libcelt **0.6.1** — the codec of roughly a third of the sound of Allods 2.0 and 3.0 (about 6 600 streams). The port of the float build of libcelt-0.6.1 lives in `adv-core/src/celt/{mode061,decoder061,cwrs061,rangedec061}.rs`: runtime mode tables for 44100 Hz / 512-sample frames, the 0.6.1 range decoder (raw bits go through the arithmetic decoder, unlike the 0.11/opus one), Laplace energy decoding, `fits_in32` pulse tables with the recursive split and the dedicated `cwrsi2..5` small-band enumerations, stereo mid/side reconstruction with intensity steering, transient handling and the de-emphasis output stage. FSB4 framing facts are in `formats/fsb4.md`: one fixed-size packet per 512 samples (`data_len / frames`), each wrapped in an 8-byte FMOD header (`17 C3 0D F3` + LE `u32` payload length).
+- Changed: `adv audio export` no longer needs `--vgmstream` for 2.0 and 3.0 banks; the flag stays as a fallback. `fsb4` streams with extradata `0x80000009` decode natively.
+- Verified: all 37 streams of 2.0 `Chargen.bsb` (mono and stereo) and 90 streams of `Interface.bsb` decode to full length; against the vgmstream decode the waveform correlation is above 0.8 for every stream (most 0.96+, measured against a locally built vanilla libcelt 0.6.1). New tests: the mode tables of 44100/512, a forward/backward MDCT pairing check, and garbage packets decode without panics.
+- Fixed: the `roundtrip` property test failed on a saved regression case (0.1.127 hotfix): the extra-field generator could pick id `0x6375` (Info-ZIP Unicode Comment) and `0x5455` (extended timestamp), which the `zip` crate validates strictly, so the generated archive did not open. The generator now skips zip64 (`0x0001`), both Unicode ids, the timestamp block and the already-excluded high range.
+- Not verified by ear (owner check welcome): the pitch-prediction frames of 3.0 banks and the stereo intensity of 2.0 `ClassSelect*` were compared numerically, not listened to.
+
 ## 0.1.127
 
 ### Added/changed after the second review of the Two-clients tab

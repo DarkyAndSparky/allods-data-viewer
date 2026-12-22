@@ -4,13 +4,13 @@
 use std::f64::consts::PI;
 
 #[derive(Clone, Copy, Default)]
-struct Cpx {
-    r: f32,
-    i: f32,
+pub(crate) struct Cpx {
+    pub r: f32,
+    pub i: f32,
 }
 
 /// Unnormalised inverse DFT: `out[k] = sum_n inp[n] * exp(+2 pi i n k / len)`.
-fn ifft(inp: &[Cpx], out: &mut [Cpx], tw: &[Cpx], stride: usize) {
+pub(crate) fn ifft(inp: &[Cpx], out: &mut [Cpx], tw: &[Cpx], stride: usize) {
     let n = inp.len();
     debug_assert_eq!(n, out.len());
     // `tw` holds exp(+2 pi i k / full) for the full length; `stride` maps this level's length
@@ -85,6 +85,21 @@ impl Mdct {
             tw,
             maxshift,
         }
+    }
+
+    /// Size of the longest transform this table serves (2× the frame length).
+    pub(crate) fn size(&self) -> usize {
+        self.n
+    }
+
+    /// The shared cosine table (`trig[i] = cos(2 pi i / n)`).
+    pub(crate) fn trig_at(&self, i: usize) -> f32 {
+        self.trig[i]
+    }
+
+    /// `exp(+2 pi i k / (n / 4))` for the longest FFT.
+    pub(crate) fn tw_table(&self) -> &[Cpx] {
+        &self.tw
     }
 
     /// Transforms `inp` (N/2 coefficients of the shifted size) and overlap-adds the result

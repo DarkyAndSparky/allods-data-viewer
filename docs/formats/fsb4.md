@@ -50,9 +50,20 @@ are the same as in FSB5 mode 12. Two facts set FSB4 CELT apart:
   `u32` libcelt version: `0x80000009` = libcelt **0.6.1**, `0x80000010` = 0.11.0. FMOD writes the extradata into the
   first sample header of the bank only (vgmstream notes the same). Allods 2.0 and 3.0 are **0.6.1** (checked on
   `Chargen.bsb` and `Interface.bsb` of 2.0); the bitstream of 0.6.1 differs from 0.11.0 (it has a pitch prefilter,
-  `pitch_index = ec_dec_uint(...)`, and no post-filter), so the built-in decoder (a port of 0.11.0 with the
-  post-filter) refuses 0.6.1 streams with a message naming `--vgmstream`. `adv audio export --vgmstream` decodes
-  both banks of 2.0 fully (37 and 90 streams, vgmstream r2168). Porting libcelt 0.6.1 is roadmap [A-6](../ROADMAP.md).
+  `pitch_index = ec_dec_uint(...)`, and no post-filter).
+- **Fixed-size packets, one per 512 samples.** Unlike FSB5 mode 12 (length-prefixed packets), a 0.6.1 stream is
+  `frames` packets of the same size `data_len / frames` (checked on 2.0 `Chargen.bsb`: 217x240, 195x240, 213x240 —
+  exact division). Each packet is the 8-byte FMOD header (`17 C3 0D F3` magic + LE `u32` payload length, always
+  `pkt-8`) followed by one libcelt frame; the reader strips the header and validates the length field.
+- **Native decoding since A-6.** The built-in decoder for 0.6.1 (`celt::decoder061`, a port of the float build of
+  libcelt-0.6.1: `modes`, `rate`, `laplace`, `quant_bands`, `vq`, `bands`, `mdct`, `celt.c` decode loop) decodes both
+  versions natively. The port keeps three 0.6.1 specifics that differ from the 0.11 code: the range decoder reads
+  raw bits through the arithmetic decoder (0.11 reads them from the packet end, opus-style), `ec_dec_uint`'s high
+  bits sit at `s<<ftb` (the 0.11 layout differs), and the pulse tables use `fits_in32` recursion plus the dedicated
+  `cwrsi2..5` enumerations for bands narrower than 6 (their order differs from the generic one); the pulse cache
+  `mode->bits` is built once with C=1 even for a stereo mode (modes.c:404). Verified against the vgmstream decode
+  of all 37 streams of 2.0 `Chargen.bsb` (mono and stereo; waveform correlation above 0.96 against a locally built
+  vanilla libcelt 0.6.1) and 90 streams of `Interface.bsb`. `--vgmstream` stays as a fallback flag.
 
 ## `.bev`
 

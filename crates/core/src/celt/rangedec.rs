@@ -88,10 +88,15 @@ impl<'a> RangeDecoder<'a> {
 
     /// Bits used so far in 1/8 bit units.
     pub fn tell_frac(&self) -> i32 {
-        let nbits = self.nbits_total << BITRES;
+        self.tell_frac_bits(BITRES as i32)
+    }
+
+    /// Bits used so far in `1 / 2^bitres` bit units.
+    pub fn tell_frac_bits(&self, bitres: i32) -> i32 {
+        let nbits = self.nbits_total << bitres;
         let mut l = ilog(self.rng);
         let mut r = self.rng >> (l - 16);
-        for _ in 0..BITRES {
+        for _ in 0..bitres {
             r = (r.wrapping_mul(r)) >> 15;
             let b = (r >> 16) as i32;
             l = (l << 1) | b;
@@ -110,7 +115,7 @@ impl<'a> RangeDecoder<'a> {
         self.nbits_total += total_bits - self.tell();
     }
 
-    fn decode(&mut self, ft: u32) -> u32 {
+    pub(super) fn decode(&mut self, ft: u32) -> u32 {
         self.ext = self.rng / ft;
         let s = self.val / self.ext;
         ft - (s + 1).min(ft)

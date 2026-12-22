@@ -320,9 +320,7 @@ pub fn decode(bank_bytes: &[u8], s: &Stream) -> Result<Pcm> {
         // The same packet framing as FSB5 mode 12, but two incompatible libcelt versions exist
         // (the version is in the sample header extradata, checked on client 2.0 `Chargen.bsb`).
         if s.celt_lib == Some(0x8000_0009) {
-            return Err(Error::unsupported(
-                "this FSB4 stream is libcelt 0.6.1, which is not decoded here yet; the bank can still be saved as a file or decoded with --vgmstream",
-            ));
+            return decode_celt061(data, rate, channels, s.samples);
         }
         // 0.11.0 (`0x80000010`) and banks without extradata: the decoder handles the
         // post-filter these streams carry.
@@ -347,6 +345,54 @@ pub fn decode(bank_bytes: &[u8], s: &Stream) -> Result<Pcm> {
     Ok(Pcm {
         rate,
         channels: s.channels,
+        samples,
+    })
+}
+
+/// Decodes an FSB4 CELT 0.6.1 stream (`celt_lib == 0x8000_0009`). FMOD stores one packet
+/// per 512-sample frame, all of the same size `data_len / frames`, each wrapped in an
+/// 8-byte header: u32 magic `0xf30dc317` and u32 payload length (`pkt - 8`; checked on
+/// `Chargen.bsb` across mono and stereo streams). The payload goes to the libcelt 0.6.1
+/// decoder unchanged.
+fn decode_celt061(data: &[u8], rate: u32, channels: usize, frames: u64) -> Result<Pcm> {
+    if rate != 44_100 || !(1..=2).contains(&channels) {
+        return Err(Error::unsupported(format!(
+            "FSB4 CELT 0.6.1 stream {rate} Hz / {channels} ch is not supported"
+        )));
+    }
+    let frame_count = frames.div_ceil(512);
+    if frame_count == 0 || !data.len().is_multiple_of(frame_count as usize) {
+        return Err(Error::format(format!(
+            "CELT data of {} bytes does not split into {frame_count} packets",
+            data.len(),
+        )));
+    }
+    let pkt = data.len() / frame_count as usize;
+    let mut dec = crate::celt::Decoder061::new(channels);
+    let mut pcm_f32 = Vec::with_capacity((frames as usize).saturating_mul(channels));
+    for chunk in data.chunks(pkt).take(frame_count as usize) {
+        // Strip the FMOD wrapper when it is present; a bank without it still decodes.
+        let payload = if chunk.len() > 8
+            && u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]) as usize
+                == chunk.len() - 8
+        {
+            &chunk[8..]
+        } else {
+            chunk
+        };
+        pcm_f32.extend_from_slice(&dec.decode_frame(payload));
+    }
+    let wanted = usize::try_from(frames)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(channels);
+    pcm_f32.truncate(wanted);
+    let samples: Vec<i16> = pcm_f32
+        .into_iter()
+        .map(|v| (v * 32767.0).round().clamp(-32768.0, 32767.0) as i16)
+        .collect();
+    Ok(Pcm {
+        rate,
+        channels: channels as u32,
         samples,
     })
 }

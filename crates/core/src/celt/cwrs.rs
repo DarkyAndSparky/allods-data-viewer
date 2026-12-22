@@ -62,8 +62,35 @@ fn cwrsi(n: usize, mut k: usize, mut i: u32, y: &mut [i32], u: &mut [u32]) {
     }
 }
 
+/// Entropy-read operations the PVQ decoder needs, so it can serve both the 0.11 and the
+/// 0.6.1 range decoders.
+pub trait EcRead {
+    fn ec_bits(&mut self, n: u32) -> u32;
+    fn ec_uint(&mut self, ft: u32) -> u32;
+}
+
+impl EcRead for RangeDecoder<'_> {
+    fn ec_bits(&mut self, n: u32) -> u32 {
+        self.bits(n)
+    }
+
+    fn ec_uint(&mut self, ft: u32) -> u32 {
+        self.uint(ft)
+    }
+}
+
+impl EcRead for super::rangedec061::RangeDecoder061<'_> {
+    fn ec_bits(&mut self, n: u32) -> u32 {
+        self.bits(n)
+    }
+
+    fn ec_uint(&mut self, ft: u32) -> u32 {
+        self.uint(ft)
+    }
+}
+
 /// Decodes a vector of `n` integers whose absolute values sum to `k` into `y`.
-pub fn decode_pulses(y: &mut [i32], n: usize, k: usize, dec: &mut RangeDecoder) {
+pub fn decode_pulses<T: EcRead>(y: &mut [i32], n: usize, k: usize, dec: &mut T) {
     for v in y.iter_mut().take(n) {
         *v = 0;
     }
@@ -71,13 +98,13 @@ pub fn decode_pulses(y: &mut [i32], n: usize, k: usize, dec: &mut RangeDecoder) 
         return;
     }
     if n == 1 {
-        let neg = dec.bits(1) != 0;
+        let neg = dec.ec_bits(1) != 0;
         y[0] = if neg { -(k as i32) } else { k as i32 };
         return;
     }
     let mut u = vec![0u32; k + 2];
     let nc = ncwrs_urow(n, k, &mut u);
-    let i = dec.uint(nc);
+    let i = dec.ec_uint(nc);
     cwrsi(n, k, i, y, &mut u);
 }
 
