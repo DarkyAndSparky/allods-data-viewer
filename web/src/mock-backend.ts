@@ -143,6 +143,7 @@ export function mockInvoke(): Invoke {
         return Promise.resolve(new ArrayBuffer(0));
       case "get_clips":
         return Promise.resolve([]);
+      case "save_text":
       case "save_screenshot":
       case "save_as":
         return Promise.resolve("mock");

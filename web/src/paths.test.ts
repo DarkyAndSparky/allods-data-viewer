@@ -73,7 +73,7 @@ describe("makeApi", () => {
       ["get_mesh", { path: "m.bin" }],
       ["search", { query: "abc", scope: null, limit: null }],
       ["search", { query: "abc", scope: "Packs/A.pak", limit: null }],
-      ["search_text", { query: "abc", scope: "Packs" }],
+      ["search_text", { query: "abc", scope: "Packs", limit: null }],
       ["file_kinds", { paths: ["a"] }],
       ["save_as", { path: "p", format: "obj", dest: "/x.obj", textureIndex: null, index: null }],
     ]);

@@ -226,6 +226,7 @@ export function makeApi(invoke: Invoke) {
         textureIndex: args.textureIndex ?? null,
         index: args.index ?? null,
       }),
+    saveText: (dest: string, text: string) => invoke<void>("save_text", { dest, text }),
     saveScreenshot: (dest: string, data: Uint8Array) => invoke<void>("save_screenshot", { dest, data: Array.from(data) }),
     fileKinds: (paths: string[]) => invoke<[string, Kind][]>("file_kinds", { paths }),
     gameVersion: () => invoke<GameVersion | null>("game_version"),
@@ -276,7 +277,7 @@ export function makeApi(invoke: Invoke) {
       invoke<LocPage>("loc_page", { path, query, offset, limit }),
     locFolder: (path: string, prefix: string, query: string, limit: number) =>
       invoke<LocFolder>("loc_folder", { path, prefix, query, limit }),
-    searchText: (query: string, scope?: string) => invoke<TextHit[]>("search_text", { query, scope: scope ?? null }),
+    searchText: (query: string, scope?: string, limit?: number) => invoke<TextHit[]>("search_text", { query, scope: scope ?? null, limit: limit ?? null }),
     preview: (path: string, textureIndex?: number) =>
       invoke<Preview>("preview", { path, textureIndex: textureIndex ?? null }),
     image: (path: string, textureIndex?: number) =>

@@ -15,16 +15,12 @@ export interface ClientHooks {
   dir(): string;
   /** The marks of that folder. */
   marks(): Mark[];
-  /** Shows `path` in one column (a folder is opened, a file is chosen). */
-  go(side: "a" | "b", path: string, isFile: boolean): void;
   /** Shows `path` in both columns. */
   goBoth(path: string, isFile: boolean): void;
 }
 
 /** Rows shown at a time in the lists of results. */
 const PAGE = 300;
-const SEARCH_START = 300;
-const SEARCH_MAX = 20_000;
 
 const csvText = (marks: Mark[]): string => {
   const q = (s: string): string => `"${s.replaceAll('"', '""')}"`;
@@ -32,7 +28,7 @@ const csvText = (marks: Mark[]): string => {
 };
 
 /** The tree of differences, the content check, the report and the search of both clients. */
-export function clientTools(ui: Ui, apiA: Api | null, apiB: Api | null, hk: ClientHooks): { bar: HTMLElement; panel: HTMLElement } {
+export function clientTools(ui: Ui, apiA: Api | null, hk: ClientHooks): { buttons: HTMLButtonElement[]; panel: HTMLElement } {
   const panel = h("div", { class: "clients-panel", attrs: { hidden: "" } });
   let entries: DiffEntry[] = [];
   const fail = (e: unknown): void => {
@@ -114,27 +110,21 @@ export function clientTools(ui: Ui, apiA: Api | null, apiB: Api | null, hk: Clie
     void copyText(text).then((ok) => showNotice(ui.notice, ui.tr(ok ? "copied" : "copyFailed"), ui.tr("close")));
   });
 
-  const q = h("input", { class: "search", attrs: { type: "search", placeholder: ui.tr("clientsSearch"), "aria-label": ui.tr("clientsSearch") } }) as HTMLInputElement;
-  const search = (limit = SEARCH_START): void => {
-    const text = q.value.trim();
-    if (text === "" || !apiA || !apiB) return;
-    Promise.all([apiA.search(text, undefined, limit), apiB.search(text, undefined, limit).catch(() => [] as string[])]).then(([ra, rb]) => {
-      const col = (side: "a" | "b", title: string, hits: string[]): HTMLElement => {
-        const rows = paged(hits, PAGE, (p) => {
-          const dir = p.endsWith("/");
-          const row = h("div", { class: "dt-file", text: p });
-          row.addEventListener("click", () => hk.go(side, dir ? p.slice(0, -1) : p, !dir));
-          return row;
-        }, more);
-        return h("div", {}, h("strong", { text: `${title}: ${hits.length}` }), h("div", { class: "dt" }, rows));
-      };
-      const capped = Math.max(ra.length, rb.length) >= limit && limit < SEARCH_MAX;
-      const deeper = h("button", { class: "btn", text: tf(ui.lang, "clientsSearchMore", { n: Math.min(limit * 4, SEARCH_MAX) }), attrs: { type: "button" } });
-      deeper.addEventListener("click", () => search(Math.min(limit * 4, SEARCH_MAX)));
-      show(...(capped ? [h("p", { class: "muted", text: tf(ui.lang, "clientsSearchCapped", { n: limit }) }), deeper] : []), h("div", { class: "clients-cols" }, col("a", ui.tr("clientsA"), ra), col("b", ui.tr("clientsB"), rb)));
-    }, fail);
-  };
-  q.addEventListener("keydown", (e) => e.key === "Enter" && search());
+  const save = btn("clientsReportSave", () => {
+    const text = entries.length > 0 ? toCsv(entries) : hk.marks().length > 0 ? csvText(hk.marks()) : "";
+    if (text === "") return showNotice(ui.notice, ui.tr("clientsReportNone"), ui.tr("close"));
+    const dialogs = ui.dialogs;
+    if (dialogs === null || apiA === null) return showNotice(ui.notice, ui.tr("clientsReportNoDialog"), ui.tr("close"));
+    void dialogs.saveTo("differences.csv", [{ name: "CSV", extensions: ["csv"] }]).then(async (dest) => {
+      if (dest === null) return;
+      try {
+        await apiA.saveText(dest, `\uFEFF${text}`);
+        showNotice(ui.notice, tf(ui.lang, "clientsReportSaved", { path: dest }), ui.tr("close"));
+      } catch (e) {
+        showNotice(ui.notice, String(e), ui.tr("close"), true);
+      }
+    });
+  });
 
-  return { bar: h("div", { class: "tool-row clients-bar" }, tree, content, report, q, btn("clientsFind", () => search())), panel };
+  return { buttons: [tree, content, report, save], panel };
 }

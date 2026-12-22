@@ -123,4 +123,41 @@ describe("the Two clients tab", () => {
     more?.click();
     expect(host.querySelectorAll(".folder-list li .node").length).toBe(600);
   });
+
+  it("switches a column between the hierarchy and the file", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const col = pane.querySelectorAll(".clients-col")[0] as HTMLElement;
+    expect(button(col, "Hierarchy").classList.contains("on")).toBe(true);
+    button(col, "File").click();
+    expect(button(col, "File").classList.contains("on")).toBe(true);
+    expect(button(col, "Hierarchy").classList.contains("on")).toBe(false);
+    button(col, "Hierarchy").click();
+    expect(button(col, "Hierarchy").classList.contains("on")).toBe(true);
+  });
+
+  it("searches in one client only", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const col = pane.querySelectorAll(".clients-col")[0] as HTMLElement;
+    const q = col.querySelector<HTMLInputElement>("input.search") as HTMLInputElement;
+    q.value = "tex";
+    q.dispatchEvent(new Event("input"));
+    q.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await flush();
+    expect(col.querySelector<HTMLElement>(".clients-results")?.hidden).toBe(false);
+    expect(col.querySelector(".clients-results")?.textContent).toContain("tex_blue");
+    const other = pane.querySelectorAll(".clients-col")[1]?.querySelector<HTMLElement>(".clients-results");
+    expect(other === null || other?.hidden === true).toBe(true);
+  });
+
+  it("keeps the actions in a menu that closes after a click", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const menus = pane.querySelectorAll<HTMLDetailsElement>("details.menu");
+    expect(menus.length).toBe(2);
+    menus[0]!.open = true;
+    button(menus[0]!, "Copy the report").click();
+    expect(menus[0]!.hasAttribute("open")).toBe(false);
+  });
 });

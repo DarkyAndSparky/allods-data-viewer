@@ -7,6 +7,21 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.127
 
+### Added/changed after the second review of the Two-clients tab
+- Two clients tab: compact top (menus "Actions" and "Options"), columns on the full height, mini tabs Hierarchy/File per client, search per client (with "only in this folder", deeper search up to 20 000 hits).
+- Comparison window: short title with two lines `A:` / `B:`, window 96vw x 92vh, text shown side by side (or as one list), unchanged lines folded, images side by side by default, zoom 25-400.
+- Text compare uses a Myers line diff with no 2000-line cut; a notice is shown when the preview itself is cut.
+- Text search: at least 3 characters, "search deeper" up to 20 000 hits, note that files over 2 MB are not searched.
+- Batch export: no file limit, never drops files silently, continues after a failed file, renames case-insensitive name clashes, reports the result.
+- Content check works in portions (offset).
+- Not verified: `adv-desktop` commands (`search`/`search_text` `limit`, compare commands) were not compiled here; window rendering on Windows/Linux; timing on real clients.
+- Report can be saved as a CSV file (new desktop command `save_text`, only `.csv`/`.txt`, absolute path); copying stays.
+- Model thumbnails in the tile view of the columns (textures and models; folders and archives keep their icon).
+- Content check follows files moved between `Name.pak` and `Name_N.pak` (grouped digests, real part chosen at read time).
+- Tests: mini tabs, per-client search, menu closing, parts moved between archives.
+- Not verified: `save_text` and the `adv-desktop` commands (not compiled here); model thumbnails need WebGL (not run in tests).
+- Known failing: `adv-core` test `roundtrip::pack_replaces_entries_and_keeps_every_other_field` fails here with "Unicode extra field is too small" (zip 9.9.0, replays a saved proptest case); core was not changed in this build.
+
 - Changed (paging everywhere): every list that grows with game data is now shown a page at a time (300 rows, then "Show more (N left)"): the tree, the folder view (list and tiles; thumbnails of a later page start when it is added), the streams of a sound bank, the columns of "Two clients", the tree of differences, the content check lists, the search results of "Two clients" and the report of "Compare two clients" in Tools. The name search asks for up to 5000 hits (was 300) and keeps its own pages of 200. The content check goes on in portions of 2000 files ("Check the next files"), the search of "Two clients" can go deeper in steps up to 20 000 hits per client, the tree of differences holds up to a million files (was 300 000). The rule is in `.claude/rules/web.md` and `paging-rule.test.ts` fails when one of the output points stops using `paging.ts`.
 - Added: window tests of the "Two clients" tab and of a big folder against the in-memory backend (marks, ghost rows, filter, tree with pages, content check in portions, 1000-file folder).
 - Not paged yet: the text search (300 hits), the model parts and texture lists (short), the line diff of the compare window (2000 lines at most), `batch export` (5000 files at most).

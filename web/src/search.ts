@@ -3,6 +3,7 @@ import { toAppError } from "./api";
 import { h } from "./dom";
 import { formatBytes } from "./format";
 import { gameStatusKey, tf, type Key } from "./i18n";
+import { PAGE_SIZE, paged } from "./paging";
 import { baseName, isJunkPath } from "./paths";
 import pkg from "../package.json";
 import type { Ui } from "./ctx";
@@ -10,7 +11,6 @@ import { save, saved } from "./state";
 
 /** The most name matches asked for; they are shown 200 to a page. */
 const SEARCH_LIMIT = 5000;
-const TEXT_HIT_LIMIT = 300;
 const KIND_LIMIT = 200_000;
 /** Files shown per page in a result list. */
 const HITS_PAGE = 200;
@@ -141,21 +141,37 @@ function showHits(ui: Ui, hits: string[], limit: number, limitKey: Key, q = ""):
   render();
 }
 
+/** Fewest characters of a query that is searched inside texts (a letter or two matches almost everything). */
+const TEXT_MIN_CHARS = 3;
+/** Hits asked for at first, and the most the "search deeper" button asks for. */
+const TEXT_START = 300;
+const TEXT_MAX = 20_000;
+
 /** Appends the matches found inside texts below the name matches. */
-async function showTextHits(ui: Ui, q: string): Promise<void> {
+async function showTextHits(ui: Ui, q: string, limit = TEXT_START, section?: HTMLElement): Promise<void> {
   if (!ui.api) return;
-  const note = h("p", { class: "muted", text: ui.tr("loading") });
-  ui.results.append(note);
-  let hits = await ui.api.searchText(q, ui.searchScope());
+  const box = section ?? h("div", { class: "text-hits" });
+  if (!section) ui.results.append(box);
+  if ([...q].length < TEXT_MIN_CHARS) {
+    box.replaceChildren(h("h3", { class: "group", text: ui.tr("textHitsTitle") }), h("p", { class: "muted", text: tf(ui.lang, "textHitsShort", { min: TEXT_MIN_CHARS }) }));
+    return;
+  }
+  box.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
+  let hits = await ui.api.searchText(q, ui.searchScope(), limit);
   if (ui.hideJunk) hits = hits.filter((hit) => !isJunkPath(hit.path));
   if (ui.results.hidden || ui.query !== q) return;
-  note.remove();
-  ui.results.append(h("h3", { class: "group", text: ui.tr("textHitsTitle") }));
-  if (hits.length === 0) ui.results.append(h("p", { class: "muted", text: ui.tr("noResults") }));
-  if (hits.length >= TEXT_HIT_LIMIT) {
-    ui.results.append(h("p", { class: "muted", text: tf(ui.lang, "textHitsLimit", { count: TEXT_HIT_LIMIT }) }));
+  const parts: HTMLElement[] = [h("h3", { class: "group", text: ui.tr("textHitsTitle") }), h("p", { class: "muted", text: ui.tr("textHitsNote") })];
+  if (hits.length === 0) parts.push(h("p", { class: "muted", text: ui.tr("noResults") }));
+  else parts.push(h("p", { class: "muted", text: tf(ui.lang, "foundCount", { count: hits.length }) }));
+  if (hits.length >= limit && limit < TEXT_MAX) {
+    const next = Math.min(limit * 4, TEXT_MAX);
+    const deeper = h("button", { class: "btn", text: tf(ui.lang, "textHitsDeeper", { count: limit, next }), attrs: { type: "button" } });
+    deeper.addEventListener("click", () => void showTextHits(ui, q, next, box).catch((e) => ui.showError(toAppError(e))));
+    parts.push(deeper);
+  } else if (hits.length >= limit) {
+    parts.push(h("p", { class: "muted", text: tf(ui.lang, "textHitsLimit", { count: limit }) }));
   }
-  for (const hit of hits) {
+  const row = (hit: (typeof hits)[number]): HTMLElement => {
     const btn = h(
       "button",
       { class: "node file", attrs: { type: "button", title: hit.path } },
@@ -168,8 +184,9 @@ async function showTextHits(ui: Ui, q: string): Promise<void> {
       btn.classList.add("selected");
       void ui.select(hit.path, undefined, hit.id ?? undefined);
     });
-    ui.results.append(btn);
-  }
+    return btn;
+  };
+  box.replaceChildren(...parts, paged(hits, PAGE_SIZE, row, (n) => tf(ui.lang, "moreRows", { n })));
 }
 
 /** Shows every file of one kind from the whole data; the same kind again goes back to the tree. */

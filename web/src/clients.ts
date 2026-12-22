@@ -2,8 +2,8 @@ import { h } from "./dom";
 import { makeApi, sideInvoke, TAB_SIDES, toAppError, type Api, type Item, type Mark } from "./api";
 import { load, markForCompare, showCompare, type Marked } from "./compare";
 import type { Ui } from "./ctx";
-import { PAGE_SIZE, pageRows } from "./paging";
-import { JobQueue } from "./thumbs";
+import { PAGE_SIZE, paged, pageRows } from "./paging";
+import { JobQueue, ModelSnapshot } from "./thumbs";
 import { clientTools } from "./clients-tools";
 import { tf, type Key } from "./i18n";
 import { showNotice } from "./notice";
@@ -23,6 +23,8 @@ const where: Record<Side, Where> = { a: { root: "", dir: "", chosen: "" }, b: { 
 let sync = false;
 let marking = true;
 let tiles = false;
+/** What a column shows: its hierarchy (folders, the chosen file marked) or the chosen file. */
+const views: Record<Side, "tree" | "file"> = { a: "tree", b: "tree" };
 type Filter = "all" | "differs" | "here" | "other" | "same";
 const FILTER_KEYS: Record<Filter, Key> = { all: "clientsFilterAll", differs: "clientsFilterDiffers", here: "clientsFilterHere", other: "clientsFilterOther", same: "clientsFilterSame" };
 const filters: Record<Side, Filter> = { a: "all", b: "all" };
@@ -112,8 +114,10 @@ export function clientsPane(ui: Ui): HTMLElement {
     const st = where[side];
     const input = h("input", { class: "path", attrs: { type: "text", placeholder: ui.tr("paneBPath"), "aria-label": ui.tr("paneBPath"), spellcheck: "false" } }) as HTMLInputElement;
     const up = h("button", { class: "btn", text: ui.tr("paneBUp"), attrs: { type: "button" } }) as HTMLButtonElement;
-    const title = h("div", { class: "clients-title", text: side === "a" ? ui.tr("clientsA") : ui.tr("clientsB") });
-    const here = h("div", { class: "mono muted clients-where" });
+    const title = h("span", { class: "clients-title", text: side === "a" ? ui.tr("clientsA") : ui.tr("clientsB") });
+    const results = h("div", { class: "clients-results", attrs: { hidden: "" } });
+    const body = h("div", { class: "col-body" });
+    const here = h("span", { class: "clients-where-text" });
     const list = h("div", { class: "paneb-list", attrs: { role: "list" } });
     const peek = h("div", { class: "paneb-peek", attrs: { "aria-label": ui.tr("paneBPreview") } });
 
@@ -134,11 +138,20 @@ export function clientsPane(ui: Ui): HTMLElement {
         { rootMargin: "150px" },
       ));
     /** Fills the tile with its picture when it scrolls into view (pictures only). */
-    const watch = (tile: HTMLElement, box: HTMLElement, full: string, dir: string): void => {
+    const watch = (tile: HTMLElement, box: HTMLElement, full: string, dir: string, model: boolean): void => {
       (tile as HTMLElement & { load?: () => void }).load = () => {
         void queue
-          .add(async () => (st.dir === dir && api ? ui.blobUrl(await api.image(full), "image/png") : null))
-          .then((url) => url && st.dir === dir && box.replaceChildren(h("img", { attrs: { src: url, alt: "", loading: "lazy" } })))
+          .add(async () => {
+            if (st.dir !== dir || !api) return null;
+            if (!model) return ui.blobUrl(await api.image(full), "image/png");
+            ui.snapshot ??= new ModelSnapshot();
+            const blob = await ui.snapshot.render(await api.mesh(full));
+            if (!blob) return null;
+            const u = URL.createObjectURL(blob);
+            ui.urls.push(u);
+            return u;
+          })
+          .then((url) => (url ? st.dir === dir && box.replaceChildren(h("img", { attrs: { src: url, alt: "", loading: "lazy" } })) : void (box.textContent = ui.tr("thumbNone"))))
           .catch(() => (box.textContent = ui.tr("thumbNone")));
       };
       seen().observe(tile);
@@ -162,9 +175,15 @@ export function clientsPane(ui: Ui): HTMLElement {
           const row = tiles
             ? h("button", { class: `ctile${cls}`, attrs: { type: "button", role: "listitem", title: it.name } }, h("span", { class: "thumb", text: it.is_dir || it.is_pak ? icon : "" }), h("span", { class: "name", text: it.name }), h("span", { class: "meta", text: badge }))
             : h("button", { class: `paneb-row${cls}`, text: `${icon}${it.name}${badge === "" ? "" : `   ${badge}`}`, attrs: { type: "button", role: "listitem" } });
-          if (tiles && !ghost && it.kind === "texture" && !it.is_dir) watch(row, row.firstElementChild as HTMLElement, full, st.dir);
+          if (tiles && !ghost && (it.kind === "texture" || it.kind === "model") && !it.is_dir) watch(row, row.firstElementChild as HTMLElement, full, st.dir, it.kind === "model");
+          row.dataset.path = full;
+          if (full === st.chosen) row.classList.add("selected");
           if (ghost) row.setAttribute("aria-disabled", "true");
-          else row.addEventListener("click", () => void (it.is_dir || it.is_pak ? goDir(full, true) : choose(full, true)).catch(fail));
+          else {
+            row.addEventListener("click", () => void (it.is_dir || it.is_pak ? goDir(full, true) : choose(full, true)).catch(fail));
+            // A double click (or Enter on a file) switches to the file itself.
+            if (!it.is_dir && !it.is_pak) row.addEventListener("dblclick", () => setView("file"));
+          }
           return row;
       };
       list.classList.toggle("ctiles", tiles);
@@ -186,8 +205,16 @@ export function clientsPane(ui: Ui): HTMLElement {
       await showDir(path);
       if (propagate && sync) void other(side)?.openDir(path).catch(() => undefined);
     };
+    const markChosen = (): void => {
+      for (const r of list.querySelectorAll<HTMLElement>("[data-path]")) {
+        const on = r.dataset.path === st.chosen;
+        r.classList.toggle("selected", on);
+        if (on) r.scrollIntoView?.({ block: "nearest" });
+      }
+    };
     const choose = async (path: string, propagate: boolean): Promise<void> => {
       st.chosen = path;
+      markChosen();
       peek.replaceChildren(h("div", { class: "muted", text: baseName(path) }));
       if (propagate && sync) void other(side)?.goto(path, false).catch(() => undefined);
       const side2 = await load(api, path);
@@ -213,13 +240,15 @@ export function clientsPane(ui: Ui): HTMLElement {
         return showDir("");
       }, fail);
     };
-    const parts: HTMLElement[] = [title];
     const open = h("button", { class: "btn", text: ui.tr("paneBOpen"), attrs: { type: "button" } });
     open.addEventListener("click", openRoot);
     input.addEventListener("keydown", (e) => e.key === "Enter" && openRoot());
     if (st.root !== "") input.value = st.root;
-    parts.push(h("div", { class: "tool-row" }, withBrowse(input, "either", ui.dialogs, (k) => ui.tr(k)), open));
-    const pick = h("select", { attrs: { "aria-label": ui.tr("clientsFilter") } }, ...(["all", "differs", "here", "other", "same"] as Filter[]).map((f) => h("option", { text: ui.tr(FILTER_KEYS[f]), attrs: { value: f } }))) as HTMLSelectElement;
+    const pathRow = h("div", { class: "tool-row clients-path" }, withBrowse(input, "either", ui.dialogs, (k) => ui.tr(k)), open);
+    pathRow.hidden = st.root !== "";
+    const change = h("button", { class: "btn icon", text: "\u270E", attrs: { type: "button", title: ui.tr("clientsChange"), "aria-label": ui.tr("clientsChange") } });
+    change.addEventListener("click", () => (pathRow.hidden = !pathRow.hidden));
+    const pick = h("select", { attrs: { "aria-label": ui.tr("clientsFilter"), title: ui.tr("clientsFilter") } }, ...(["all", "differs", "here", "other", "same"] as Filter[]).map((f) => h("option", { text: ui.tr(FILTER_KEYS[f]), attrs: { value: f } }))) as HTMLSelectElement;
     pick.value = filters[side];
     pick.addEventListener("change", () => {
       filters[side] = pick.value as Filter;
@@ -232,7 +261,68 @@ export function clientsPane(ui: Ui): HTMLElement {
       redraw.a();
       redraw.b();
     });
-    parts.push(here, h("div", { class: "tool-row" }, up, pick, h("label", {}, tilesBox, ui.tr("viewThumbs"))), list, peek);
+
+    // Mini tabs: the hierarchy (with the chosen file marked) or the file itself.
+    const tabTree = h("button", { class: "btn seg", text: ui.tr("clientsTabTree"), attrs: { type: "button" } });
+    const tabFile = h("button", { class: "btn seg", text: ui.tr("clientsTabFile"), attrs: { type: "button" } });
+    const setView = (v: "tree" | "file"): void => {
+      views[side] = v;
+      tabTree.classList.toggle("on", v === "tree");
+      tabFile.classList.toggle("on", v === "file");
+      body.replaceChildren(v === "tree" ? (searching ? results : list) : peek);
+      if (v === "tree") markChosen();
+    };
+    tabTree.addEventListener("click", () => setView("tree"));
+    tabFile.addEventListener("click", () => setView("file"));
+
+    // The search of this client only (as on the Overview tab), optionally within the shown folder.
+    let searching = false;
+    const q = h("input", { class: "search", attrs: { type: "search", placeholder: ui.tr("clientsSearchOne"), "aria-label": ui.tr("clientsSearchOne") } }) as HTMLInputElement;
+    const here2 = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
+    const stopSearch = (): void => {
+      searching = false;
+      results.hidden = true;
+      setView(views[side]);
+    };
+    const runSearch = (limit = 300): void => {
+      const text = q.value.trim();
+      if (text === "") return stopSearch();
+      if (!api) return;
+      api.search(text, here2.checked && st.dir !== "" ? st.dir : undefined, limit).then((hits) => {
+        searching = true;
+        const close = h("button", { class: "btn icon", text: "\u2715", attrs: { type: "button", title: ui.tr("clientsCloseSearch"), "aria-label": ui.tr("clientsCloseSearch") } });
+        close.addEventListener("click", () => {
+          q.value = "";
+          stopSearch();
+        });
+        const deeper = hits.length >= limit && limit < 20_000 ? [h("button", { class: "btn", text: tf(ui.lang, "clientsSearchMore", { n: Math.min(limit * 4, 20_000) }), attrs: { type: "button" } })] : [];
+        deeper[0]?.addEventListener("click", () => runSearch(Math.min(limit * 4, 20_000)));
+        results.hidden = false;
+        results.replaceChildren(
+          h("div", { class: "tool-row" }, h("strong", { text: tf(ui.lang, "clientsResults", { n: hits.length }) }), close),
+          ...deeper,
+          paged(hits, PAGE_SIZE, (p) => {
+            const dir = p.endsWith("/");
+            const row = h("button", { class: "paneb-row", text: `${dir ? "\uD83D\uDCC1 " : ""}${p}`, attrs: { type: "button" } });
+            row.addEventListener("click", () => {
+              const target = dir ? p.slice(0, -1) : p;
+              q.value = "";
+              stopSearch();
+              void (dir ? goDir(target, true) : goto(target, true)).catch(fail);
+            });
+            return row;
+          }, (n) => tf(ui.lang, "moreRows", { n })),
+        );
+        setView("tree");
+      }, fail);
+    };
+    q.addEventListener("keydown", (e) => e.key === "Enter" && runSearch());
+
+    const head = h("div", { class: "col-head" }, title, change, h("span", { class: "clients-where mono muted" }, here));
+    const bar2 = h("div", { class: "tool-row col-bar" }, tabTree, tabFile, up, pick, h("label", {}, tilesBox, ui.tr("viewThumbs")));
+    const bar3 = h("div", { class: "tool-row col-bar" }, q, h("label", {}, here2, ui.tr("clientsScopeHere")));
+    setView(views[side]);
+    const parts: HTMLElement[] = [head, pathRow, bar2, bar3, body];
     if (st.root !== "" && api) showDir(st.dir).then(() => (st.chosen !== "" ? choose(st.chosen, false) : undefined)).catch(() => showDir("").catch(fail));
     return { el: h("section", { class: "clients-col" }, ...parts), goto, openDir: showDir, api: () => api, root: () => st.root };
   };
@@ -268,14 +358,29 @@ export function clientsPane(ui: Ui): HTMLElement {
       return showCompare(ui, m, pb, { api: apiB, label: where.b.root });
     }, fail);
   });
-  const bar = h("div", { class: "tool-row clients-bar" }, same("a"), same("b"), h("label", {}, syncBox, ui.tr("clientsSync")), h("label", {}, markBox, ui.tr("clientsMark")), cmp);
-  const tools = clientTools(ui, apiA, apiB, {
+  const tools = clientTools(ui, apiA, {
     dir: () => (where.a.root !== "" && where.b.root !== "" && where.a.dir === where.b.dir ? where.a.dir : ""),
     marks: () => marks,
-    go: (side, path, isFile) => void (isFile ? (side === "a" ? colA : colB).goto(path, false) : (side === "a" ? colA : colB).openDir(path)).catch(fail),
     goBoth: (path, isFile) => {
       for (const c of [colA, colB]) void (isFile ? c.goto(path, false) : c.openDir(path)).catch(() => undefined);
     },
   });
-  return h("div", { class: "clients", attrs: { hidden: "" } }, bar, tools.bar, tools.panel, stats, h("div", { class: "clients-cols" }, colA.el, colB.el));
+  // A menu is a button that opens a small list; it closes after a choice or a click elsewhere.
+  const menu = (label: string, ...items: HTMLElement[]): HTMLElement => {
+    const d = h("details", { class: "menu" }, h("summary", { class: "btn", text: `${label} \u25BE` }), h("div", { class: "menu-pop" }, ...items));
+    d.addEventListener("click", (e) => e.target instanceof HTMLButtonElement && d.removeAttribute("open"));
+    return d;
+  };
+  const bar = h(
+    "div",
+    { class: "tool-row clients-bar" },
+    cmp,
+    menu(ui.tr("clientsActions"), same("a"), same("b"), ...tools.buttons),
+    menu(ui.tr("clientsOptions"), h("label", {}, syncBox, ui.tr("clientsSync")), h("label", {}, markBox, ui.tr("clientsMark"))),
+    stats,
+  );
+  ui.host.addEventListener("click", (e) => {
+    for (const d of bar.querySelectorAll("details[open]")) if (!d.contains(e.target as Node)) d.removeAttribute("open");
+  });
+  return h("div", { class: "clients", attrs: { hidden: "" } }, bar, tools.panel, h("div", { class: "clients-cols" }, colA.el, colB.el));
 }

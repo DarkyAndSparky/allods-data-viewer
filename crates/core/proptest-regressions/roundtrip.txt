@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 983b4fdc065ac81eee9a9778165b543a80908c7598125eef6b9ed80ac4b2a04c # shrinks to entries = [GenEntry { name: [97], data: [], method: 0, flags: 0, version_made_by: 0, version_needed: 0, time: 0, date: 0, internal_attributes: 0, external_attributes: 0, extra: [117, 99, 0, 0], comment: [], local_extra: [] }], comment = [], chosen = [], fresh = []

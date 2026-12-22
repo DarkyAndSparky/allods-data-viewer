@@ -3,8 +3,8 @@ import { h } from "./dom";
 const SHOW_MS = 8000;
 const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
-/** Shows a message in the notice bar with a close button; it hides itself after a few seconds. */
-export function showNotice(box: HTMLElement, text: string, closeLabel: string): void {
+/** Shows a message in the notice bar with a close button; it hides itself after a few seconds (unless `sticky`). */
+export function showNotice(box: HTMLElement, text: string, closeLabel: string, sticky = false): void {
   const old = timers.get(box);
   if (old !== undefined) clearTimeout(old);
   const hide = (): void => {
@@ -13,7 +13,8 @@ export function showNotice(box: HTMLElement, text: string, closeLabel: string): 
   };
   box.replaceChildren(h("span", { text }), closeButton(box, closeLabel));
   box.hidden = false;
-  timers.set(box, setTimeout(hide, SHOW_MS));
+  // A message that tells of a problem stays until it is closed.
+  if (!sticky) timers.set(box, setTimeout(hide, SHOW_MS));
 }
 
 /** The ✕ button of a message box: hides the box and empties it. */

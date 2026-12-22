@@ -651,18 +651,20 @@ async fn search(
     blocking(move || s.search_in(&scope, &query, limit).map_err(AppError::from)).await
 }
 
-/// Finds files by part of their text, including `.loc` keys and texts (at most 300 hits).
+/// Finds files by part of their text, including `.loc` keys and texts (300 hits unless `limit` asks for more, at most 20 000).
 #[tauri::command]
 async fn search_text(
     state: State<'_, AppState>,
     query: String,
     scope: Option<String>,
+    limit: Option<usize>,
     side: Option<String>,
 ) -> Result<Vec<TextHitDto>, AppError> {
     let s = state.session(side.as_deref())?;
     let scope = scope.unwrap_or_default();
+    let limit = limit.unwrap_or(300).clamp(1, 20_000);
     blocking(move || {
-        s.search_text_in(&scope, &query, 300)
+        s.search_text_in(&scope, &query, limit)
             .map(|v| {
                 v.into_iter()
                     .map(|h| TextHitDto {
@@ -1303,6 +1305,38 @@ async fn save_as(
     .await
 }
 
+/// The largest text report the app writes.
+const MAX_REPORT: usize = 256 * 1024 * 1024;
+
+/// Writes a text report (a CSV list of differences) made by the page to a file chosen in the save
+/// dialog. Only `.csv` and `.txt` files are written.
+#[tauri::command]
+async fn save_text(dest: String, text: String) -> Result<(), AppError> {
+    blocking(move || {
+        let target = PathBuf::from(&dest);
+        let ext = target
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase());
+        if !target.is_absolute() || !matches!(ext.as_deref(), Some("csv" | "txt")) {
+            return Err(AppError {
+                code: "bad_path",
+                detail: format!("{dest}: the destination must be an absolute .csv or .txt path"),
+            });
+        }
+        if text.len() > MAX_REPORT {
+            return Err(AppError {
+                code: "wrong_kind",
+                detail: "the report is too big".to_string(),
+            });
+        }
+        std::fs::write(&target, text).map_err(|e| AppError {
+            code: "failed",
+            detail: format!("{}: {e}", target.display()),
+        })
+    })
+    .await
+}
+
 /// The largest screenshot the app writes.
 const MAX_SCREENSHOT: usize = 64 * 1024 * 1024;
 
@@ -1361,6 +1395,7 @@ pub fn run() {
             video_audio,
             save_as,
             save_screenshot,
+            save_text,
             census,
             find_kind,
             game_version,

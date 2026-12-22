@@ -332,6 +332,36 @@ pub struct ContentDiff {
     pub remaining: usize,
 }
 
+/// Reads a file given by a grouped path, where `Name.pak` stands for all parts `Name_N.pak`:
+/// the highest part is tried first, then the others, and the plain name last.
+fn read_grouped(s: &Session, full: &str) -> Result<Vec<u8>, SessionError> {
+    let parts: Vec<&str> = full.split('/').collect();
+    let Some(i) = parts.iter().position(|p| is_pak(p)) else {
+        return s.read(full);
+    };
+    let (parent, name, inner) = (parts[..i].join("/"), parts[i], parts[i + 1..].join("/"));
+    let mut names: Vec<String> = s
+        .list(&parent)?
+        .into_iter()
+        .map(|it| it.name)
+        .filter(|n| is_pak(n) && archive_base(n) == name)
+        .collect();
+    names.sort_by(|x, y| y.cmp(x));
+    let mut last = SessionError::Failed(format!("{full}: not found"));
+    for n in names {
+        let target = if inner.is_empty() {
+            join(&parent, &n)
+        } else {
+            join(&join(&parent, &n), &inner)
+        };
+        match s.read(&target) {
+            Ok(d) => return Ok(d),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 /// Reads the files below `vpath` that differ by size or stored checksum, on both sides, and
 /// compares their bytes. The files are taken in path order: the first `offset` are passed over and at
 /// most `limit` are read; `remaining` tells how many come after.
@@ -346,7 +376,7 @@ pub fn content_diff(
     offset: usize,
     limit: usize,
 ) -> Result<ContentDiff, SessionError> {
-    let (da, db) = (a.digest(vpath)?, b.digest(vpath)?);
+    let (da, db) = (a.digest_with(vpath, true)?, b.digest_with(vpath, true)?);
     let mut out = ContentDiff::default();
     let mut seen = 0usize;
     for (path, (size, crc)) in &da {
@@ -365,7 +395,7 @@ pub fn content_diff(
             continue;
         }
         let full = join(vpath, path);
-        match (a.read(&full), b.read(&full)) {
+        match (read_grouped(a, &full), read_grouped(b, &full)) {
             (Ok(x), Ok(y)) => {
                 out.checked += 1;
                 if x == y {
@@ -560,6 +590,25 @@ mod tests {
         assert_eq!((none.checked, none.remaining), (0, 1));
         let past = content_diff(&sa, &sb, "P.pak", 1, 10).expect("content");
         assert_eq!((past.checked, past.remaining), (0, 0));
+    }
+
+    #[test]
+    fn content_check_follows_files_moved_between_parts() {
+        let a = client(&[("P.pak", &[("x.txt", b"same"), ("y.txt", b"old")])], &[]);
+        let b = client(
+            &[
+                ("P.pak", &[("x.txt", b"same")]),
+                ("P_1.pak", &[("y.txt", b"new")]),
+            ],
+            &[],
+        );
+        let (sa, sb) = (
+            Session::open(a.path()).expect("a"),
+            Session::open(b.path()).expect("b"),
+        );
+        let c = content_diff(&sa, &sb, "", 0, 10).expect("content");
+        assert_eq!(c.different, vec!["P.pak/y.txt".to_owned()]);
+        assert_eq!(c.skipped, 0);
     }
 
     #[test]

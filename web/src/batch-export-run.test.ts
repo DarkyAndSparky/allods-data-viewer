@@ -39,17 +39,44 @@ describe("batch export run", () => {
     expect(notice.textContent).toContain("2");
   });
 
-  it("stops at the first error and shows it", async () => {
+  it("goes on after a failed file and reports every count", async () => {
     const saved: { path: string; dest: string }[] = [];
-    const { ui, errors } = fakeUi(saved, "b.bin");
-    const btn = batchExportButton(ui, "x", ["a.bin", "b.bin", "c.bin"]);
+    const { ui, errors, notice } = fakeUi(saved, "b.bin");
+    const btn = batchExportButton(ui, "x", ["a.bin", "b.bin", "c.bin", "bad/name"]);
     btn.click();
     await tick();
     btn.click();
-    await tick();
-    await tick();
-    expect(saved).toHaveLength(1);
+    for (let i = 0; i < 6; i++) await tick();
+    expect(saved.map((x) => x.path)).toEqual(["x/a.bin", "x/c.bin"]);
     expect(errors).toHaveLength(1);
+    expect(notice.textContent).toContain("Saved 2 of 4 files");
+    expect(notice.textContent).toContain("Failed: 1");
+    expect(notice.textContent).toContain("Skipped for an unsafe name: 1");
+  });
+
+  it("does not cut a big folder: every one of 6000 files is written", async () => {
+    const saved: { path: string; dest: string }[] = [];
+    const { ui, notice } = fakeUi(saved);
+    const names = Array.from({ length: 6000 }, (_, i) => `f${i}.bin`);
+    const btn = batchExportButton(ui, "x", names);
+    btn.click();
+    await tick();
+    expect(btn.textContent).toContain("6000");
+    btn.click();
+    for (let i = 0; i < 20 && saved.length < 6000; i++) await tick();
+    expect(saved).toHaveLength(6000);
+    expect(notice.textContent).toContain("Saved 6000 of 6000 files");
+  });
+
+  it("keeps names that differ only in letter case apart", async () => {
+    const saved: { path: string; dest: string }[] = [];
+    const { ui } = fakeUi(saved);
+    const btn = batchExportButton(ui, "x", ["Tex.bin", "tex.bin"]);
+    btn.click();
+    await tick();
+    btn.click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(saved.map((x) => x.dest)).toEqual(["C:\\out\\Tex.bin", "C:\\out\\tex (2).bin"]);
   });
 
   it("writes nothing until the second click confirms", async () => {
