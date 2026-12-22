@@ -38,6 +38,8 @@ export interface Assembly {
   shown: number[];
   textures: Record<number, string>;
   hires: boolean;
+  /** Overlay the effect (glow mask) textures as the emissive layer. */
+  fx: boolean;
 }
 
 /** One row of the diagnostics report (`adv doctor`, the same checks as the CLI). */

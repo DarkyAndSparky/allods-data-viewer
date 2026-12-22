@@ -38,6 +38,9 @@ the p0pmann fork of EditorTools ([REFERENCES.md](REFERENCES.md)) has struct layo
 | 7.0 (client and server) | `7025BD5027724A6D` | `Bin.pak`, server `data/Bin/pack.bin` | yes |
 | 10 (EN) | `D864DAAF84FF613F` | `BaseLoceng_eu.pak` | no |
 | 11.0.12 | `9826C85DC87CC68D` | `BaseLoceng_eu.pak` | no |
+| 1.0.04.22 | `049273DAC63E9749` | `Bin.pak` (stored inflated) | no |
+| 1.1.04.28 | `386140C62DB5CE23` | `Bin.pak` (stored inflated) | no |
+| 2.0 | `9CB2D0F2D5BE0A54` | `BaseLoceng.pak` | no |
 | 15.0.3.23 x64 | `30DC552D6D16BA41E85192E4` | `BaseLocrus_x64.pak` | no |
 | 15.0.3.23 x86 | `ACF95ECB521B5F0BE85192E4` | `BaseLocrus_x86.pak` | no |
 | 17.0 (17.0.01.85) | `CC022E5973040000C60FA437` | `BaseLocall_x64.pak` | no (the fork has 17.0.01.49, another id) |

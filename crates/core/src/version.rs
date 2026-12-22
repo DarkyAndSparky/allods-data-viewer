@@ -22,6 +22,9 @@ use std::io::Read;
 pub enum Family {
     /// Client 1.1.x: `Geometry` 400 bytes, `ModelElement` 112 bytes (see `docs/formats/model-binding.md`).
     Client11,
+    /// Clients 2.0–4.0.x: same `Geometry` head (modelElements at +180) with `ModelElement`
+    /// grown to 128 bytes (linkedElements list added).
+    Client30,
     /// Any other known or unknown client. Readers fall back to the 7.0 record layouts.
     Other,
 }
@@ -53,6 +56,27 @@ pub const KNOWN: &[KnownVersion] = &[
         source: "client release 1.1.00.41: Bin/pack.bin and Profiles/game.version (checked 2026-11-26)",
     },
     KnownVersion {
+        signature: &[0x04, 0x92, 0x73, 0xDA, 0xC6, 0x3E, 0x97, 0x49],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.0.04.22",
+        family: Family::Client11,
+        source: "client 1.0.04.22 Bin/pack.bin (collected by the client campaign 2026-12-22; family guessed from 1.1, validated by bind-coverage)",
+    },
+    KnownVersion {
+        signature: &[0x38, 0x61, 0x40, 0xC6, 0x2D, 0xB5, 0xCE, 0x23],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.1.04.28",
+        family: Family::Client11,
+        source: "client 1.1.04.28 Bin/pack.bin (collected by the client campaign 2026-12-22)",
+    },
+    KnownVersion {
+        signature: &[0x9C, 0xB2, 0xD0, 0xF2, 0xD5, 0xBE, 0x0A, 0x54],
+        layout: Layout::Bits32,
+        client: "Allods Online 2.0",
+        family: Family::Client11,
+        source: "docs/SUPPORTED-VERSIONS.md (2.0 BaseLoceng.pak); bind-coverage validated 2026-12-22",
+    },
+    KnownVersion {
         signature: &[0x58, 0x47, 0xDB, 0x46, 0x93, 0x64, 0x49, 0x3C],
         layout: Layout::Bits32,
         client: "Allods Online 1.1.02.0",
@@ -67,17 +91,24 @@ pub const KNOWN: &[KnownVersion] = &[
         source: EDITOR_TOOLS,
     },
     KnownVersion {
+        signature: &[0x60, 0x93, 0xDA, 0x9A, 0x3A, 0xD3, 0xAF, 0x36],
+        layout: Layout::Bits32,
+        client: "Allods Online 5.0.02",
+        family: Family::Client30,
+        source: "docs/SUPPORTED-VERSIONS.md (5.0); family from V4.0 EditorTools structs, validated by bind-coverage 2026-12-22",
+    },
+    KnownVersion {
         signature: &[0x20, 0x60, 0xB4, 0x0B, 0x8C, 0xBE, 0x5B, 0x8D],
         layout: Layout::Bits32,
         client: "Allods Online 3.0",
-        family: Family::Other,
+        family: Family::Client30,
         source: EDITOR_TOOLS,
     },
     KnownVersion {
         signature: &[0x64, 0x1A, 0xD1, 0xD4, 0x8E, 0x1F, 0xD7, 0xEC],
         layout: Layout::Bits32,
         client: "Allods Online 4.0.02",
-        family: Family::Other,
+        family: Family::Client30,
         source: EDITOR_TOOLS,
     },
     KnownVersion {

@@ -19,6 +19,21 @@ Writes `<folder>/files/` (entries with the ZIP layer removed, the inner zlib lay
 (every central directory field and the local extra field, in archive order). The folder must not exist. Exit code 2 when
 some entry was not written. Zip64 and multi-disk archives are refused.
 
+## `adv dump-record <pack.bin> <name-substring> [--bytes <N>]`
+
+Research helper (added in 0.1.128): finds database records whose name contains the substring
+(case-insensitive) and dumps each record head as hex, followed by every pointer fix that lands
+inside the dumped range with the resource name its value resolves to. `--bytes 0` lists the
+matching records without dumps. Works for 32-bit and V2 databases, packed or inflated.
+
+## `adv bind-coverage <client-folder> [--samples <N>]`
+
+Texture-binding coverage of a client (added in 0.1.128): how many model elements of the client's resource
+database point at a diffuse texture that exists in the client's archives. Prints geometries, elements,
+resolved/total textures and the percentage, then up to `--samples` missing texture names. Works for the
+32-bit database clients (1.x–11, Cloud Pirates); 64-bit V2 clients (15.0+) have no bindings table yet.
+Example: `adv bind-coverage "allods 1.1/allods 1.1.04.28"` → `textures resolved: 47267/47296 (99.9%)`.
+
 ## `adv db visual-item <pack.bin> [--filter <wildcard>]`
 
 Prints `VisualItem` records of a 7.0 database: dress slot (a number), hidden model elements and the texture patches

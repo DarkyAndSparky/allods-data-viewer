@@ -143,6 +143,26 @@ pub enum Command {
         command: GeomCommand,
     },
     /// Inspect resource databases (`pack.bin` and similar, 64-bit V2 layout).
+    /// Research: dump a database record by name substring — record head bytes and every
+    /// pointer fix that lands inside, with the resource names the values resolve to
+    DumpRecord {
+        /// `pack.bin`, packed or inflated
+        file: PathBuf,
+        /// Case-insensitive substring of the resource name
+        name: String,
+        /// How many bytes of the record head to dump
+        #[arg(long, default_value_t = 256)]
+        bytes: usize,
+    },
+    /// Texture-binding coverage of a client folder: model elements of the database vs the
+    /// diffuse texture files that actually exist in its archives
+    BindCoverage {
+        /// Client folder (the one holding `data/Packs` or `Packs`)
+        folder: PathBuf,
+        /// Print up to this many missing texture names
+        #[arg(long, default_value_t = 20)]
+        samples: usize,
+    },
     Db {
         #[command(subcommand)]
         command: DbCommand,
@@ -682,8 +702,22 @@ fn parse_size(s: &str) -> Result<(u32, u32), String> {
 fn load_db(path: &Path) -> Result<(Vec<u8>, Database), String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let limits = Limits::default();
-    let payload = inflate_db(BufReader::new(file), &limits)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    // Some clients (1.0.04.22) store `pack.bin` already inflated; fall back to the raw
+    // bytes when the file is not a zlib stream.
+    let payload = match inflate_db(BufReader::new(&file), &limits) {
+        Ok(raw) => raw,
+        Err(e) => {
+            let mut raw = Vec::new();
+            BufReader::new(&file)
+                .take(limits.max_entry_size + 1)
+                .read_to_end(&mut raw)
+                .map_err(|e2| format!("{}: {e2}", path.display()))?;
+            if raw.len() as u64 > limits.max_entry_size {
+                return Err(format!("{}: {e}; raw file too large", path.display()));
+            }
+            raw
+        }
+    };
     let db = parse_db(&payload, &limits).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((payload, db))
 }
@@ -1754,9 +1788,157 @@ pub fn run(
             warn_skipped(&pak, err);
             Ok(0)
         }
+        Command::DumpRecord { file, name, bytes } => {
+            use adv_session::Session;
+            let limits = Limits::default();
+            let session = Session::open(file.parent().unwrap_or(Path::new("."))).ok();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let payload = adv_core::db::inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            let _ = session;
+            let at = |e: adv_core::Error| format!("{}: {e}", file.display());
+            // 32-bit first, then the V2 reader; both share the fixes+names shape
+            let (files, data_range, fix_list) = match adv_core::db32::parse(&payload, &limits) {
+                Ok(db) => {
+                    let fx =
+                        adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(at)?;
+                    let files: Vec<(u64, String)> =
+                        db.files.iter().map(|f| (f.db_id, f.name.clone())).collect();
+                    (files, db.data.clone(), fx)
+                }
+                Err(_e32) => {
+                    let db = adv_core::db::parse_db(&payload, &limits).map_err(at)?;
+                    let fx =
+                        adv_core::fixes::parse_fixes(&payload, db.data.end, &limits).map_err(at)?;
+                    let files: Vec<(u64, String)> =
+                        db.files.iter().map(|f| (f.db_id, f.name.clone())).collect();
+                    (files, db.data.clone(), fx)
+                }
+            };
+            let data_start = data_range.start as u64;
+            let lower = name.to_ascii_lowercase();
+            let mut hits = 0;
+            for (db_id, fname) in &files {
+                if !fname.to_ascii_lowercase().contains(&lower) {
+                    continue;
+                }
+                hits += 1;
+                if bytes == 0 {
+                    say!(out, "{fname} @ db_id={db_id}");
+                    continue;
+                }
+                say!(
+                    out,
+                    "{fname} @ db_id={db_id} (payload {})",
+                    data_start + db_id
+                );
+                let begin = (data_start + db_id) as usize;
+                let end = (begin + bytes).min(payload.len());
+                for row in (begin..end).step_by(16) {
+                    let hex: String = payload[row..(row + 16).min(end)]
+                        .iter()
+                        .map(|b| format!("{b:02x} "))
+                        .collect();
+                    say!(out, "  {:08x}: {}", row, hex);
+                }
+                // PackFix.offset is relative to the data-image start (binding.rs keys
+                // FixIndex with root db_id + field offset), so filter in that space.
+                for f in &fix_list {
+                    if f.offset >= *db_id && f.offset < db_id + bytes as u64 {
+                        let resolved = files
+                            .iter()
+                            .find(|(id, _)| *id == f.value as u64)
+                            .map(|(_, n)| n.as_str())
+                            .unwrap_or("");
+                        say!(
+                            out,
+                            "  fix@+{} tag={} value={} {}{}",
+                            f.offset - *db_id,
+                            f.tag,
+                            f.value,
+                            resolved,
+                            if resolved.is_empty() {
+                                format!(" -> payload+{}", data_start + f.value as u64)
+                            } else {
+                                String::new()
+                            }
+                        );
+                    }
+                }
+                if hits >= 12 {
+                    say!(out, "... (12 records shown, refine --name)");
+                    break;
+                }
+            }
+            if hits == 0 {
+                say!(out, "no records match '{name}'");
+            }
+            Ok(0)
+        }
+        Command::BindCoverage { folder, samples } => {
+            use adv_session::Session;
+            let session =
+                Session::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+            match session.bind_coverage() {
+                Some(c) => {
+                    let pct = if c.elements_with_diffuse() == 0 {
+                        100.0
+                    } else {
+                        100.0 * c.textures_resolved as f64 / c.elements_with_diffuse() as f64
+                    };
+                    say!(
+                        out,
+                        "geometries: {}
+elements: {} ({} without diffuse)
+textures resolved: {}/{} ({pct:.1}%)
+missing samples:",
+                        c.geometries,
+                        c.elements,
+                        c.elements_no_diffuse,
+                        c.textures_resolved,
+                        c.elements_with_diffuse()
+                    );
+                    for m in c.missing_samples.iter().take(samples) {
+                        say!(out, "  {m}");
+                    }
+                    Ok(0)
+                }
+                None => Err(format!(
+                    "{}: the client database has no model bindings (32-bit clients 1.x-11 only)",
+                    folder.display()
+                )),
+            }
+        }
         Command::Db {
             command: DbCommand::Info { file },
         } => {
+            let limits = Limits::default();
+            let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            // 32-bit databases (clients 1.x through 11, Cloud Pirates) and 64-bit V2 ones
+            // (17.0) get their own summaries; some clients store pack.bin inflated.
+            let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
+            if adv_core::db::probe_layout(&payload) == adv_core::db::Layout::Bits32 {
+                let at = |e: adv_core::Error| format!("{}: {e}", file.display());
+                let db = adv_core::db32::parse(&payload, &limits).map_err(at)?;
+                let id = adv_core::version::identify(&payload);
+                let sig = id
+                    .as_ref()
+                    .map(|i| adv_core::version::hex(&i.signature))
+                    .unwrap_or_else(|| "unknown".to_owned());
+                let client = id
+                    .as_ref()
+                    .and_then(|i| i.known.map(|k| k.client))
+                    .unwrap_or("unknown client");
+                say!(out, "Layout: 32-bit; version id {sig}; client: {client}");
+                say!(out, "Inflated size: {} bytes", payload.len());
+                say!(out, "Named resources: {}", db.files.len());
+                say!(out, "Data image: {} bytes", db.data.end - db.data.start);
+                say!(
+                    out,
+                    "Version id family: {}",
+                    if db.is_7_0 { "7.0" } else { "older" }
+                );
+                return Ok(0);
+            }
             let (payload, db) = load_db(&file)?;
             let hex: String = db.version.iter().map(|b| format!("{b:02X}")).collect();
             say!(out, "Version buffer: {hex}");

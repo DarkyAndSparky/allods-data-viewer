@@ -112,6 +112,57 @@ fn read_flag(block: &[u8], at: usize) -> Result<bool> {
 ///
 /// # Errors
 /// Returns an error when the 84-byte record does not fit in `block`, or when a flag byte is not 0 or 1.
+/// Parses the `CommonMaterialParams` record of the **1.1 family** (`V1_1_02_0`, 40 bytes
+/// record-relative after the 24-byte object header that the C# offsets include):
+/// `+24` vertexBakedLight, `+25` useMaskColor, `+28` specularColorModifier, `+32` selfillum,
+/// `+36` envSpecularTexture, `+44` envReflectionTexture, `+52` effectMaskTexture,
+/// `+60` contourColorModifier.
+///
+/// # Errors
+///
+/// Fails when the record runs past the data block.
+pub fn parse_common_material_v11(
+    block: &[u8],
+    fixes: &FixIndex,
+    at: u64,
+) -> Result<CommonMaterialParams> {
+    let base = usize::try_from(at).map_err(|_| Error::format("material offset is too large"))?;
+    if base
+        .checked_add(COMMON_MATERIAL_SIZE_V11)
+        .is_none_or(|end| end > block.len())
+    {
+        return Err(Error::format(
+            "common material record runs past the data block",
+        ));
+    }
+    let field = |off: usize| at + off as u64;
+    Ok(CommonMaterialParams {
+        bump_texture: None,
+        color: read_u32(block, base + 28)?,
+        contour_color_modifier: read_u32(block, base + 60)?,
+        effect_mask_texture: pointer_at(fixes, field(52)),
+        env_reflection_texture: pointer_at(fixes, field(44)),
+        env_specular_texture: pointer_at(fixes, field(36)),
+        shininess: 0.0,
+        specular_color_modifier: read_u32(block, base + 28)?,
+        specular_intensity: 0.0,
+        bump_disabled: false,
+        selfillum: read_flag(block, base + 32)?,
+        use_env_contour_color_factor: false,
+        use_env_specular_color_factor: false,
+        use_mask_color: read_flag(block, base + 25)?,
+        vertex_baked_light: read_flag(block, base + 24)?,
+    })
+}
+
+const COMMON_MATERIAL_SIZE_V11: usize = 64;
+
+/// Parses the `CommonMaterialParams` record of the database (7.0 offsets, 84 bytes).
+///
+/// `block` is the pack data block. `fixes` must be the pointer-fix index of the same pack.
+///
+/// # Errors
+/// Returns an error when the 84-byte record does not fit in `block`, or when a flag byte is not 0 or 1.
 pub fn parse_common_material(
     block: &[u8],
     fixes: &FixIndex,

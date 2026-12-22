@@ -27,27 +27,30 @@ document and not rechecked in this pass.
 
 ## 2. Clients the maintainer has
 
-Folders in `Downloads\allodsclients` (screenshot 2026-12-05); coverage is taken from
+Folders in `Downloadsllodsclients` (inventory refreshed 2026-12-22 for the client-campaign pass); coverage is taken from
 [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md) and [CLIENTS.md](CLIENTS.md) and is `unchecked` until the detailed pass.
+Most top-level folders hold several builds in subfolders; the campaign runs them one at a time.
 
-| Folder | Version | In the documents |
+| Folder | Versions inside | In the documents |
 |---|---|---|
-| `10 eng` | 10.0 (English) | `pack.bin` 10.0 mentioned in the old roadmap; no client row |
-| `allods 1.0.2` | 1.0.02 | version read, `Bank.bsb` (0.1.93); database not checked |
-| `allods 1.1` | 1.1.00.41 | checked 2026-11-26 |
-| `Allods 2.0` | 2.0 | one mention (`.loc` samples); no row |
-| `allods 3.0` | 3.0 | no row |
-| `allods 5.0` | 5.0.02.55.4 | `client.version`, sound banks (0.1.93); database not checked |
-| `allods 7.0` | 7.0 | Cloud Pirates family; 7.0 column |
-| `allods 11.0.12` | 11.0.12 | row without data ("unknown") |
-| `allods 15.0.3.23` | 15.0 | x64 database, partial |
-| `allods 17.0` | 17.0 | version id in `SUPPORTED-VERSIONS.md`; no layouts for this build |
-| `allods 18.0.0.17` | 18.0 | current client; builds 1139, 1147, 1148 |
-| `allods 9.0.01.89 FR` | 9.0 (French) | sound scanned 2026-12-14 (STATUS 3.1 note) |
-| `allods 16.0.01.78.2 FR` | 16.0 (French) | sound scanned 2026-12-14 (STATUS 3.1 note) |
-| `allods warp (19-02-2020)` | Warp | separate game; no `.xdb` |
-| `CloudPirates`, `CloudPirates 1.5` | 7.0 | 1.5 and 1.7 in `CLIENTS.md` |
-| `Editor`, `Helper` | map editor, dev kit | rows in `CLIENTS.md` |
+| `allods 1.0` | 1.0.00.0, 1.0.03.19, 1.0.03.26.2, 1.0.04.22 | 1.0 read (`Bank.bsb`, 0.1.93); database not checked |
+| `allods 1.1` | 1.1.00.3; plus `AO SRV DOKER 1.1.02`, `Allods_Server 1.1`, `Helper` | checked 2026-11-26 |
+| `Allods 2.0` | 2.0.4.49 EN, 2.0.6.42 EN, 2.0.6.65 EN | CELT 0.6.1 banks verified (0.1.128, `Chargen`/`Interface`) |
+| `allods 3.0` | 3.0.0.39, 3.0.00.89 arabic, 3.0.2.33 DE; plus `Allods-Online-3.0-Server` | server-pak CD-tail quirk documented |
+| `allods 4.0` | 4.0.2.42 | roundtrip campaign 1490/1490 byte-identical |
+| `allods 5.0` | 5.0.2.55 | `client.version`, sound banks (0.1.93); database not checked |
+| `allods 7.0` | 7.0.0.73 EN, Allods 7.0.0.76 Revelation; plus `SERVER 7.0` | Cloud Pirates family; 7.0 column |
+| `allods 8.0` | 8.0.0.61, 8.0.1.41 | no row yet |
+| `allods 9.0` | 9.0.0.48, 9.0.01.89 FR | sound scanned 2026-12-14 (STATUS 3.1 note) |
+| `allods 10` | 10.0.0.40 EN | `pack.bin` 10.0 mentioned in the old roadmap; no client row |
+| `allods 11` | 11.0.12 EN | row without data ("unknown") |
+| `allods 15.0.3.23` | 15.0.3.23 | x64 database, partial |
+| `allods 16.0.01.78.2 FR` | 16.0.01.78.2 FR | sound scanned 2026-12-14 (STATUS 3.1 note) |
+| `allods 17.0` | 17.0.1.85 | version id in `SUPPORTED-VERSIONS.md`; no layouts for this build |
+| `allods 18.0` | 18.0.0.17, 18.0.0.29 | current client; builds 1139, 1147, 1148 |
+| `allods warp (19-02-2020)` | Warp private server | `Packs`, `Profiles`; separate game, no `.xdb` |
+| `Cloud pirates` | 1.1.4.11, 1.1.5.32, 1.1.7.7, Пираты Штурм небес ПТС 1.2.3.0 | CP family rows in `CLIENTS.md` |
+| `Editor`, `Helper` | map editor, dev kit (`LocKit`, `PDB`, `168362.rev`) | rows in `CLIENTS.md` |
 
 ## 3. Sound bank codec modes
 

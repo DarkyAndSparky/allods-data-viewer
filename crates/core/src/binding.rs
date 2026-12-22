@@ -41,6 +41,18 @@ pub struct ElementLayout {
 }
 
 impl ElementLayout {
+    /// Clients 2.0–4.0.x (`V3_0`/`V4_0` structs): the 1.1 field offsets with `ModelElement`
+    /// grown to 128 bytes by the `linkedElements` list.
+    pub const CLIENT_3_0: Self = Self {
+        elements_at: 180,
+        element_size: 128,
+        name_at: 20,
+        lods_at: 96,
+        lod_fields: [16, 12, 8, 4],
+        diffuse_at: 84,
+        params_at: Some(80),
+    };
+
     /// Client 7.0 (`V7_0_00_76` structs): element 120 bytes.
     pub const V7_0: Self = Self {
         elements_at: 228,
@@ -62,7 +74,7 @@ impl ElementLayout {
         lods_at: 96,
         lod_fields: [16, 12, 8, 4],
         diffuse_at: 84,
-        params_at: None,
+        params_at: Some(80),
     };
 
     /// The layout for a database of the given family; unknown families use 7.0.
@@ -70,6 +82,7 @@ impl ElementLayout {
     pub fn for_family(family: crate::version::Family) -> Self {
         match family {
             crate::version::Family::Client11 => Self::CLIENT_1_1,
+            crate::version::Family::Client30 => Self::CLIENT_3_0,
             crate::version::Family::Other => Self::V7_0,
         }
     }
@@ -239,7 +252,11 @@ pub fn read_geometry_with(
             && let Some(p) = fixes.get(e + params_at)
             && p.tag == 0
             && let Some(block) = payload.get(db.data.clone())
-            && let Ok(m) = crate::material::parse_common_material(block, fixes, u64::from(p.value))
+            && let Ok(m) = if layout.params_at == Some(80) {
+                crate::material::parse_common_material_v11(block, fixes, u64::from(p.value))
+            } else {
+                crate::material::parse_common_material(block, fixes, u64::from(p.value))
+            }
         {
             let name = |v: Option<u32>| {
                 v.and_then(|id| names.get(&u64::from(id)))
@@ -542,5 +559,81 @@ mod tests {
         let all = all_geometries(&db, &d, &fixes, &Limits::default()).unwrap();
         let e = &all["a/b.(geometry).xdb"][0];
         assert_eq!((e.index_end, e.diffuse.clone()), (0, None));
+    }
+}
+
+#[cfg(test)]
+mod probe_params {
+    //! One-off probe (ignored): element material params of a real 1.1 model.
+    use super::*;
+    use crate::fixes;
+    use std::io::Read;
+
+    #[test]
+    #[ignore]
+    fn params_of_real_model() {
+        let path = std::env::var("PROBE_PACK")
+            .unwrap_or_else(|_| "C:/Users/DarkyAndSparky/Downloads/BUILDS/adv-output/run-clients-2026-12/1.1.04.28-bin/Bin/pack.bin".to_owned());
+        let raw = std::fs::read(path).expect("read");
+        let limits = Limits::default();
+        let payload = if raw.starts_with(&[0x78]) {
+            let mut out = Vec::new();
+            flate2::read::ZlibDecoder::new(raw.as_slice())
+                .take(limits.max_entry_size + 1)
+                .read_to_end(&mut out)
+                .expect("inflate");
+            out
+        } else {
+            raw
+        };
+        let db = crate::db32::parse(&payload, &limits).expect("db");
+        let fx = fixes::parse_fixes(&payload, db.data.end, &limits).expect("fixes");
+        let index = FixIndex::new(&fx);
+        let names: std::collections::HashMap<u64, &str> = db
+            .files
+            .iter()
+            .map(|f| (f.db_id, f.name.as_str()))
+            .collect();
+        let layout = ElementLayout::for_family(crate::version::Family::Client11);
+        let mut shown = 0;
+        for f in &db.files {
+            if !f.name.ends_with("(Geometry).xdb") {
+                continue;
+            }
+            if let Ok(list) = read_geometry_with(&layout, &db, &payload, &index, &names, f.db_id)
+                && !list.is_empty()
+            {
+                // raw bytes at the element 0 `+80` pointer target: the candidate params record
+                if let Some(base) = index.get(f.db_id + 180).map(|x| x.value as u64)
+                    && let Some(efix) = index.get(base + 80)
+                {
+                    let start = (db.data.start as u64 + u64::from(efix.value)) as usize;
+                    if (start as u64) + 96 <= payload.len() as u64 {
+                        let hex: String = payload[start..start + 96]
+                            .iter()
+                            .map(|b| format!("{b:02x} "))
+                            .collect();
+                        eprintln!("{} elem0 params@{}: {}", f.name, efix.value, hex);
+                    }
+                }
+                for e in &list {
+                    if let Some(p) = &e.params
+                        && p.effect_mask.as_deref().is_some_and(|n| !n.is_empty())
+                    {
+                        eprintln!(
+                            "{} [{}]: effect={:?}",
+                            f.name,
+                            e.name,
+                            p.effect_mask.as_deref().unwrap_or("")
+                        );
+                        shown += 1;
+                    }
+                }
+            }
+            if shown > 6 {
+                break;
+            }
+        }
+        eprintln!("params shown: {shown}");
     }
 }

@@ -315,6 +315,63 @@ type TextureSizes = HashMap<String, (u32, u32)>;
 type TextureIndex = HashMap<String, Vec<(PathBuf, String)>>;
 type ModelBindings = HashMap<String, Vec<adv_core::binding::ElementBinding>>;
 
+/// Texture-binding coverage of one client; see [`Session::bind_coverage`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BindCoverage {
+    /// Geometry resources with element bindings in the database.
+    pub geometries: usize,
+    /// Model elements over all those geometries.
+    pub elements: usize,
+    /// Elements whose diffuse texture name is absent in the record.
+    pub elements_no_diffuse: usize,
+    /// Elements whose diffuse texture file exists in the client's archives.
+    pub textures_resolved: usize,
+    /// Elements whose diffuse texture file was not found (name, up to [`MAX_MISSING`]).
+    pub textures_missing: usize,
+    /// First few missing texture names (lower-case, as the database spells them).
+    pub missing_samples: Vec<String>,
+}
+
+impl BindCoverage {
+    /// Elements that carry a diffuse texture name (resolved and missing together).
+    #[must_use]
+    pub fn elements_with_diffuse(&self) -> usize {
+        self.textures_resolved + self.textures_missing
+    }
+}
+
+/// How many missing names [`BindCoverage`] keeps as samples.
+pub const MAX_MISSING: usize = 20;
+
+/// Counts the coverage over the bindings map, asking `probe` whether a texture resource
+/// name (lower-case, `.xdb`) exists in the client's archives.
+fn coverage_from(map: &ModelBindings, probe: &dyn Fn(&str) -> bool) -> BindCoverage {
+    let mut out = BindCoverage::default();
+    for elements in map.values() {
+        if !elements.is_empty() {
+            out.geometries += 1;
+        }
+        for e in elements {
+            out.elements += 1;
+            let Some(diffuse) = &e.diffuse else {
+                out.elements_no_diffuse += 1;
+                continue;
+            };
+            let stem = diffuse.strip_suffix(".(texture).xdb");
+            let want = stem.map(|s| format!("{s}.(texture).bin"));
+            if want.as_deref().is_some_and(probe) {
+                out.textures_resolved += 1;
+            } else {
+                out.textures_missing += 1;
+                if out.missing_samples.len() < MAX_MISSING {
+                    out.missing_samples.push(diffuse.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// One part of a model as the assembly panel lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartInfo {
@@ -337,6 +394,9 @@ pub struct Assembly {
     pub textures: HashMap<usize, String>,
     /// Use the sharp level of a texture when there is one.
     pub hires: bool,
+    /// Overlay the effect textures (`*FX` glow masks from the material params) as the
+    /// emissive layer of the export. On by default; the viewer exposes a switch.
+    pub fx: bool,
 }
 
 /// An opened data folder or single archive.
@@ -1351,13 +1411,19 @@ impl Session {
         if let Some(plain) = stem.strip_suffix(".(Texture)") {
             names.push(format!("{plain}.hi.(Texture).bin"));
         }
-        let other: Vec<String> = names
+        let mut other: Vec<String> = names
             .iter()
             .filter_map(|n| {
                 let (pak, inner) = n.split_once(".pak/")?;
                 Some(format!("{pak}.h.pak/{inner}"))
             })
             .collect();
+        // 4.0+ keeps the sharp textures in `<X>.HiRes.pak` sidecars (e.g. `Creatures.HiRes.pak`)
+        for n in &names {
+            if let Some((pak, inner)) = n.split_once(".pak/") {
+                other.push(format!("{pak}.HiRes.pak/{inner}"));
+            }
+        }
         names
             .into_iter()
             .chain(other)
@@ -1471,7 +1537,7 @@ impl Session {
         assembly: &Assembly,
     ) -> Result<Vec<u8>, SessionError> {
         let data = self.read(vpath)?;
-        let (elements, _) = self.bindings_of(vpath)?;
+        let (elements, fx_prefix) = self.bindings_of(vpath)?;
         let parts_info = self.model_parts(vpath)?;
         let mut cache: HashMap<String, Option<Vec<u8>>> = HashMap::new();
         let mut parts = Vec::new();
@@ -1498,10 +1564,27 @@ impl Session {
                     })
                     .clone()
             });
+            let fx_png = if assembly.fx {
+                e.params.as_ref().and_then(|p| p.effect_mask.as_deref())
+            } else {
+                None
+            }
+            .and_then(|name| {
+                let stem = name.strip_suffix(".(texture).xdb")?;
+                let path = self.texture_vpath(&fx_prefix, stem);
+                cache
+                    .entry(path.clone())
+                    .or_insert_with(|| match self.preview(&path, Options::default()).ok()? {
+                        Preview::Image { png, .. } if png.len() <= MAX_TEXTURE_PNG => Some(png),
+                        _ => None,
+                    })
+                    .clone()
+            });
             parts.push(adv_core::geometry::MeshPart {
                 index_begin: e.index_begin,
                 index_end: e.index_end,
                 png,
+                fx_png,
             });
         }
         let clip_data = match clip {
@@ -1624,6 +1707,21 @@ impl Session {
         let name = clip.rsplit('/').next().unwrap_or(clip);
         preview::mesh_glb_animated(&data, &clip_data, name, &self.limits)
             .map_err(|e| SessionError::Failed(format!("{clip}: {e}")))
+    }
+
+    /// Texture-binding coverage of the client: how many model elements of the resource
+    /// database point at a diffuse texture that exists in the client's archives. `None` when
+    /// the database has no model bindings (64-bit V2 layouts of 15.0+ are not bound yet).
+    ///
+    /// The element textures are looked up by the database name (lower-case, `.xdb` to `.bin`)
+    /// in the index of every archive of the folder — the same lookup the textured GLB export
+    /// uses.
+    pub fn bind_coverage(&self) -> Option<BindCoverage> {
+        drop(self.texture_db("pack", "Bin/pack.bin"));
+        let map = self.bindings.lock().ok()?.clone()?;
+        let index = self.texture_index();
+        let probe = |name: &str| index.contains_key(name);
+        Some(coverage_from(&map, &probe))
     }
 
     /// Element bindings of a model from the resource database (7.0 packs only) and the part of
@@ -1776,6 +1874,7 @@ impl Session {
                     index_begin: a,
                     index_end: z,
                     png: Some(png.clone()),
+                    fx_png: None,
                 });
             }
         } else {
@@ -1803,6 +1902,7 @@ impl Session {
                     index_begin: e.index_begin,
                     index_end: e.index_end,
                     png,
+                    fx_png: None,
                 });
             }
         }
@@ -3211,5 +3311,48 @@ mod tests {
         );
         let s = Session::open(dir.path()).expect("open");
         assert_eq!(s.texture_db_size("M.pak/Maps/X/a.(Texture).bin"), None);
+    }
+}
+
+#[cfg(test)]
+mod bind_coverage_tests {
+    use super::*;
+    use adv_core::binding::ElementBinding;
+
+    fn element(diffuse: Option<&str>) -> ElementBinding {
+        ElementBinding {
+            name: "body_0".into(),
+            index_begin: 0,
+            index_end: 3,
+            vertex_begin: 0,
+            vertex_end: 4,
+            diffuse: diffuse.map(str::to_owned),
+            params: None,
+        }
+    }
+
+    #[test]
+    fn coverage_counts_resolved_and_missing() {
+        let mut map = ModelBindings::new();
+        map.insert(
+            "a/hero.(geometry).xdb".into(),
+            vec![
+                element(Some("a/hero_body.(texture).xdb")),
+                element(Some("a/missing.(texture).xdb")),
+                element(None),
+            ],
+        );
+        map.insert("b/empty.(geometry).xdb".into(), vec![]);
+        let probe = |name: &str| name.contains("hero_body");
+        let c = coverage_from(&map, &probe);
+        assert_eq!(c.geometries, 1);
+        assert_eq!(c.elements, 3);
+        assert_eq!(c.elements_no_diffuse, 1);
+        assert_eq!(c.textures_resolved, 1);
+        assert_eq!(c.textures_missing, 1);
+        assert_eq!(
+            c.missing_samples,
+            vec!["a/missing.(texture).xdb".to_owned()]
+        );
     }
 }

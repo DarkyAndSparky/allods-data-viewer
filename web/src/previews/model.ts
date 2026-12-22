@@ -15,7 +15,7 @@ export interface ModelUi {
   /** Opens the "Parts and textures" panel; reports every change as a full assembly state. */
   partsPanel(
     path: string,
-    changed: (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean }) => void,
+    changed: (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean; fx: boolean }) => void,
   ): HTMLElement;
 }
 
@@ -39,7 +39,7 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
   const loop = h("input", { attrs: { type: "checkbox", id: "animLoop", checked: "" } });
   let paused = false;
   /** The choice made in the parts panel; null until the panel is opened. */
-  let assembly: { shown: Set<number>; textures: Map<number, string>; hires: boolean } | null = null;
+  let assembly: { shown: Set<number>; textures: Map<number, string>; hires: boolean; fx: boolean } | null = null;
   /** Shows the model the way the two switches ask: plain mesh, textured, animated, or both. */
   const refresh = async (): Promise<void> => {
     paused = false;
@@ -59,6 +59,7 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
               shown: [...assembly.shown].sort((a, b) => a - b),
               textures: Object.fromEntries(assembly.textures),
               hires: assembly.hires,
+              fx: assembly.fx,
             })
           : await api.texturedGlb(path, clip, texSelect.value === "" ? null : texSelect.value)
         : await api.animatedGlb(path, clip ?? "");
@@ -84,7 +85,7 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
     void refresh();
   });
   bar.append(h("label", {}, tex, ui.tr("texApply")));
-  const onParts = (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean }): void => {
+  const onParts = (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean; fx: boolean }): void => {
     assembly = state;
     if (!tex.checked) tex.checked = true;
     void refresh();
@@ -140,7 +141,7 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
 export function partsPanel(
   ui: ModelUi,
   path: string,
-  changed: (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean }) => void,
+  changed: (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean; fx: boolean }) => void,
 ): HTMLElement {
   const api = ui.api;
   const box = h("details", { class: "parts" }, h("summary", { text: ui.tr("partsTitle") })) as HTMLDetailsElement;
@@ -164,6 +165,7 @@ export function partsPanel(
         shown: new Set(parts.filter((p) => p.shown).map((p) => p.index)),
         textures: new Map<number, string>(),
         hires: true,
+        fx: true,
       };
       const options = await ui.siblingTextures(path);
       const boxes: HTMLInputElement[] = [];
@@ -204,8 +206,14 @@ export function partsPanel(
       const none = h("button", { class: "btn", text: ui.tr("partsNothing"), attrs: { type: "button" } });
       all.addEventListener("click", () => setAll(true));
       none.addEventListener("click", () => setAll(false));
+      const fxs = h("input", { attrs: { type: "checkbox" } });
+      fxs.checked = true;
+      fxs.addEventListener("change", () => {
+        state.fx = fxs.checked;
+        changed(state);
+      });
       box.append(
-        h("div", { class: "toolbar" }, h("label", {}, hires, ui.tr("partsHires")), all, none),
+        h("div", { class: "toolbar" }, h("label", {}, hires, ui.tr("partsHires")), h("label", {}, fxs, ui.tr("partsFx")), all, none),
         h("div", { class: "partlist" }, ...rows),
       );
       changed(state);

@@ -236,3 +236,14 @@ Block 6 lists 25 packs. Pack 9 is `Characters.pak` and pack 10 `Characters.h.pak
 9993 items present in both by name: the `TexturePatch` reference agrees for 9965, the hidden elements for 9501. The rest
 may be changes between the versions (not checked). Slot numbers pair with the names in `dress70::slot_name`.
 `TexturePatch` rectangles are `x1, y1, x2, y2` in 0..1 in the `.xdb`; the record stores `x1, x2, y1, y2`.
+
+
+## Databases stored without the zlib layer (client campaign 2026-12-22)
+
+Client 1.0.04.22 and 1.1.04.28 store `Bin/pack.bin` **already inflated** (88 and 124 MB of
+plain 32-bit-layout bytes, no zlib stream). The readers fall back to the raw bytes when the
+file is not zlib (`adv db info` prints a 32-bit summary for such files). Database version ids
+collected in the campaign and added to `version.rs`: `049273DAC63E9749` (1.0.04.22),
+`386140C62DB5CE23` (1.1.04.28), `9CB2D0F2D5BE0A54` (2.0, from docs/SUPPORTED-VERSIONS.md).
+The texture-binding coverage measured on these clients is in
+[formats/model-binding.md](model-binding.md).

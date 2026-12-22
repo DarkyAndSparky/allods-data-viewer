@@ -36,6 +36,9 @@ pub struct MeshPart {
     pub index_end: u32,
     /// PNG picture used as the base colour, when the part has a texture.
     pub png: Option<Vec<u8>>,
+    /// PNG picture of the effect overlay (glow mask from the material params), exported as
+    /// the glTF emissive texture. `None` unless the caller resolved an effect mask.
+    pub fx_png: Option<Vec<u8>>,
 }
 
 #[derive(Default)]
@@ -517,8 +520,42 @@ impl Geometry {
                     images.push_str(&format!(r#"{{"bufferView":{view_n},"mimeType":"image/png"}}"#));
                     let n = pictures.len();
                     textures.push_str(&format!(r#"{{"sampler":0,"source":{n}}}"#));
+                    // The effect overlay (material params `effectMask`) maps to the glTF
+                    // emissive texture: viewers render it as an unlit glow on top of the
+                    // base colour, which matches how the game draws `*FX` textures.
+                    let emissive = p.fx_png.as_deref().map(|fx| {
+                        while !bin.len().is_multiple_of(4) {
+                            bin.push(0);
+                        }
+                        let off = bin.len();
+                        bin.extend_from_slice(fx);
+                        out.views.push_str(&format!(
+                            r#",{{"buffer":0,"byteOffset":{off},"byteLength":{}}}"#,
+                            fx.len()
+                        ));
+                        if !images.is_empty() {
+                            images.push(',');
+                            textures.push(',');
+                        }
+                        let fx_view = view_n + 1;
+                        let fx_src = pictures.len() + 1;
+                        images.push_str(&format!(
+                            r#"{{"bufferView":{fx_view},"mimeType":"image/png"}}"#
+                        ));
+                        textures.push_str(&format!(
+                            r#",{{"sampler":0,"source":{fx_src}}}"#
+                        ));
+                        view_n += 2;
+                        pictures.push(fx);
+                        let fx_idx = pictures.len() - 1;
+                        r#","emissiveTexture":{{"index":{fx_idx}}},"emissiveFactor":[1,1,1]"#.replace(
+                            "{fx_idx}",
+                            &fx_idx.to_string(),
+                        )
+                    });
                     materials.push_str(&format!(
-                        r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":{n}}},"metallicFactor":0,"roughnessFactor":1}},"doubleSided":true}}"#
+                        r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":{n}}},"metallicFactor":0,"roughnessFactor":1}},"doubleSided":true{}}}"#,
+                        emissive.as_deref().unwrap_or("")
                     ));
                     view_n += 1;
                     pictures.push(png);
@@ -914,6 +951,7 @@ mod tests {
             index_begin: a,
             index_end: z,
             png: p.cloned(),
+            fx_png: None,
         };
         let parts = [part(0, 3, Some(&png)), part(3, 6, Some(&png))];
         let glb = quad().to_glb_textured(&parts, None).expect("glb");
@@ -941,11 +979,13 @@ mod tests {
                 index_begin: 0,
                 index_end: 3,
                 png: Some(png),
+                fx_png: None,
             },
             MeshPart {
                 index_begin: 3,
                 index_end: 6,
                 png: None,
+                fx_png: None,
             },
         ];
         let json = glb_json(&quad().to_glb_textured(&parts, None).expect("glb"));
@@ -959,6 +999,7 @@ mod tests {
             index_begin: 0,
             index_end: 3,
             png: None,
+            fx_png: None,
         }];
         let json = glb_json(&quad().to_glb_textured(&none, None).expect("glb"));
         assert!(
@@ -974,17 +1015,38 @@ mod tests {
                 index_begin: 4,
                 index_end: 99,
                 png: None,
+                fx_png: None,
             },
             MeshPart {
                 index_begin: 3,
                 index_end: 3,
                 png: None,
+                fx_png: None,
             },
         ];
         let glb = quad().to_glb_textured(&bad, None).expect("glb");
         let json = glb_json(&glb);
         assert_eq!(json.matches(r#""indices":"#).count(), 1, "{json}");
         assert!(!json.contains("materials"), "{json}");
+    }
+
+    /// A part with an effect overlay gains a second texture and an emissive material.
+    #[test]
+    fn fx_overlay_becomes_emissive_texture() {
+        let base = vec![0x89, b'P', b'N', b'G', 1, 2, 3, 4];
+        let fx = vec![0x89, b'P', b'N', b'G', 5, 6, 7, 8];
+        let parts = [MeshPart {
+            index_begin: 0,
+            index_end: 3,
+            png: Some(base.clone()),
+            fx_png: Some(fx.clone()),
+        }];
+        let glb = quad().to_glb_textured(&parts, None).expect("glb");
+        let json = glb_json(&glb);
+        assert!(json.contains("emissiveTexture"), "{json}");
+        assert!(json.contains("emissiveFactor"), "{json}");
+        // two images: the base colour and the effect overlay
+        assert_eq!(json.matches(r#""mimeType":"image/png""#).count(), 2);
     }
 
     #[test]

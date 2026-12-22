@@ -50,3 +50,14 @@ Earlier `<params>`-only scans dropped the rootMaterial blocks and are superseded
 
 - Scalar and flag fields: read at the offsets above; constant across the oracle set.
 - Per-element materials (`modelElements[].material`, a 40-byte wrapper with `diffuseTexture` at +8 and `params` at +16): the `params` pointer leads to the same 84-byte record and decodes with `parse_common_material` (checked on `Warlock`, see [model-binding.md](model-binding.md)); the scalar fields are still not an independent check.
+
+
+## Other database families
+
+The offsets above are those of the 7.0 family. Clients 1.1 and 2.0 keep a `params` pointer in
+their element records too (1.1: element `+80`, documented in [model-binding.md](model-binding.md)),
+but their `CommonMaterialParams` record layout is **not derived yet**: reading a 1.1 record with
+the 7.0 offsets returns empty texture fields (probe of 2026-12-22 on `Mirianna`,
+`ElfArchitect`, `DracoPet`, `Yasker`, client 1.1.04.28). The effect textures of worn pieces
+(the `*FX.(Texture)` pairs, e.g. `AidenusBodyFX`) are referenced from these records — deriving
+the 1.1/2.0 params layout is the remaining step for FX overlay support.

@@ -851,6 +851,12 @@ struct AssemblyDto {
     shown: Vec<usize>,
     textures: std::collections::HashMap<usize, String>,
     hires: bool,
+    #[serde(default = "default_true")]
+    fx: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// The parts of a model with their default textures.
@@ -891,6 +897,7 @@ async fn get_assembled_glb(
             shown: assembly.shown,
             textures: assembly.textures,
             hires: assembly.hires,
+            fx: assembly.fx,
         };
         s.glb_assembled(&path, clip.as_deref(), &choice)
             .map_err(AppError::from)

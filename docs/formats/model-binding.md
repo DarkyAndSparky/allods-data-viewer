@@ -72,3 +72,67 @@ give the same totals, and for `ElfFemale` (54 elements) the same index and verte
 the same texture names (checked on elements 0, 19 and 23). Nine elements have a `lods` array whose
 byte size is not a multiple of 20; the Python reader rejects them, the Rust reader reads the first
 entry. Not checked: the look of the textured models, the material scroll and transparency fields.
+
+
+## VisualItem dressing and texture atlases (research 2026-12-22)
+
+Boss and NPC models do not always carry their texture bindings in `Geometry.modelElements`.
+Confirmed with a record dump tool (`adv db dump-record`) on clients 1.1.04.28 and 2.0.6.65:
+
+- `Creatures/Aidenus/Aidenus.(Geometry).xdb` of 1.1.04.28 has **no** `modelElements` fix
+  (`root + 180`); its looks live in `Creatures/Aidenus/Variations/Aidenus_Default.(VisualItem).xdb`.
+- The `VisualItem` records form an **inheritance chain**: `Aidenus_Default` points at a base item
+  (1.1: `Items/VisualItems/Pants/Plate_C_08OrcWarriorPants`; 2.0: `.../Helm/Leather_E_09HadaganPsionic`)
+  through a fix at +12 (1.1) or +92 (2.0).
+- The texture list of a `VisualItem` is an array of **52-byte entries, texture database id at
+  entry +12**: in 7.0 the first entry starts around +400 (the `+324` pointer of `dress70`), in
+  1.1 around +348, in 2.0 around +364. Entries of `Aidenus_Default` reference the Aidenus texture
+  set: Body/Cape/Head/Staff/Staff.tr/Sword (+ `FX` pairs).
+- The word at +252 is the **item level** (16 for `Plate_E_16DemonhunterWarriorPants`, 26 for
+  `Aidenus_Default`), not the dress slot; the dress-slot offset of the 1.1 layout is still unknown.
+- A 1.1 `VisualItem` references **texture components** — per-body-part texture atlases:
+  fix@+60 → `Items/TextureComponents/LegUpper/...`, fix@+92 → `.../TorsoLower/...`.
+
+### Texture-component atlases of player characters
+
+`Items/TextureComponents/<body part>/` holds texture atlases per body part; the player-character
+system paints worn pieces onto them (similar to WoW item composition). Parts and atlas counts on
+1.1.04.28: LegUpper 1917, TorsoLower 1683, Hand 1465, ArmLower 1457, Foot 1443, TorsoUpper 1228,
+ArmUpper 1055, LegLower 977, FaceLower 39, FaceUpper 36. Naming:
+`<Class>_<Quality><Set>_<PART>_<SEX>_<VARIANT>.(Texture).xdb`, e.g.
+`Cloth_D_01BlueRobe_LU_M_D` (Cloth, Diffuse, set 01BlueRobe, LegUpper, Male).
+
+Two-layer character system: player characters are body-part meshes whose UVs map into these
+atlases, worn `VisualItem`s supply the part atlases; monsters and bosses carry whole-body
+textures through `Geometry.modelElements` (the path this document describes).
+
+### Coverage of the diffuse binding per client (bind-coverage, 2026-12-22)
+
+| Client | Geometries | Elements | Diffuse coverage |
+|---|---|---|---|
+| 1.0.04.22 | 4 163 | 32 371 | 99.8 % |
+| 1.1.00.41 | 5 186 | 39 585 | 99.8 % |
+| 1.1.02.0 | 5 809 | 43 708 | 99.5 % |
+| 1.1.04.28 | 6 768 | 48 278 | 99.9 % |
+| 2.0.6.42/.65 | 365 | 7 488 | 99.2 % of the elements that have a diffuse (87 % have none: 2.0 element layout differs, research) |
+| 7.0.0.76 | 22 178 | 147 951 | 100.0 % |
+| 7.0 SERVER | 25 461 | 161 336 | 100.0 % |
+| 7.0.0.73 EN | 22 161 | 147 702 | **41.9 %** — the build ships without its `*.HiRes.pak`, so the missing textures simply do not exist in it |
+| 8.0.0.61 | 24 107 | 158 068 | 100.0 % |
+| 9.0.0.48 / 9.0.01.89 FR | 25 652 / 26 482 | ~164 000 | 100.0 % |
+| 10.0.0.40 EN | 20 754 | 100 926 | 100.0 % |
+| 11.0.12 EN | 21 880 | 105 444 | 100.0 % |
+| Warp | 5 808 | 33 153 | 100.0 % |
+| 3.0.x, 4.0.2.42, 5.0.2.55, 1.0.00–03.x, Cloud Pirates 1.1.x | 0 readable | — | the element/pointer layout of these databases is not derived yet (next research step) |
+| 15.0–18.0 | — | — | 64-bit V2 databases: no binding table yet |
+
+`adv bind-coverage <client folder>` prints these numbers.
+
+### Hi-res textures: history
+
+Hi-res data (`<X>.HiRes.pak` packs and `X.(Texture).hi.bin` entries inside them) first appears
+in **client 4.0.2** (269 HiRes packs), is absent in 1.0–3.0, absent in the 7.0.0.73 EN build
+(it ships base textures only — the reason for its 41.9 % coverage), present in 7.0.0.76 (305),
+8.0 (358), 9.0 (370), 10/11 (162/167), 15–18 (165–180). The server tree of 7.0 keeps 8 sidecar
+`*.h.pak` packs. `Session::hi_sibling` knows the `.hi.bin` / `.hi.(Texture).bin` / `X.h.pak`
+name variants; the `X.HiRes.pak` entry variant is to be added.

@@ -216,12 +216,24 @@ fn mpeg_header(d: &[u8], pos: usize) -> Option<MpegFrame> {
     })
 }
 
-/// True when the stream data begins with an MPEG Layer III frame.
+/// True when the stream data begins with an MPEG Layer III frame (a leading non-MPEG
+/// prefix of up to 256 bytes is allowed; found on 1.1.04.28 music banks, where the prefix
+/// grows per stream up to ~180 bytes, 2026-12-22).
 fn starts_with_mpeg(data: &[u8]) -> bool {
-    mpeg_header(data, 0).is_some_and(|f| {
-        // A second frame must follow right after (FMOD pads frames to an even size at most).
-        (0..4).any(|gap| mpeg_header(data, f.len + gap).is_some())
-    })
+    first_mpeg(data).is_some()
+}
+
+/// The first MPEG frame of a stream: its offset (a leading prefix is tolerated) and the
+/// frame. A second frame must follow right after (FMOD pads frames to an even size).
+fn first_mpeg(data: &[u8]) -> Option<(usize, MpegFrame)> {
+    for pos in 0..256.min(data.len()) {
+        if let Some(f) = mpeg_header(data, pos)
+            .filter(|f| (0..4).any(|gap| mpeg_header(data, pos + f.len + gap).is_some()))
+        {
+            return Some((pos, f));
+        }
+    }
+    None
 }
 
 /// Name of the FSB4 sample mode flags, from the bits this project has seen on real streams
@@ -283,7 +295,10 @@ pub fn mpeg_frames(bank_bytes: &[u8], s: &Stream) -> Result<Vec<u8>> {
         .get(s.data_offset..s.data_offset.saturating_add(s.data_len))
         .ok_or_else(|| Error::format("stream data is outside the bank"))?;
     let mut out = Vec::with_capacity(data.len());
-    let mut pos = 0;
+    let Some((lead, _)) = first_mpeg(data) else {
+        return Err(Error::format("stream holds no MPEG frame"));
+    };
+    let mut pos = lead;
     while let Some(f) = mpeg_header(data, pos) {
         let end = pos + f.len;
         let Some(frame) = data.get(pos..end) else {

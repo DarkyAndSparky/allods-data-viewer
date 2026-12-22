@@ -322,6 +322,7 @@ export const en = {
   texFailed: "No textures for this model: {error}",
   partsTitle: "Parts and textures",
   partsHires: "High resolution textures",
+  "partsFx": "FX overlay",
   partsDefault: "default",
   partsNone: "The database has no parts for this model.",
   partsAll: "All",

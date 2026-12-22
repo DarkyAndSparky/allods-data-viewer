@@ -331,6 +331,7 @@ export const ru = {
   texFailed: "Текстур для этой модели нет: {error}",
   partsTitle: "Части и текстуры",
   partsHires: "Текстуры высокого разрешения",
+  "partsFx": "FX-слой",
   partsDefault: "по умолчанию",
   partsNone: "В базе нет частей для этой модели.",
   partsAll: "Все",
