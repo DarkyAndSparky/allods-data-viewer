@@ -3,7 +3,7 @@
 Reference material from the audit of 2026-11-26, in English. It is a condensed rewrite, not a line by line translation: the
 status history, the "what we have" matrix, the stage table and the open questions already answered were left out, because
 [ROADMAP.md](../ROADMAP.md) and [STATUS.md](../STATUS.md) replaced them. The Russian original is frozen in
-[archive/PORTING-PLAN.md](../archive/PORTING-PLAN.md). Later findings: [TOOLS-STUDY.md](../TOOLS-STUDY.md).
+[archive/PORTING-PLAN.md](../archive/PORTING-PLAN.md). Later findings: [TOOLS-STUDY.md](../reference/tools-study.md).
 
 Marks: **read** = code or text was read; **agreed** = two or more sources say the same; **run** = checked on real files.
 No third-party .NET or C++ tool was built or run in this audit.

@@ -40,8 +40,6 @@ type fix (tag 7) at `+0`, and the texture pointers are fixes at `+40`, `+48` and
 | envSpecularTexture +56 | 1,496 / 1,496 | 0 / 1,496 |
 | bumpTexture +24 | no oracle has a bumpTexture href | n/a |
 
-Scripts: `aotools/aopack/pack/rootmat_effectmask_rootblock_856.py`; output
-`aotools/out/fixes/rootmat_effectmask_rootblock_856_2026-11-23.txt`.
 
 Earlier `<params>`-only scans dropped the rootMaterial blocks and are superseded; the
 `<rootMaterial type=...>` spelling is the one the Geometry xdbs use.

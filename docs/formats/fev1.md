@@ -5,7 +5,7 @@ event groups with the fixed part and the category of every event are read and ch
 real files of client 1.1.00.41; the table of sound definitions (the playlists with their waves) is read
 and checked on four files. Layers, parameters, envelopes and reverbs are **not decoded**.
 
-Samples (client 1.1.00.41, `.bev` from `SFX_*.pak`, `BaseLoceng.pak`, and one sent by the maintainer):
+Samples (client 1.1.00.41, `.bev` from `SFX_*.pak`, `BaseLoceng.pak`, and one more sample):
 
 | File | Stored as | Inflated | Version | Wave banks | Categories | Names | Wave files |
 |---|---|---|---|---|---|---|---|
@@ -46,7 +46,7 @@ id of versions from `0x3D` is not in that description and was found in the sampl
   `elf_female/cloth/ElfFemale_attack1H01_cloth_take_3.wav` (`CharactersFoley.bev`, bank
   `Foley_ElfFemale_cloth`).
 
-## Event groups and events (read since 0.1.93, version `0x3D0000`)
+## Event groups and events (version `0x3D0000`)
 
 After the category tree: `u32` number of groups, then the groups. A group: name string, `u32` number of user properties, `u32` number of subgroups, `u32` number of events, then the subgroups, then the events. A user property: name string, `u32` type, value; type 2 is a string (`ALTNAME`, for example `ElfFemale` on the group `Elf_female`); types 0 and 1 are read as an integer and a float but were not seen. The traversal ends exactly where the next section starts (in `CharactersFoley.bev` at byte 486 991 of 945 378, followed by `u32 6`).
 
@@ -108,8 +108,6 @@ count times:
 - Not confirmed: which of the mode numbers 1, 2, 3 is random, random without repeat or shuffle; whether the index is the position in the bank as the game's `.fsb`/`.bsb` lists it.
 
 ## More about events (`AmbientsIndoor.bev`, `AmbientsOutdoor.bev`, `Music.bev`, `Voice.bev`)
-
-Checked with the reader of the section above, which was written in another chat; both were then put together in 0.1.95.
 
 - **Independent count**: a separate scan for event headers (type 8 or 16, a printable name, a 16 byte id, a plausible volume and priority) found 10, 28 and 38 events in `AmbientsIndoor`, `AmbientsOutdoor` and `Music`; the tree reader gives the same 10, 28 and 38, and 652 in `Voice` (the version `0x39` tree, with no numbers). With `AmbientsIndoor` all 10 events read with the fixed part and the values that the table above lists (volume `1.0`, priority `128`, distances `1.0` and `10000.0`; `Music` has volume `0.2512` for the music events).
 - Event type words `8` and `16` are both seen (`Placeholder.bev` has 16 in all of them).

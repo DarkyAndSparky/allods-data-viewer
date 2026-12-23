@@ -6,7 +6,7 @@ Method adapted from Matt Pocock's research skill (MIT, 2026), adapted to this re
 
 Investigate against primary sources — official docs, source code of reference projects (BUILDS\adv-ref), specs, hex dumps the maintainer provides — not secondary write-ups. Follow every claim back to what owns it; if only a secondary source is available, say so and lower the claim's confidence.
 
-Write findings where the repo keeps them: tool studies in docs/TOOLS-STUDY.md, license/source pointers in docs/REFERENCES.md, format facts in docs/formats/<format>.md with per-claim status. Every claim carries its source (path or URL) and a status word (`verified`, `draft`, `unknown`) exactly as `format-note` defines. Quote at most a few identifying bytes from game data; never paste game content or GPL/AGPL code into notes.
+Write findings where the repo keeps them: tool studies in docs/reference/tools-study.md, license/source pointers in docs/REFERENCES.md, format facts in docs/formats/<format>.md with per-claim status. Every claim carries its source (path or URL) and a status word (`verified`, `draft`, `unknown`) exactly as `format-note` defines. Quote at most a few identifying bytes from game data; never paste game content or GPL/AGPL code into notes.
 
 Separate what was checked from what was assumed: end the note with "open questions" for the maintainer. Long scans follow the workspace rules — sample first, background run with a progress file, one client per job.
 

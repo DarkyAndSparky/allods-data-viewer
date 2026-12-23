@@ -74,7 +74,7 @@ The original viewer also guesses the stride: candidates 24, 28, 32 and 36 that d
 a candidate is accepted when the last three bytes of the 5th or 7th vertex are `ff ff ff`.
 We additionally require that every index is below the vertex count. Result: AirElemental 36,
 Anakonda 32. Position at +0 and UV at +12 are the first 20 bytes of each vertex.
-`adv geom info` and `adv geom obj` (0.1.11) use this. `adv geom glb` (0.1.21) writes a binary glTF 2.0
+`adv geom info` and `adv geom obj` use this. `adv geom glb` writes a binary glTF 2.0
 (positions, UVs not flipped, u16 triangles); a file made from AirElemental loads in Three.js `GLTFLoader` with
 2799 vertices and 5453 triangles. The triangle winding is not verified against the game.
 
@@ -157,7 +157,7 @@ are. Later IDs hold further blobs (KD-tree geometry, portal and area fragments; 
 sizes ..." tail seen in AirElemental). The vertex declaration (stride, component types and
 offsets), the sub-meshes (model elements with vertex and index ranges per LOD) and the
 material to texture binding are **not in the `.bin`**; they are in the database record. See
-[../TOOLS-STUDY.md](../TOOLS-STUDY.md).
+[../TOOLS-STUDY.md](../reference/tools-study.md).
 
 ## The Geometry record in the `pack.bin` database (material binding, draft)
 

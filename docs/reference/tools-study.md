@@ -1,8 +1,8 @@
 # Study of community tools (notes)
 
-Written 2026-11-17 after reading four tool sets the maintainer supplied. Only **facts** are
+Written 2026-11-17 after reading four community tool sets. Only **facts** are
 recorded here, in our own words. License status of each tool is in
-[REFERENCES.md](REFERENCES.md): EditorTools is MIT (code may be ported with a NOTICE entry),
+[REFERENCES.md](../REFERENCES.md): EditorTools is MIT (code may be ported with a NOTICE entry),
 the other three state no license (facts only, no code copying).
 
 Status labels: **confirmed** = two independent sources or our own samples agree,
@@ -33,7 +33,7 @@ What it knows that we did not:
    bone indices at 28).
 4. **Texture type enum** (index = value in the database): DXT1, DXT3, DXT5, RGBA, L8, D24, D16,
    C565, C4444, RG16, R32F, RGBA16. Names for the "other formats" in
-   [texture-bin.md](formats/texture-bin.md) (e.g. 2 097 152 bytes could be 1024x512 RGBA).
+   [texture-bin.md](../formats/texture-bin.md) (e.g. 2 097 152 bytes could be 1024x512 RGBA).
 5. **Texture `.bin` container** exactly as we found it: zlib, chunks `(id, size, bytes)`,
    stops after id 0, smallest level first. **Confirmed.**
 6. **Map structures** (V14, claimed): `MapResource` (name, description, internal name, map
@@ -71,7 +71,7 @@ was ported yet; a port needs a `NOTICE` entry in the same commit.
 | `model_compiler` | picks the visible parts and paints the body texture (see below) | **first**: character assembly |
 | `npc_animation_plan` | clip ids: `VisObjectTemplate` states (+40, 52 byte entries, clip reference +44) to `SkeletalAnimation.scriptID` (+48); gaits idle, walk, run from an animation set | **first**: binding clips to states |
 | `visual_actions` | action tree of a creature (`VisActionList`, `CreatureEffectsAction`, channels); effect locators `Global`, `Head`, `Chest`, `Slot_*` | effects; later |
-| `particles`, `particle_export`, `particle_atlas` | 1.1 `ParticleSets` as cached tracks (see [tools-audit](reference/tools-audit.md)); sprites from the particle atlas | track F, effects |
+| `particles`, `particle_export`, `particle_atlas` | 1.1 `ParticleSets` as cached tracks (see [tools-audit](tools-audit.md)); sprites from the particle atlas | track F, effects |
 | `trail` | `TrailTemplate`: texture +24, speeds +36 to +44, fade and decay times +48 to +56, colour +60 (ARGB); a trail hangs on `VisObjectTemplate` +204 | effects; later |
 | `animation`, `skeleton`, `gltf` | clip decoding, skeleton, skinned GLB | we have these; compare the duplicate-name rule (it keeps duplicate bone names and weights only the used ones) |
 | `geometry`, `textures` | mesh and BC1/2/3 decoding | we have these |
@@ -114,7 +114,7 @@ record looks like when exported). Facts:
 - The inflated `.bin` is a list of blobs: `u32 localID, u32 size, bytes`. ID 0 = vertex
   buffer, 1 = index buffer, 2 = skeleton, further IDs = other blobs (KD-tree, portal,
   area fragments). **This explains the numbers 0/1/2 we saw and called "unknown u32"** in
-  [geometry-bin.md](formats/geometry-bin.md). **Confirmed** on our samples by the layout we
+  [geometry-bin.md](../formats/geometry-bin.md). **Confirmed** on our samples by the layout we
   already read.
 - Sub-meshes come from `modelElements` in the xdb: each has a vertex buffer offset and LODs
   with `[vertexBegin, vertexEnd)` and `[indexBegin, indexEnd)`, plus a material name that
@@ -125,14 +125,14 @@ record looks like when exported). Facts:
 ## 4. ao-tools (gsomgsom, kosh, SLA; no license; PHP; 2009-era client 1.0.03)
 
 - `loc.extractor` / `loc.compiler`: the `.loc` of that client is our **layout 1**: a packed set of
-  UTF-16 text files whose names are the keys. Our description in [loc.md](formats/loc.md) matches
+  UTF-16 text files whose names are the keys. Our description in [loc.md](../formats/loc.md) matches
   (record of 12 bytes, relative name offset, UTF-16 length, data after a 24 byte block).
   Extra facts: block 2 holds the total payload size and four zero words; the compiler
   pads each text with 1..4 zero bytes (always adds, even when aligned) and sorts names.
   Use only if we ever write `.loc` (translation mods).
 - `game.version` of that era (called "ver3"): `u32 content size, u32 crc32, u32 dir count + 1,
   "ver3", u32 length, version string`, then directories with files (name, size, crc32,
-  flag) and a trailer. Our [game-version.md](formats/game-version.md) describes the newer header
+  flag) and a trailer. Our [game-version.md](../formats/game-version.md) describes the newer header
   (tag at offset 4). Both exist; the viewer must accept both. **Claimed**, untested on real
   files. `game.ver.truncator` cuts the file list, `game.ver.info` shows it.
 

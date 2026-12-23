@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { targets, problems, current, releaseProblems } from './version.mjs';
+import { targets, problems, current, releaseProblems, docProblems, NO_VERSION_DOCS } from './version.mjs';
 
 test('every target finds the version in the real files', () => {
   assert.match(current(), /^\d+\.\d+\.\d+$/);
@@ -34,4 +34,9 @@ test('releaseProblems names the changelog section when it is not the version', (
   // the shape of the message is asserted, so the test does not depend on the release state.
   const bad = releaseProblems();
   for (const line of bad) assert.match(line, /CHANGELOG/);
+});
+
+test('the README and the plan pages carry no project version', () => {
+  assert.ok(NO_VERSION_DOCS.includes('README.md') && NO_VERSION_DOCS.includes('README.ru.md'));
+  assert.deepEqual(docProblems(), []);
 });

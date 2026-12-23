@@ -1,6 +1,6 @@
 # Roadmap
 
-Live plan of Allods Data Viewer. Written 2026-12-05 for version 0.1.96, header refreshed 2026-12-12 for 0.1.118; replaces `ROADMAP.md` (short table),
+Live plan of Allods Data Viewer. Written 2026-12-05, last refreshed 2026-12-23 (the build that did a task is in [CHANGELOG.md](CHANGELOG.md)); replaces `ROADMAP.md` (short table),
 `ROADMAP-DETAILED.md`, `SPEC-audit-and-modding.md`, `GAPS.md`, `FORMATS-PLAN.md` and `DECISIONS.md`
 (now in [archive](archive/README.md), which says where each part went). What works today, per area:
 [STATUS.md](STATUS.md). Why things were decided: [adr/README.md](adr/README.md).
@@ -86,8 +86,8 @@ Order agreed with the maintainer on 2026-12-05: R, then A, I, D, then F. Q items
 | ID | Work | Class | Note |
 |---|---|---|---|
 | F-1 | Resource database export to JSON/XML (porting stage P3) | Partial | 7.0 `Texture` and `Geometry` to JSON (0.1.105 to 0.1.107); other types, other versions and XML open |
-| F-12 | Character assembly (7.0): parts by the hidden lists, body texture from `TexturePatch`; replaces the first-variant rule | Open | `VisualItem` is read (0.1.114); `VisCharacterTemplate` is not; method in TOOLS-STUDY |
-| F-13 | Clip per state: `VisObjectTemplate` states to `SkeletalAnimation` script ids | Open | method in TOOLS-STUDY (1.1 offsets) |
+| F-12 | Character assembly (7.0): parts by the hidden lists, body texture from `TexturePatch`; replaces the first-variant rule | Open | `VisualItem` is read (0.1.114); `VisCharacterTemplate` is not; method in reference/tools-study.md |
+| F-13 | Clip per state: `VisObjectTemplate` states to `SkeletalAnimation` script ids | Open | method in reference/tools-study.md (1.1 offsets) |
 | F-10 | 1.1 texture size: the reader uses `+52`/`+56`, which the PDB names `realWidth`/`realHeight` (`width` is `+28`, `height` `+68`) | Waits | `+52`/`+56` matched 1834 real `.bin` textures on 1.1.00.41; check whether the two pairs ever differ (`Check-Texture11.ps1`) |
 | F-11 | Find the hi-res file in the `.h.pak` beside the pack | Partial | preview does it since 0.1.111; check on the 7.0 client; export not checked |
 | F-2 | Material tracks (UV scroll, transparency) into glTF (P2) | Open | decoded since 0.1.85 (`adv anim`), not exported |
@@ -121,6 +121,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 | G-3 | "Verify CRCs" panel (W-4 engine, progress, cancel) | S | **Written in 0.1.121** |
 | G-4 | "Pack" panel (R-2 engine) | S | **Written in 0.1.121** |
 | G-5 | "Verify round trip" panel (R-3 engine) | S | **Written in 0.1.121** |
+| G-15 | The Two clients tab: two clients side by side, marks of differences, filters, tree of differences, content check in portions, CSV report (copy and save), thumbnails of textures and models, search per column, comparison window for two files (text side by side, images side by side or overlay) | L | **Written in 0.1.127**; the `adv-desktop` commands were not compiled by the author, window behaviour on Windows waits for the maintainer |
 | G-6 | Patch pack in the GUI (R-5) | S | three changed files produce a pack with three files |
 | G-7 | Texture converter in bulk (W-5) | M | a folder of textures to PNG in one run |
 | G-8 | Audio export and scan in bulk (W-6) | M | a folder of banks to WAV, the scan table |
@@ -140,7 +141,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 | Q-2 | One check script for the maintainer's machine: runs the checks, one log per step, `summary.txt`, everything zipped for the chat (model: `release-check.ps1` of das-forge-core) | S | with a `.sh` twin. **Written in 0.1.111** (`scripts/local/check-all`) |
 | Q-3 | Docs governance: tiers (guide, formats, internal, archive, adr), version markers stamped by `version.mjs`, generated dependency table, a docs-against-code check, links check in `check-repo` | M | link check done in 0.1.109; left: version markers, dependency table, docs against code; fixes stale status lines and the `DEPENDENCIES`/`THIRD-PARTY` duplicate |
 | Q-4 | Repository hygiene: `CODE_OF_CONDUCT`, `SUPPORT`, issue templates (bug, feature), release workflow with SBOM, signing decision | S | issue templates: bug and feature written 2026-12-14 (0.1.121) beside `format-question`, with `config.yml` (blank issues off); release workflow with SBOM and the signing decision are open |
-| Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 818 lines (2026-12-12); now 493, the limit is 500 (the translation tables moved to `i18n-en.ts` and `i18n-ru.ts`) |
+| Q-5 | Split `web/src/app.ts` (old A-10) as a ratchet: a maximum number of lines per file that only goes down | M | the file grew from 1 040 to 1 818 lines (2026-12-12); now 499, the limit is 500 (the translation tables moved to `i18n-en.ts` and `i18n-ru.ts`) |
 | Q-6 | Fuzz targets for the readers (old A-07) | M | no `fuzz/` folder |
 | Q-7 | Cancel long operations and report skipped files (old A-02) | M | **Written in 0.1.121** for the Tools operations: `adv_session::tools` engines take a progress callback and a `Cancel` flag, the Tauri commands emit `tool-progress` events and expose `tool_cancel`; cancel for the viewer operations (search, census) is still open |
 | Q-11 | Accessibility and themes of the web UI: every colour goes through a CSS variable, the light palette follows the system, a header select pins the theme; `web/scripts/a11y.mjs` checks `html lang`, named controls, contrast 4.5:1, 24 px targets and the focus ring in dark, light and forced themes (2026-12-15, 0.1.121, the pattern is DAS-Forge `client-a11y.mjs`) | S | **Written in 0.1.121**; run it by hand after UI changes (`npm run build && node scripts/a11y.mjs`); a run in CI needs Playwright browsers on the runner |
@@ -155,7 +156,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 | M0 | Skeleton, tests, CI, licence | **Done** | CI on Linux and Windows (Rust) |
 | M1 | `.pak` and both `.loc` layouts; `list`, `extract`, `search`, `loc dump`, `verify` | **Done** | the three old `.loc` files give 21 693, 150 587 and 301 590 items; extract gives the CRC32 of the archive |
 | M2 | Textures to DDS and PNG | **Partial** | DXT1/3/5 done; raw 16/32 bit and L8 selectable; ICO, DDS, PNG, JPEG, GIF, BMP, TGA and CUR viewing. Gap: formats of unknown type, WebP (I-1) |
-| M3 | Sound banks: list, play, WAV and MP3 export | **Partial** | every FSB5 bank of every client is in a mode we decode (Vorbis, CELT, IMA, PCM16; scan of 2026-12-13); FSB4 IMA, PCM, MP3, CELT 0.11.0. Gap: FSB4 CELT 0.6.1 of 2.0 and 3.0 decodes through `--vgmstream` only (A-6), A-4, A-5 |
+| M3 | Sound banks: list, play, WAV and MP3 export | **Partial** | every FSB5 bank of every client is in a mode we decode (Vorbis, CELT, IMA, PCM16; scan of 2026-12-13); FSB4 IMA, PCM, MP3, CELT 0.11.0. FSB4 CELT 0.6.1 of 2.0 and 3.0 decodes natively (A-6). Gap: A-4 (by ear), A-5 |
 | M4 | Video `.ogv` | **Partial** | header, extract, in-window playback (0.1.63). MKV remux later; no MP4 (would re-encode) |
 | M5 | Desktop app | **Done** | Windows build used by the maintainer since 0.1.3; visual checks of the newest UI wait for the maintainer |
 | M6 | Resource databases to JSON/XML | **Partial** | 64-bit V2 and 32-bit readers; `adv db`; no export (F-1); no Geometry/Material object image for 18.0 |
@@ -184,7 +185,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 
 ## 5. Ideas (no commitment)
 
-Full-text search across all files and localization keys; hex view; compare two client versions (`adv diff` written in 0.1.127; the two-pane window for it is planned); localization
+Full-text search across all files and localization keys; hex view; compare two client versions (done: `adv diff` and the Two clients tab, 0.1.127); localization
 browser with Russian and English side by side; plugins for new formats; browser build of the core (WebAssembly);
 office/PDF viewers (npm packages, owner approval); Lua decompile (after the Atlas); `.rar` and `.tar.bz2` (no suitable crate);
 object card (geometry, animations, textures, sounds in one view); match replicas with characters and quests.

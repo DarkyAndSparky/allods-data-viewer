@@ -1,3 +1,5 @@
+> Archived 2026-12-23: replaced by [formats/client-versions.md](../formats/client-versions.md) (per-build inventory) and [SUPPORTED-VERSIONS.md](../SUPPORTED-VERSIONS.md).
+
 # Client versions studied
 
 Collected from user-made file lists and sample packs (no game files are stored in this repository). Dates are the install dates from the launcher log where known.
@@ -13,4 +15,4 @@ Collected from user-made file lists and sample packs (no game files are stored i
 
 Open question for all clients: where the binary resource database lives (the file that holds `Geometry`, `Texture`, `Material` records). Candidates: `Version.pak`, `Client.Mini.pak`, or a `Datapackinfo.bin`-style index.
 
-What works on which generation: [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md).
+What works on which generation: [SUPPORTED-VERSIONS.md](../SUPPORTED-VERSIONS.md).

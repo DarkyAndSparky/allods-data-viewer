@@ -17,7 +17,7 @@ small integers (0..6 and 0..5 in the sample, so a block is a grid of chunks).
 | `lightvrt.bin` | 19 | 3 524 bytes, vertex lighting |
 
 The database side (`MapRegion`, `TerrainPackInfo`, `MinimapTexture`) is described in
-[../TOOLS-STUDY.md](../TOOLS-STUDY.md) and gives the file names, layers and splat maps.
+[../TOOLS-STUDY.md](../reference/tools-study.md) and gives the file names, layers and splat maps.
 
 ## `terrainDump.bin` (what is seen)
 

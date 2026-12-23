@@ -1,6 +1,6 @@
 # Textures stored as `.bin`
 
-**Status: draft, container verified; DXT5 decoding checked visually on one real texture (0.1.3).** The container was checked against
+**Status: draft, container verified; DXT5 decoding checked visually on one real texture.** The container was checked against
 about 80 real files (`Texture`, `UITexture`, `.hi.bin`); pixel data was decoded for one
 file. Width, height and pixel format are still not in the file.
 
@@ -23,10 +23,10 @@ file. Width, height and pixel format are still not in the file.
 - The resource kind is part of the **file name**: `X.(Texture).bin`, `X.(UITexture).bin`,
   `X.(Geometry).bin`, `X.(SkeletalAnimation).bin`, `X.(CollisionMesh).bin`,
   `X.(AttributeAnimation).bin`. Reading the name is therefore enough to choose a decoder.
-- `adv tex convert` (0.1.3) takes `--size` and `--dxt`; the level size must match exactly or it refuses. Checked on `Creatures/Placeholders/AstralDemon.(Texture).bin`: 4096 bytes at mip 2 gives a coherent picture only as 256x256 DXT5 (the DXT1 reading gives garbage), so format guesses are easy to tell apart by eye.
+- `adv tex convert` takes `--size` and `--dxt`; the level size must match exactly or it refuses. Checked on `Creatures/Placeholders/AstralDemon.(Texture).bin`: 4096 bytes at mip 2 gives a coherent picture only as 256x256 DXT5 (the DXT1 reading gives garbage), so format guesses are easy to tell apart by eye.
 - To get a `.dds`: write a DDS header (FourCC, sizes) and the levels largest first.
 
-Other texture related files seen: `.tga` (standard Truevision header, decoded since 0.1.54: types 1/2/3 and RLE 9/10/11, 8 to 32 bits; **draft**, synthetic tests only), `.cur` cursors (same container as `.ico` with type word 2, decoded since 0.1.54; **draft**).
+Other texture related files seen: `.tga` (standard Truevision header, decoded: types 1/2/3 and RLE 9/10/11, 8 to 32 bits; **draft**, synthetic tests only), `.cur` cursors (same container as `.ico` with type word 2, decoded; **draft**).
 
 ## Description files `.xdb` (verified)
 

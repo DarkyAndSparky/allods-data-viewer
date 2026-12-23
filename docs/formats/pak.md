@@ -42,7 +42,7 @@
   matches the data **after** the zlib layer is removed. Example
   (`2ndCircle_040_044_4_4.Client.pak`, `0_6_SplatMap_0.(Texture).bin`): 13 848 stored
   bytes, CRC `d4b781f7`, which is the CRC of the 131 080 inflated bytes. Standard zip
-  tools (and Python `zipfile`) report such an entry as a CRC error; since 0.1.121 the
+  tools (and Python `zipfile`) report such an entry as a CRC error; the
   reader falls back to the inflated bytes and accepts the entry when their CRC agrees
   (`adv-core::pak::read`). Every entry of those paks follows this rule, so a whole-pak
   check of the affected paks is clean again.

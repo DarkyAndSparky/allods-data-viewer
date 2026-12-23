@@ -3,8 +3,8 @@
 `adv` is the command line tool of Allods Data Viewer. Run it as `cargo run -p adv-cli -- <command> ...` or as the built
 `target/release/adv` (`adv.exe` on Windows). Without arguments it prints `Allods Data Viewer <version> (core <version>)`.
 Written on 2026-12-06 for version 0.1.101 from the output of the program (see "How this was checked" at the end);
-the `pack` section was added in 0.1.111, `verify-roundtrip` in 0.1.119. The command list below is not complete: commands added after 0.1.101
-(e.g. `db sound`, 3D and parts-related additions through 0.1.118) are not documented yet — closing that gap is part of D-1.
+`pack` was added in 0.1.111, `verify-roundtrip` in 0.1.119, later commands up to 0.1.128. `scripts/ci/check-cli-docs.mjs`
+checks that every command of `adv --help` has a section here (22 commands on 2026-12-23).
 What the app can do that the CLI cannot, and the reverse: [STATUS.md](STATUS.md) section 4.
 
 ## `adv pack <folder> --source <pak> -o <new.pak>`

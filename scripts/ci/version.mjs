@@ -70,12 +70,27 @@ export function current() {
   return targets[0].read(load(targets[0]))[0];
 }
 
+/** Files that must not carry the project version: it changes every build and lives in the targets above. */
+export const NO_VERSION_DOCS = ['README.md', 'README.ru.md', 'docs/STATUS.md', 'docs/ROADMAP.md'];
+
+/** Docs that repeat the current version in prose would go stale at the next bump. */
+export function docProblems() {
+  const want = current();
+  const re = new RegExp(`(?<![\\d.])${want.replaceAll('.', '\\.')}(?![\\d.])`);
+  return NO_VERSION_DOCS.flatMap((f) =>
+    re.test(readFileSync(path.join(root, f), 'utf8')) ? [`${f}: mentions the current version ${want}; link CHANGELOG.md instead`] : [],
+  );
+}
+
 /** Lists every place whose version differs from the reference (or is missing). */
 export function problems() {
   const want = current();
-  return targets.flatMap((t) =>
-    t.read(load(t)).flatMap((got) => (got === want ? [] : [`${t.file}: ${got ?? 'not found'} (expected ${want})`])),
-  );
+  return [
+    ...targets.flatMap((t) =>
+      t.read(load(t)).flatMap((got) => (got === want ? [] : [`${t.file}: ${got ?? 'not found'} (expected ${want})`])),
+    ),
+    ...docProblems(),
+  ];
 }
 
 /**

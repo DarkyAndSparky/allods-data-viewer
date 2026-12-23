@@ -44,7 +44,7 @@ A record: a path string (.NET `BinaryReader.ReadString`: a 7 bit length, then UT
 in [texture-list-tdb2.md](texture-list-tdb2.md) are exactly these fields. The index makes sense only together
 with the data of the texture, because the candidate list is built from the size of the file.
 
-## Orientation by content and wide-first tie-break (0.1.82)
+## Orientation by content and wide-first tie-break
 
 Status: **verified** on the 14 108 textures of client 1.1.00.41 that have a record in `Bin/pack.bin`
 (Characters, Items, Creatures, Ships, Spells, World races). The database size was taken as truth and
@@ -52,8 +52,8 @@ compared with the guess made from the `.bin` alone.
 
 | Guess | Size right | Format right |
 |---|---|---|
-| Before 0.1.82 (first candidate with the mip-count short side) | 4 213 (30 %) | about 99.5 % |
-| 0.1.82 | 13 824 (98 %) | about 99.5 % |
+| Old rule (first candidate with the mip-count short side) | 4 213 (30 %) | about 99.5 % |
+| Current rule | 13 824 (98 %) | about 99.5 % |
 
 What changed:
 

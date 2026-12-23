@@ -14,7 +14,7 @@ Implementation: `adv_core::packsinfo`.
 
 ## `Version.pak` of six versions
 
-One `Version.pak` of each version (the names of the samples are the maintainer's):
+One `Version.pak` of each version (the sample names are local folder names):
 
 | Sample | `Version.pak` | `GameCenterInfo.bin` | `DataPacksInfo.bin` |
 |---|---|---|---|
@@ -27,4 +27,4 @@ One `Version.pak` of each version (the names of the samples are the maintainer's
 
 - `GameCenterInfo.bin` is text: 32 `#` characters, CRLF, one number. The numbers do not grow with the version (11.0 has 505, 17.0 has 359, 18.0 has 789), so they are some other counter; their meaning is not known. The two Cloud Pirates versions have the same number.
 - `DataPacksInfo.bin` has the same line format in every version (see above); `packsinfo::parse` reads all five samples that have it, and the declared file count of every pak equals the number of lines listed (0 paks differ).
-- **Telling the client from `Version.pak`** (`adv-core::clientid`, since 0.1.92): a client is recognised when the `GameCenterInfo` number is the same as in a sample and the pak count is within a fifth of that sample's; Cloud Pirates 1.5 and 1.7 are told apart by the pak count (93 against 222). This is recognition by sample, one installation of each version; a patch of the same version is expected to match, but that was not checked. The 7.0 stub is recognised by its `cork` file.
+- **Telling the client from `Version.pak`** (`adv-core::clientid`): a client is recognised when the `GameCenterInfo` number is the same as in a sample and the pak count is within a fifth of that sample's; Cloud Pirates 1.5 and 1.7 are told apart by the pak count (93 against 222). This is recognition by sample, one installation of each version; a patch of the same version is expected to match, but that was not checked. The 7.0 stub is recognised by its `cork` file.

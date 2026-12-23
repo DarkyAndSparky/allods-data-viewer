@@ -7,7 +7,7 @@ What each part of the app does. Every label exists in Russian and English; the l
 
 | Control | What it does |
 |---|---|
-| **Viewer** / **Tools** tabs | the viewer (tree, previews) or the tools workbench; the chosen tab is remembered |
+| **Viewer** / **Tools** / **Two clients** tabs | the viewer (tree, previews), the tools workbench, or two clients side by side with the differences marked; the chosen tab is remembered |
 | path box | type or paste a folder or `.pak`; `Tab` completes the path, `Enter` opens it |
 | `↵` `📁` `📦` `✕` | open the typed path, pick a folder, pick a `.pak`, close the opened data (hover for the full text) |
 | theme select | system, dark, light or high contrast (symbols; hover for the names) |

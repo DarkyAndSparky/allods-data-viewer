@@ -63,14 +63,14 @@ The order of actions of `adv extract` for every entry (design; the renaming of n
 
 | Level | What | Where it runs | Status |
 | --- | --- | --- | --- |
-| 1. Synthetic | small inputs built in the test (valid, truncated, damaged, huge headers) | locally and CI, `cargo test` | in use: 287 tests in `adv-core`, 41 in `adv-session`, 2 in `adv-desktop` (checked 2026-12-06) |
-| 2. Properties | `proptest`: "no byte array makes the parser crash"; "write then read gives the original" | CI | not started (roadmap R-4) |
+| 1. Synthetic | small inputs built in the test (valid, truncated, damaged, huge headers) | locally and CI, `cargo test` | in use: 324 tests in `adv-core` (1 ignored), 56 in `adv-session`, 41 in `adv-cli`, 2 in `adv-desktop` (counted 2026-12-23; desktop not re-run) |
+| 2. Properties | `proptest`: "no byte array makes the parser crash"; "write then read gives the original" | CI | in use: `crates/core/src/roundtrip.rs` (pak, WAV, PNG, DDS, GLB round trips; roadmap R-4) |
 | 3. Fuzz | `cargo fuzz` for every reader as it appears | a nightly run, no required result per branch | not started (roadmap Q-6) |
 | 4. Output snapshots | `insta`: the output of `adv` on synthetic inputs and the JSON schemas | CI | not started |
 | 5. External samples | real files from `ADV_SAMPLES`: "every element parsed, no remainder" | only on your machine (the files are not in the repository) | in use: `scripts/local/samples-test` |
 | 6. Comparison with a reference | the result is compared with the output of another tool (for example an MIT project for databases and textures, vgmstream for sound) on the same samples | only on your machine | in use for sound (Vorbis, CELT, IMA) |
-| 7. Interface | `vitest`: i18n, `escapeHtml`, formatting; `playwright`: screens with IPC replaced | CI | `vitest`: 55 tests (checked 2026-12-06); `playwright`: not started |
-| 8. Scripts | `node --test`: the guard, `check-repo`, `version`, `third-party` | CI | 45 tests (checked 2026-12-06) |
+| 7. Interface | `vitest`: i18n, `escapeHtml`, formatting; `playwright`: screens with IPC replaced | CI | `vitest`: 176 tests (counted 2026-12-23); `playwright`: not started |
+| 8. Scripts | `node --test`: the guard, `check-repo`, `version`, `third-party` | CI | 9 tests (`node --test scripts/ci/*.test.mjs`, counted 2026-12-23) |
 
 Rule: a new reader is not accepted without levels 1 and 2; moving a format to `verified` needs level 5.
 

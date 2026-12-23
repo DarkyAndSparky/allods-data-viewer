@@ -19,8 +19,8 @@
 
 ## The window
 
-The web UI (vanilla TypeScript, no framework) builds two tabs: **Viewer** ("Обзор" in Russian) — the file tree, search,
-previews of every kind, the sound dock and the status bar — and **Tools** ("Инструменты"), the workbench, in three
+The web UI (vanilla TypeScript, no framework) builds three tabs: **Viewer** ("Обзор" in Russian) — the file tree, search,
+previews of every kind, the sound dock and the status bar —, **Tools** ("Инструменты"), the workbench, and **Two clients** ("Два клиента"), in three
 sections: Archives (Unpack a `.pak`, Verify CRCs, Pack, Verify round trip; each panel is badged "read-only" or "writes
 files"), Diagnostics (`doctor` and an `adv` console) and Planned (plain rows that name the `adv` command each future tool
 will wrap). The header holds the tabs, the path box and pictogram buttons (open, folder, file, clear, About; the full
@@ -32,6 +32,7 @@ it: wireframe, Z up, texture, parts, animation, "Reset all", and a "Scene" panel
 auto-rotate; `adv.scene`). "Screenshot…" saves the 3D view as PNG (`save_screenshot`). Pictures, videos and models fill the preview area. `.loc` files with keys can be browsed as
 folders (`loc_folder` command; the table mode uses `loc_page`). In a folder the arrow keys and `Alt`+arrows navigate. `console.ts` is the `adv` console of the Tools tab. `bookmarks.ts` (bookmarks, right-click menu), `search-history.ts`, `errlog.ts` (error log), `settings.ts`, `media.ts` (remembered volume), `batch-export.ts` and `previews/channels.ts` are small modules of the same kind; `adv_core::gamever` reads `game.version` `ver3`, `ver4`, `ver5` and compares two (`diff`). `shortcuts.ts` holds the global keys, the key help, the interface zoom (`adv.zoom`), the recent paths (`adv.recent`) and the reopening of the last place (`adv.place`) at start. The window opens maximized, remembers its size, closes through the `core:window:allow-destroy`
 permission, and `F11` toggles the real fullscreen.
+The **Two clients** tab (`clients.ts`, `clients-tools.ts`, `difftree.ts`) is a third tab with two columns, each over a session of its own: `AppState` keeps a session per side (`a` for the Viewer, `c` and `d` for the columns), and every session command takes an optional `side`. The comparison lives in `adv-session/src/compare.rs` (digests by size and stored CRC, `Name_N.pak` grouped as one archive, content check by bytes) and is also used by `adv diff`. Every list that grows with game data is shown a page at a time through `paging.ts`; a guard test (`paging-rule.test.ts`) fails when a listed file stops using it.
 `web/src/app.ts` is a thin coordinator over the modules (`ctx`, `layout`, `search`, `tree`, `folder`, `previews/*`,
 `saveas`, `tools`, `tools-jobs`); the translation tables live in `i18n-en.ts` and `i18n-ru.ts`; a ratchet test caps the size of every web file. The end-to-end tests
 (`app.e2e.test.ts`) drive the real `App` against the in-memory backend of `mock-backend.ts`.

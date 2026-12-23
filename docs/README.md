@@ -12,9 +12,9 @@ Documents are English. Frozen history and a few translations are exceptions, lis
 | [CLI.md](CLI.md) | the `adv` command line: every command, input, output, flags, exit codes | reference |
 | [guide/](guide/) | [install.md](guide/install.md) (install and build), [interface.md](guide/interface.md) (the window), [verify-a-build.md](guide/verify-a-build.md) (checks on your machine), [samples.md](guide/samples.md) (which samples are needed) | how-to |
 | [formats/](formats/README.md) | one note per file format, with a status for every statement | specification |
-| [CLIENTS.md](CLIENTS.md), [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md) | which client folders exist and what works on which generation | state |
+| [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md), [formats/client-versions.md](formats/client-versions.md) | what works on which client generation; the per-build inventory of all known builds | state |
 | [REFERENCES.md](REFERENCES.md) | projects we studied, links, licences, how each may be used | references |
-| [reference/tools-audit.md](reference/tools-audit.md), [TOOLS-STUDY.md](TOOLS-STUDY.md) | audit of community tools (reference material) | references |
+| [reference/tools-audit.md](reference/tools-audit.md), [tools-study.md](reference/tools-study.md) | audit of community tools (reference material) | references |
 | [DEPENDENCIES.md](DEPENDENCIES.md), [THIRD-PARTY.md](THIRD-PARTY.md) | decision log of libraries; the generated licence table | dependencies |
 | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md), [../SECURITY.md](../SECURITY.md) | threat model, limits, tests; how to report a problem | security |
 | [engineering/WORKFLOW.md](engineering/WORKFLOW.md), [VERSIONING.md](VERSIONING.md) | rules for contributors and AI agents; version numbers | process |

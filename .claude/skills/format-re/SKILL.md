@@ -12,4 +12,4 @@ Name a field only when sample comparison or a spec establishes it; report the re
 
 Anchor on known values: strings, texture sizes, color tuples, timestamps, counts that match visible content. Check endianness and compression explicitly (FSB4/CELT-style headers may nest). When a field is unexplained, mark it `unknown` — never invent a meaning; see the `format-note` skill for writing the result up with per-claim status.
 
-Cross-check against existing study material the project already has (docs/TOOLS-STUDY.md, docs/REFERENCES.md, notes on AO SOFT sources) before starting from scratch. No live game, no network capture of the client, no unpacking of third-party binaries beyond formats documented for interoperability.
+Cross-check against existing study material the project already has (docs/reference/tools-study.md, docs/REFERENCES.md, notes on AO SOFT sources) before starting from scratch. No live game, no network capture of the client, no unpacking of third-party binaries beyond formats documented for interoperability.

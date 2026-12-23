@@ -1,9 +1,26 @@
-﻿# File formats
+# File formats
 
 This directory is the source of truth for format descriptions in this project. If a
 status or layout conflicts with an older planning or status document, prefer the
 notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 [REFERENCES.md](../REFERENCES.md) for sources.
+
+## Working on a client generation
+
+The formats differ between generations of the client, so each note says which generation a statement was checked on.
+Start from the generation, then open the notes in this order:
+
+| Generation | Pack database | Read first |
+|---|---|---|
+| 1.0 to 5.0 | 1.1: 32-bit (`Bits32`) `Bin/pack.bin` in `Bin.pak`, verified; 1.0, 2.0, 3.0, 4.0.2 and 5.0: container not checked | [client-versions.md](client-versions.md), [bin-db.md](bin-db.md), [game-version.md](game-version.md), [fsb4.md](fsb4.md), [fev1.md](fev1.md) |
+| 7.0 (Cloud Pirates 7.0 data too) | 32-bit, file names present | [bin-db.md](bin-db.md), [model-binding.md](model-binding.md), [pack-fixes.md](pack-fixes.md), [geometry-bin.md](geometry-bin.md), [skeletal-animation.md](skeletal-animation.md) |
+| 10 to 18 | 15.0 and later: 64-bit (`V2`) in `BaseLoc*.pak`, from build 1147 of 18.0 without a name table; 10 and 11.0.12: not checked | [bin-db.md](bin-db.md), [pack-bin-object-image.md](pack-bin-object-image.md), [vorbis-fsb.md](vorbis-fsb.md), [loc.md](loc.md), [map-chunk.md](map-chunk.md) |
+
+What the viewer supports per generation: [../SUPPORTED-VERSIONS.md](../SUPPORTED-VERSIONS.md). Adding a note or a status:
+write the generation and the number of files checked next to the claim, and keep dates and build numbers of this project out
+of the notes (they belong in [../CHANGELOG.md](../CHANGELOG.md)).
+
+## Index
 
 | Format | Status | Note |
 |---|---|---|
@@ -33,7 +50,6 @@ notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 | NDb record layouts from PDB symbols (1.x editor) | draft (field lists only; serialization unknown) | [ndb-pdb-layouts.md](ndb-pdb-layouts.md) |
 | `Version/DataPacksInfo.bin` pak and file list | draft | [data-packs-info.md](data-packs-info.md) |
 | Client versions knowledge base (per-build DB/sound/hi-res/coverage map) | per-build inventory of all known builds | [client-versions.md](client-versions.md) |
-
 | Pictures (`.ico`, `.dds`, JPEG/GIF/BMP size) | verified on one icon and one DDS | [pictures.md](pictures.md) |
 | SVG sanitization | verified in core; browser rendering separate | [svg.md](svg.md) |
 | Materials (model to texture binding) | draft for 7.0 (element ranges and `diffuseTexture` verified on two models); 18.0 not read | [model-binding.md](model-binding.md) |

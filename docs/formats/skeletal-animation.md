@@ -181,7 +181,7 @@ A glTF export of AirElemental with decoded clips (`adv geom glb --anim`) was pos
 The first two words `u32 0; u32 payload` are a blob header (`localID` 0, `size`), the same
 container as in geometry files. The database record `SkeletalAnimation` carries `fps`,
 `startFrame`, `endFrame`, `looped`, `speed`, `blendTime` and events; see
-[../TOOLS-STUDY.md](../TOOLS-STUDY.md).
+[../TOOLS-STUDY.md](../reference/tools-study.md).
 
 ## Client 1.1.00.41: clips, bone names, material tracks
 

@@ -47,7 +47,7 @@ of the last page of the stream: `(position >> shift) + (position & mask)`, plus 
 file yet** (synthetic tests only). No frame is decoded: Chromium-based WebView2 cannot play Theora, so the
 window offers saving the file.
 
-## In-window video playback (0.1.63, `adv_core::video`)
+## In-window video playback (`adv_core::video`)
 
 Status: `verified` on one real file (`Intro.ogv`, 1280 x 720, 4:2:0, 73 frames; every frame decoded, frame 60 checked by eye), `draft` for 4:2:2 / 4:4:4 and for pictures with a crop offset (no sample seen).
 
