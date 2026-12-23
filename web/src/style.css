@@ -1314,3 +1314,13 @@ dialog.compare[open] { display: flex; flex-direction: column; gap: .4rem; }
 .compare-body .cmp-pair { flex: 1; min-height: 0; }
 .compare-body .cmp-pane { max-height: none; height: 100%; }
 .compare-body .cmp-stage { overflow: auto; }
+
+/* the active mini tab: accent fill, outline and bold text, so it is clear which one is on */
+.btn.seg { opacity: .8; }
+.btn.seg.on { opacity: 1; font-weight: 700; background: var(--accent, #4a90d9); color: var(--accent-text, #fff); outline: 2px solid var(--accent, #4a90d9); outline-offset: 1px; }
+dialog.settings { text-align: left; min-width: min(32rem, 92vw); }
+dialog.settings h3 { margin: .8rem 0 .3rem; font-size: 1rem; }
+dialog.settings .tool-row { margin: .25rem 0; }
+
+dialog.help { width: min(46rem, 92vw); max-height: 90vh; overflow: auto; }
+.help-keys th { white-space: nowrap; text-align: left; padding-right: 1.2rem; vertical-align: top; }

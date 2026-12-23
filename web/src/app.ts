@@ -401,7 +401,7 @@ export class App implements Ui {
           host: this.host,
           api: this.api,
           dialogs: this.dialogs,
-          lang: this.lang,
+          lang: this.lang, notice: this.notice,
           base: this.base,
           tr: (key) => this.tr(key),
           open: (path) => this.open(path),

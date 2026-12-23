@@ -39,7 +39,8 @@ The header has no logo: the window title bar and About show it. `F11` toggles re
 | `Esc` | show the hidden panels and the header again |
 | `F11` | fullscreen |
 | `Ctrl +`, `Ctrl -`, `Ctrl 0` | interface bigger, smaller, normal |
-| `F1` or `?` | the key list; its "Reset settings" button forgets everything the app remembers |
+| ⚙ in the top bar | the settings window: language, theme, interface size, rows per page in lists, buttons that forget the recent paths, search history, bookmarks and console history, and the full reset |
+| `F1` or `?` | the key list; the full reset is in the settings window (⚙) |
 
 At start the app opens the data opened last time and returns to the folder or file that was shown.
 The `⧉` button in the path row copies the path on screen.
@@ -78,6 +79,5 @@ The `⧉` button in the path row copies the path on screen.
   transcript, remembers the last 50 commands (Up/Down), completes command names with `Tab`, knows `help` and `clear`,
   and takes quoted paths with spaces.
 - **Error log**: the errors of this run, with a button that copies them for a bug report.
-- **Settings**: interface size, and buttons that forget the recent paths, search history, bookmarks and console history.
-  The console's button turns into "Stop waiting" while a command runs; the command itself cannot be interrupted.
+- The console's button turns into "Stop waiting" while a command runs; the command itself cannot be interrupted.
 - **Planned**: tools that are not wired yet; each row names the `adv` command it will wrap.

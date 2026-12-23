@@ -1,5 +1,6 @@
 import pkg from "../package.json";
 import { recentPaths, showHelp } from "./shortcuts";
+import { showSettings } from "./settings";
 import { renderAbout } from "./about";
 import thirdParty from "./third-party.json";
 import type { Dialogs } from "./dialogs";
@@ -31,6 +32,7 @@ export interface TopbarUi {
   readonly api: Ui["api"];
   readonly dialogs: Dialogs | null;
   readonly lang: Lang;
+  readonly notice: Ui["notice"];
   readonly base: string;
   tr(key: Key): string;
   open(path: string): Promise<void>;
@@ -154,6 +156,8 @@ export function buildTopbar(ui: TopbarUi, activeTab: TabId, setTab: (tab: TabId)
   });
   const hideBtn = iconBtn("\u2594", ui.tr("headerHide"), "header");
   hideBtn.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { header: true }));
+  const settingsBtn = iconBtn("⚙", ui.tr("settingsTitle"), "settings");
+  settingsBtn.addEventListener("click", () => showSettings(ui));
   const keysBtn = iconBtn("⌨", ui.tr("keysHint"), "keys");
   keysBtn.addEventListener("click", () => showHelp(ui));
   const aboutBtn = iconBtn("ℹ", ui.tr("about"), "about");
@@ -192,6 +196,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: TabId, setTab: (tab: TabId)
     themeSel,
     langSel,
     hideBtn,
+    settingsBtn,
     keysBtn,
     aboutBtn,
   );

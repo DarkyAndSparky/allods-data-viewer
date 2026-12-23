@@ -9,6 +9,7 @@ import { tf, type Key } from "./i18n";
 import { showNotice } from "./notice";
 import { withBrowse } from "./pathpick";
 import { baseName, joinPath } from "./paths";
+import { save, saved } from "./state";
 
 /** The parent folder of a virtual path; "" for the root. */
 export function parentOf(path: string): string {
@@ -20,9 +21,12 @@ type Side = "a" | "b";
 type Where = { root: string; dir: string; chosen: string };
 // Kept across rebuilds of the window (language change), so the tab comes back as it was.
 const where: Record<Side, Where> = { a: { root: "", dir: "", chosen: "" }, b: { root: "", dir: "", chosen: "" } };
-let sync = false;
-let marking = true;
-let tiles = false;
+const flag = (key: string, fallback: boolean): boolean => (saved(key) ?? (fallback ? "1" : "0")) === "1";
+const keep = (key: string, on: boolean): void => save(key, on ? "1" : "0");
+// Remembered between runs: each column keeps its own thumbnails switch.
+let sync = flag("clients.follow", false);
+let marking = flag("clients.marks", true);
+const tiles: Record<Side, boolean> = { a: flag("clients.tiles.a", false), b: flag("clients.tiles.b", false) };
 /** What a column shows: its hierarchy (folders, the chosen file marked) or the chosen file. */
 const views: Record<Side, "tree" | "file"> = { a: "tree", b: "tree" };
 type Filter = "all" | "differs" | "here" | "other" | "same";
@@ -172,10 +176,10 @@ export function clientsPane(ui: Ui): HTMLElement {
           const icon = it.is_dir ? "\uD83D\uDCC1 " : it.is_pak ? "\uD83D\uDCE6 " : "";
           const badge = !m || m.status === "same" ? "" : ghost ? ui.tr(side === "a" ? "clientsOnlyInB" : "clientsOnlyInA") : m.status === "differs" ? `\u2260 +${m.added} \u2212${m.removed} ~${m.changed}` : ui.tr("clientsOnlyHere");
           const cls = m ? ` mk-${ghost ? "ghost" : m.status}` : "";
-          const row = tiles
+          const row = tiles[side]
             ? h("button", { class: `ctile${cls}`, attrs: { type: "button", role: "listitem", title: it.name } }, h("span", { class: "thumb", text: it.is_dir || it.is_pak ? icon : "" }), h("span", { class: "name", text: it.name }), h("span", { class: "meta", text: badge }))
             : h("button", { class: `paneb-row${cls}`, text: `${icon}${it.name}${badge === "" ? "" : `   ${badge}`}`, attrs: { type: "button", role: "listitem" } });
-          if (tiles && !ghost && (it.kind === "texture" || it.kind === "model") && !it.is_dir) watch(row, row.firstElementChild as HTMLElement, full, st.dir, it.kind === "model");
+          if (tiles[side] && !ghost && (it.kind === "texture" || it.kind === "model") && !it.is_dir) watch(row, row.firstElementChild as HTMLElement, full, st.dir, it.kind === "model");
           row.dataset.path = full;
           if (full === st.chosen) row.classList.add("selected");
           if (ghost) row.setAttribute("aria-disabled", "true");
@@ -186,7 +190,7 @@ export function clientsPane(ui: Ui): HTMLElement {
           }
           return row;
       };
-      list.classList.toggle("ctiles", tiles);
+      list.classList.toggle("ctiles", tiles[side]);
       list.replaceChildren();
       if (shown.length === 0) list.append(h("div", { class: "muted", text: ui.tr("paneBEmpty") }));
       else pageRows(list, shown, PAGE_SIZE, build, (n) => tf(ui.lang, "moreRows", { n }));
@@ -237,6 +241,8 @@ export function clientsPane(ui: Ui): HTMLElement {
       api.openPath(p).then((r) => {
         Object.assign(st, { root: r, dir: "", chosen: "" });
         peek.replaceChildren();
+        q.value = "";
+        stopSearch();
         return showDir("");
       }, fail);
     };
@@ -255,20 +261,22 @@ export function clientsPane(ui: Ui): HTMLElement {
       draw();
     });
     const tilesBox = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
-    tilesBox.checked = tiles;
+    tilesBox.checked = tiles[side];
     tilesBox.addEventListener("change", () => {
-      tiles = tilesBox.checked;
-      redraw.a();
-      redraw.b();
+      tiles[side] = tilesBox.checked;
+      keep(`clients.tiles.${side}`, tilesBox.checked);
+      redraw[side]();
     });
 
     // Mini tabs: the hierarchy (with the chosen file marked) or the file itself.
-    const tabTree = h("button", { class: "btn seg", text: ui.tr("clientsTabTree"), attrs: { type: "button" } });
-    const tabFile = h("button", { class: "btn seg", text: ui.tr("clientsTabFile"), attrs: { type: "button" } });
+    const tabTree = h("button", { class: "btn seg", text: ui.tr("clientsTabTree"), attrs: { type: "button", role: "tab" } });
+    const tabFile = h("button", { class: "btn seg", text: ui.tr("clientsTabFile"), attrs: { type: "button", role: "tab" } });
     const setView = (v: "tree" | "file"): void => {
       views[side] = v;
       tabTree.classList.toggle("on", v === "tree");
       tabFile.classList.toggle("on", v === "file");
+      tabTree.setAttribute("aria-selected", String(v === "tree"));
+      tabFile.setAttribute("aria-selected", String(v === "file"));
       body.replaceChildren(v === "tree" ? (searching ? results : list) : peek);
       if (v === "tree") markChosen();
     };
@@ -331,11 +339,15 @@ export function clientsPane(ui: Ui): HTMLElement {
   const colB = column("b", apiB);
   const syncBox = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
   syncBox.checked = sync;
-  syncBox.addEventListener("change", () => (sync = syncBox.checked));
+  syncBox.addEventListener("change", () => {
+    sync = syncBox.checked;
+    keep("clients.follow", sync);
+  });
   const markBox = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
   markBox.checked = marking;
   markBox.addEventListener("change", () => {
     marking = markBox.checked;
+    keep("clients.marks", marking);
     void refreshMarks();
   });
   const same = (from: Side): HTMLButtonElement => {

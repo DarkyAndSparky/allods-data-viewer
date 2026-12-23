@@ -160,4 +160,16 @@ describe("the Two clients tab", () => {
     button(menus[0]!, "Copy the report").click();
     expect(menus[0]!.hasAttribute("open")).toBe(false);
   });
+
+  it("keeps the thumbnails switch of each column separate", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const cols = pane.querySelectorAll<HTMLElement>(".clients-col");
+    const box = (c: HTMLElement): HTMLInputElement => c.querySelector<HTMLInputElement>(".col-bar input[type=checkbox]") as HTMLInputElement;
+    box(cols[0]!).click();
+    await flush();
+    expect(cols[0]!.querySelector(".ctiles")).not.toBeNull();
+    expect(cols[1]!.querySelector(".ctiles")).toBeNull();
+    expect(box(cols[1]!).checked).toBe(false);
+  });
 });

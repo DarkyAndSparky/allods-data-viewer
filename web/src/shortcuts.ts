@@ -104,32 +104,17 @@ export async function copyPath(ui: Pick<Ui, "tr" | "notice">, path: string): Pro
 
 let help: HTMLDialogElement | null = null;
 
-/** The window with the keys and the button that forgets every remembered setting. */
+/** The window with the keys. Settings and the full reset are in the settings window (⚙). */
 export function showHelp(ui: Pick<Ui, "host" | "tr">): void {
   help?.remove();
   const rows = SHORTCUTS.map(([keys, what]) => h("tr", {}, h("th", { text: keys }), h("td", { text: ui.tr(what) })));
-  const reset = h("button", { class: "btn", text: ui.tr("resetSettings"), attrs: { type: "button", title: ui.tr("resetSettingsTip") } });
-  let armed = false;
-  reset.addEventListener("click", () => {
-    if (!armed) {
-      armed = true;
-      reset.textContent = ui.tr("resetSettingsSure");
-      return;
-    }
-    try {
-      localStorage.clear();
-    } catch {
-      /* storage may be blocked; nothing to reset then */
-    }
-    location.reload();
-  });
   const close = h("button", { class: "btn", text: ui.tr("close"), attrs: { type: "button" } });
   const dialog = h(
     "dialog",
     { class: "help", attrs: { "aria-labelledby": "help-title" } },
     h("h2", { text: ui.tr("keysTitle"), attrs: { id: "help-title" } }),
     h("table", { class: "help-keys" }, h("tbody", {}, ...rows)),
-    h("div", { class: "toolbar" }, reset, close),
+    h("div", { class: "toolbar" }, close),
   );
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => {

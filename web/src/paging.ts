@@ -1,7 +1,23 @@
 import { h } from "./dom";
+import { saved, save } from "./state";
 
-/** Rows of a list shown at a time. Every list that grows with game data is cut into pages of this size. */
-export const PAGE_SIZE = 300;
+/** The page sizes the settings offer. */
+export const PAGE_SIZES = [100, 300, 1000, 3000] as const;
+
+const storedPage = (): number => {
+  const n = Number(saved("adv.pageSize"));
+  return (PAGE_SIZES as readonly number[]).includes(n) ? n : 300;
+};
+
+/** Rows of a list shown at a time. Every list that grows with game data is cut into pages of this size; the person can change it in the settings (lists drawn afterwards use the new size). */
+export let PAGE_SIZE = storedPage();
+
+/** Sets and remembers the page size. */
+export function setPageSize(n: number): void {
+  if (!(PAGE_SIZES as readonly number[]).includes(n)) return;
+  PAGE_SIZE = n;
+  save("adv.pageSize", String(n));
+}
 
 /**
  * Appends `items` to `parent` a page at a time: the first `step` at once, then a button that adds the

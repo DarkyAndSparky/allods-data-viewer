@@ -47,7 +47,7 @@ describe("interface zoom", () => {
 });
 
 describe("the keyboard help", () => {
-  it("lists every shortcut in the chosen language and asks twice before resetting", () => {
+  it("lists every shortcut in the chosen language and has no reset button", () => {
     // jsdom has no modal dialogs; the help only needs showModal to exist.
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute("open", ""); };
     const host = document.body;
@@ -56,11 +56,7 @@ describe("the keyboard help", () => {
     expect(dialog).toBeTruthy();
     expect(dialog!.querySelectorAll("tbody tr")).toHaveLength(SHORTCUTS.length);
     expect(dialog!.textContent).toContain(en.keyBackForward);
-    const reset = [...dialog!.querySelectorAll("button")].find((b) => b.textContent === en.resetSettings)!;
-    localStorage.setItem("theme", "light");
-    reset.click();
-    expect(reset.textContent).toBe(en.resetSettingsSure);
-    expect(localStorage.getItem("theme")).toBe("light");
+    expect([...dialog!.querySelectorAll("button")].some((b) => b.textContent === en.resetSettings)).toBe(false);
   });
 });
 
