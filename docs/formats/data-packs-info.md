@@ -12,7 +12,7 @@ Stored in `Version.pak` (stored raw in Cloud Pirates, zlib in 18.0: 3.7 MB packe
 
 Implementation: `adv_core::packsinfo`.
 
-## `Version.pak` of six versions (checked 2026-11-29, samples sent by the maintainer)
+## `Version.pak` of six versions
 
 One `Version.pak` of each version (the names of the samples are the maintainer's):
 

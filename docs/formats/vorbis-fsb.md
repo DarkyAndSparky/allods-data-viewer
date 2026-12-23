@@ -1,6 +1,9 @@
 # FMOD Vorbis in FSB5 (codec 15)
 
-**Status: verified (2026-11-14).** Our own decoder (`crates/core/src/vorbis.rs`) was compared with the output of vgmstream
+FSB5 is the sound container of clients 7.0 and later (including the x64 clients 15.0+); earlier
+clients ship FSB4 — see [fsb4.md](fsb4.md).
+
+**Status: verified.** Our own decoder (`crates/core/src/vorbis.rs`) was compared with the output of vgmstream
 on 11 streams of the bank `Voice_Kvator_Phrases_3_rus.fsb` (mono and stereo, 48 kHz, 28.6 million samples):
 the lengths are equal, the difference is at most 2 units of the least significant bit (50% of the samples are exactly equal;
 the difference is in rounding and floating point precision). Another 62 streams from `SFX_Ambience`
@@ -38,7 +41,7 @@ Fourier transform. Floor type 0 and non-standard block sizes are not supported.
 The table `floor1_inverse_dB_table` is built as a geometric progression from 1.0649863e-7 to 1 (the way
 libvorbis does it, up to the floating point error).
 
-## Check on music (2026-11-21)
+## Check on music
 
 `Music_ASS.fsb` (158.7 s), `Music_Astral_hangar.fsb` (147.7 s) and all 90 streams of `Music_Zone.fsb` (48 kHz) decode
 to the declared length. Before the offset fix the first packet was read shifted, the decoder returned a few hundred
@@ -67,6 +70,6 @@ Status: `verified`. Client 5.0 keeps its sounds in IMA ADPCM, client 7.0 keeps t
 
 Status: `verified` for 6 channels. FMOD codes channels as stereo pairs: 6 channels are three CELT decoders, and a frame is three packets in a row (pair 1, 2, 3). A stream has three times as many packets as a stereo stream of the same length (`Conquer_adaptive`: 82 947 packets, frame 512, 14 156 288 samples). Check: the third pair of channels of `Conquer_adaptive` (`Music_StartZones.fsb`, client 5.0) matches the stereo stream `Conquer_high` (correlation 0.98, equal level); the other pairs are other tracks of the adaptive music. All streams of `Music_StartZones.fsb` (14) and `Music_Ingame.fsb` (11) decode without errors. Output: the channels of the pairs follow one another (pair 1 left and right, pair 2, pair 3); the order against the 5.1 layout was not checked. An odd number of channels: the last decoder is mono (`draft`, not seen).
 
-## Number of channels in FSB5 (checked 2026-11-22)
+## Number of channels in FSB5
 
 Bits 5 to 6 of the mode word of a sample are the channel layout field: 0 is mono, 1 is stereo, 2 is 6 channels, 3 is 8 channels (the value 3 did not occur in the samples, status: draft). The adaptive music tracks of client 18.0 (`Siege_warfare_adaptive`, `JungleAdaptive` and others) are 6 channel Vorbis. A chunk of type 1, if present, overrides the number of channels. A WAV with more than two channels is written with a WAVE_FORMAT_EXTENSIBLE header; MP3 mixes 5.1 and 7.1 down to stereo (quality loss).

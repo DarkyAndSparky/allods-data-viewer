@@ -22,7 +22,7 @@ notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 | Audio `.fsb` / `.bsb` (FSB5, Vorbis), video `.ogv` (Theora) | partly verified | [media.md](media.md) |
 | MP3 export | verified in core on real and synthetic streams | [mp3-export.md](mp3-export.md) |
 | ZIP and common compressed archives | partly verified | [archives.md](archives.md) |
-| Resource databases `.bin` | draft; selected layouts verified | [bin-db.md](bin-db.md) |
+| Resource databases `.bin` | container of both generations (32-bit Bits32, 64-bit V2) verified; memory image decoded where stated | [bin-db.md](bin-db.md) |
 | Resource database objects in memory | draft | [pack-bin-object-image.md](pack-bin-object-image.md) |
 | Model geometry `.(Geometry).bin` | draft (vertices and triangles located) | [geometry-bin.md](geometry-bin.md) |
 | Common materials and texture bindings | draft | [common-material.md](common-material.md) |
@@ -32,6 +32,8 @@ notes here. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the rules and
 | Client map chunks (`terrainDump`, splat maps, lightmaps) | draft (files and container seen; contents unknown) | [map-chunk.md](map-chunk.md) |
 | NDb record layouts from PDB symbols (1.x editor) | draft (field lists only; serialization unknown) | [ndb-pdb-layouts.md](ndb-pdb-layouts.md) |
 | `Version/DataPacksInfo.bin` pak and file list | draft | [data-packs-info.md](data-packs-info.md) |
+| Client versions knowledge base (per-build DB/sound/hi-res/coverage map) | per-build inventory of all known builds | [client-versions.md](client-versions.md) |
+
 | Pictures (`.ico`, `.dds`, JPEG/GIF/BMP size) | verified on one icon and one DDS | [pictures.md](pictures.md) |
 | SVG sanitization | verified in core; browser rendering separate | [svg.md](svg.md) |
 | Materials (model to texture binding) | draft for 7.0 (element ranges and `diffuseTexture` verified on two models); 18.0 not read | [model-binding.md](model-binding.md) |

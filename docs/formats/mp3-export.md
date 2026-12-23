@@ -14,7 +14,7 @@ the highest legal value of the MPEG version.
 
 Other sample rates (for example 4000 Hz) and more than two channels are refused with a message that points to WAV.
 
-Quality (waveform signal-to-noise ratio of the decoded MP3 against the source PCM, measured 2026-11-21 with the crate's
+Quality (waveform signal-to-noise ratio of the decoded MP3 against the source PCM, measured with the crate's
 own decoder): 18 voice streams of `Casual_rus.bsb` (FSB5): mean 36.2 dB, worst 34.5 dB; 30 streams of
 `Voice_KaniaMale_Animation.bsb` (FSB4): mean 51.5 dB, worst 46.7 dB. The crate's own tests report PEAQ within about 0.1 ODG
 of LAME from 160 kbps; the encoder is young and slightly behind LAME at lower bitrates. Listening tests were not done.

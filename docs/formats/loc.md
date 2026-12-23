@@ -42,7 +42,7 @@ three files hold different client versions and different content.
 
 ## Layout 2 (64 bit)
 
-**Status: verified (structure), item keys unknown.** Checked on 2026-11-10 against four real
+**Status: verified (structure), item keys unknown.** Checked against four real
 files from two client versions: `pack.rus.loc` and `pack.eng_eu.loc` from a current
 `Texts_x64.pak` and the same two names from an older "new format" pack. For every item of
 all four files the text ends with a UTF-16 NUL exactly where the descriptor says, and the

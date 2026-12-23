@@ -53,6 +53,18 @@ impl ElementLayout {
         params_at: Some(80),
     };
 
+    /// Client 5.0.x: the Client30 element layouts with the `Geometry` head one 8-byte field
+    /// shorter (`modelElements` at +172; verified on the fix offsets of a real record).
+    pub const CLIENT_5_0: Self = Self {
+        elements_at: 172,
+        element_size: 128,
+        name_at: 20,
+        lods_at: 96,
+        lod_fields: [16, 12, 8, 4],
+        diffuse_at: 84,
+        params_at: Some(80),
+    };
+
     /// Client 7.0 (`V7_0_00_76` structs): element 120 bytes.
     pub const V7_0: Self = Self {
         elements_at: 228,
@@ -83,6 +95,7 @@ impl ElementLayout {
         match family {
             crate::version::Family::Client11 => Self::CLIENT_1_1,
             crate::version::Family::Client30 => Self::CLIENT_3_0,
+            crate::version::Family::Client50 => Self::CLIENT_5_0,
             crate::version::Family::Other => Self::V7_0,
         }
     }

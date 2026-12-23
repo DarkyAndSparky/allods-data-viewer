@@ -3,7 +3,7 @@
 Status: `draft`. `CharacterSoundVariation` is partly decoded (client 1.1, 32-bit image); the other
 record types are `unknown`.
 
-## Finding (2026-11-24)
+## Finding
 
 Sounds are tied to game objects through records of the resource database, not through the `.fev`
 event data. The debug symbols of the client engine (`Sound.pdb`, `SoundExport.pdb`, in the

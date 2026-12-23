@@ -72,7 +72,7 @@ if (check) {
   console.log('deps-table: ok');
 } else {
   const next = i >= 0 && j >= 0
-    ? current.slice(0, i) + gen + '\n' + current.slice(j + markerEnd.length)
+    ? current.slice(0, i) + gen + '\n'
     : current.rstrip?.() ?? current + '\n' + gen;
   writeFileSync(thirdPartyPath, next);
   console.log(`deps-table: ${rust.length} Rust crates, ${npm.length} npm packages written`);

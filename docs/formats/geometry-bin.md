@@ -1,7 +1,7 @@
 # Model geometry `X.(Geometry).bin`
 
-**Status: container verified (2026-11-14): vertex block, index block and the next block size are read exactly; vertex stride is guessed, the tail is not decoded.** Samples: `AirElemental` and
-`Anakonda` from the owner's `Desktop.zip` (2026-11-10). Analysed 2026-11-11.
+**Status: container verified: vertex block, index block and the next block size are read exactly; vertex stride is guessed, the tail is not decoded.** Samples: `AirElemental` and
+`Anakonda` from the owner's model files.
 
 ## Container
 
@@ -39,7 +39,7 @@
 
 ## Not known
 
-- Stride guess (2026-11-20): candidates 24, 28, 32, 36 that divide the vertex block and keep all indices inside; the winner has the fewest non-finite positions (first three floats of each vertex), then the `ff ff ff` tag, then the fewest vertices no index points to. Verified on client 2.0 models `Ship4_Hull` (28 bytes, 12 288 vertices), `ElfFemale` (36, 21 664), `ElfFemale_CutScene` (36, 21 734), `HadaganFemale` (36, 23 830): all four have only finite positions, which the old rule (first fit, picked 24) failed. The real stride is still not stored anywhere that is known.
+- Vertex stride: candidates 24, 28, 32, 36 that divide the vertex block and keep all indices inside; the winner has the fewest non-finite positions (first three floats of each vertex), then the `ff ff ff` tag, then the fewest vertices no index points to. Verified on client 2.0 models `Ship4_Hull` (28 bytes, 12 288 vertices), `ElfFemale` (36, 21 664), `ElfFemale_CutScene` (36, 21 734), `HadaganFemale` (36, 23 830): all four have only finite positions, which the old rule (first fit, picked 24) failed. The real stride is still not stored anywhere that is known.
 - Vertex stride rule, vertex format flags, number of sub-meshes and their index ranges.
 - Whether the bone index of a vertex is the skeleton index or a palette slot (see "Vertex skin data").
 - Which texture goes on which sub-mesh (materials are a separate, unknown format).
@@ -50,7 +50,7 @@
 1. Binding of elements to textures in 7.0 is done: [model-binding.md](model-binding.md). Left: the 18.0 layout and the other material fields.
 2. Skinned element data (`skinIndex`, `virtualOffset`).
 
-## Container, confirmed (2026-11-14)
+## Container
 
 Compared with the original AODataViewer (author's permission, no code copied) and checked on
 AirElemental, Anakonda and Kaa:
@@ -78,13 +78,13 @@ Anakonda 32. Position at +0 and UV at +12 are the first 20 bytes of each vertex.
 (positions, UVs not flipped, u16 triangles); a file made from AirElemental loads in Three.js `GLTFLoader` with
 2799 vertices and 5453 triangles. The triangle winding is not verified against the game.
 
-## Tail block: skeleton data (draft, 2026-11-15)
+## Tail block: skeleton data (draft)
 
 Resource file names carry their type: `<Name>.(Geometry).bin`, `<Name>.(Texture).bin` (with
 `<Name>.hi.(Texture).bin` for the sharp levels), `<Name>.<Clip>.(SkeletalAnimation).bin`. The app
 uses the tag to tell models from textures without opening the files.
 
-## Skeleton in the tail block (2026-11-16, read by `adv_core::skeleton`)
+## Skeleton in the tail block (read by `adv_core::skeleton`)
 
 The block after the index data (`S` bytes, see the table above) holds the skeleton. Checked on
 AirElemental (46 bones), Anakonda and Kaa (52 bones). Status: the layout below reads all three files
@@ -109,7 +109,7 @@ mean is not verified against the game.
 - AirElemental has more blocks after the first `S` bytes (a count 3, then sizes 75472, 44912, 955, 27856,
   2841 and 1740); not decoded.
 
-## Vertex skin data (2026-11-16, read by `Geometry::skin`)
+## Vertex skin data (read by `Geometry::skin`)
 
 The last 8 bytes of a vertex are four weights (`u8`) and four bone indices (`u8`), in that order:
 stride 36 bytes 28..32 and 32..36, stride 32 bytes 24..28 and 28..32. Checked on all vertices of
@@ -126,7 +126,7 @@ Other bytes of a 36-byte vertex: 20..23 is a normal as three unsigned bytes (x /
 1 in all 2000 vertices tested) followed by `ff`; bytes 24..28 of a 36-byte vertex hold something
 else (tangent?), not decoded. Stride 32: bytes 20..23 are the normal as well.
 
-## Bind pose (2026-11-16, `Skeleton::world_pose` / `local_pose`)
+## Bind pose ( `Skeleton::world_pose` / `local_pose`)
 
 **The bone entries hold the inverse bind transform**: with `M` the stored 3x3 matrix (read as nine
 numbers in file order, row by row) and `p` the stored position, the bone sits at `-(M * p)` in model space
@@ -144,11 +144,11 @@ and `M` is its rotation in model space. Evidence:
   to 1e-5 (AirElemental 2799 vertices, Anakonda 1290). That check is circular for the matrices
   (they are built to cancel) and only proves the file is consistent; the two bullets above are the real evidence.
 
-## Bone matrices with scale, models of 18.0 (verified on `Mirianna`, 2026-11-23)
+## Bone matrices with scale, models of 18.0 (verified on `Mirianna`)
 
 In `Mirianna.(Geometry).bin` (client 18.0, 99 bones) the rows of the stored matrix of 89 bones have the length 0.8333 (that is `1/1.2`; determinant 0.5787), and the rest (`Slot_*`, `Global`, `transform*`, `VisualSceneNode`) have the length 1. The position of a bone in world space is the inverse of `[m^T | p]`: `[m / s² | -m·p / s²]`, where `s` is the length of a row; in models of 7.0 `s = 1`, and the formula agrees with the earlier one. The local translation is `R_p^T (w - w_p) / a_p`, the scale of a node is `a / a_p` (`a = 1/s`). Cross-check: the translation of the local rest pose matched the first frame of the clip `Mirianna.Idle` for the bones `ClothBack1_6_R`, `Spine2`, `Breast_L`, `RightArm`, `Global` (to four digits); for `Twist_L` (row length 0.815, not 0.833) it did not match (0.5866 against 0.4866). Before the fix the clip of this model was rejected ("the clip does not fit the skeleton"); now the `.glb` export with animation passes for `Idle`.
 
-## Blob list (2026-11-17, verified on 295 sample files)
+## Blob list (verified on 295 sample files)
 
 Every geometry, animation clip and map `terrainDump` file in our samples (295 files) is an exact list of blobs, with ids 0, 1, 2 first in geometry files (`adv blobs <file>` prints the list; `adv_core::blob`). The inflated file is a plain list of blobs: `u32 localID`, `u32 size`, `size` bytes. In the
 database record of the model (`Geometry`) the vertex buffer, index buffer and skeleton are
@@ -171,17 +171,17 @@ In the unpacked image of `pack.bin` (x64, 703 896 034 bytes) there are records t
 
 Not decoded: the offsets of the fields in the x64 image (EditorTools has only 32 bit layouts), the link of the Geometry record to the `.bin` file (the file name was not found in the record; a candidate: the total ranges of the elements match the number of vertices and indices of the file), the pointer `diffuseTexture` to a Texture record and the name of the texture file through it (the name table of this database holds 519 roots). Status: `unknown`.
 
-### Geometry objects in the data image (draft, 2026-11-23)
+### Geometry objects in the data image (draft)
 
 In `pack.bin` (x64) the type tags (`Database::type_tags`) give 33 466 `Geometry` objects (out of 553 861 tags of all types). The distance from a tag to the next tag is from 648 to a few thousand bytes for them: for example 648, 1320, 1424, 1608, 2000, 2120. A type tag does not necessarily cover all nested objects (the element `Folk_House_02` with its name and ranges lies inside an area tagged as `Texture` of 304 bytes, so nested records can sit in the area of another tag). The head of Geometry in x64 holds `f32` values (bounds, scales) and pairs of equal `u64` words such as `(0x28, 0x28)`, `(0x140, 0x140)`: this is apparently how arrays are written; the meaning of the pairs and the mapping of the fields to `Geometry` of EditorTools V14 are not confirmed. The numbers in the record of the element `Folk_House_02` (1050, 2046, 462, 960, …) did not match the 508 vertices and 881 triangles of the file `Folk_House_02.(Geometry).bin`, so this record probably belongs to another file or the fields are read differently. Status: `unknown`.
 
-### Geometry in the 32 bit database, first analysis (draft, 2026-11-23)
+### Geometry in the 32-bit database (draft)
 
 Sample: `Solo/World/Props/Models/SA_Balloon_Chest_Default.(Geometry).xdb` in `pack.bin` of client 1.x (Cloud Pirates, a 32 bit image, 64 739 692 bytes unpacked, data from 7 999 148). The root with `db_id` 37 496 768 gives a Geometry head of 400 bytes (this matches `StructSize(400)` for `Geometry` in the layout of EditorTools V7_0_00_76): from +32 six `f32` bounds (a plausible AABB: 0.056 … 2.9), from +352 on pairs `(rel, rel)` of empty arrays. Right after the head lie nested records with inline strings: the names of nodes (`Baloon01`, `Baloon02`), the material name of the element `SA_Balloon_Chest_Default_psd_SG` (+1264 from the root), the name of the element `Baloon_Chest` and the path of an effect `ASS/FX/World/SA_Pirate_Balloon`. A string lies right after its structure, not at a pointer from the head.
 
 Not confirmed: the rule "the target of a pointer = the address of the field + the value" (in those pairs `(0x2c, 0x2c)`, `(0x70, 0x70)` the target falls inside the head itself), the bounds of the `ModelElement` record and the position of `diffuseTexture`. Status: `unknown`.
 
-### The Geometry head, checked on two models of client 7.0 (2026-11-23)
+### The Geometry head, checked on two models of client 7.0
 
 Sample: `Bin/pack.bin` of client 7.0 (338 145 304 bytes, already without zlib, a 32 bit image, data from 63 554 240) and the files `ArchdemonMage.(Geometry).bin`, `Warlock.(Geometry).bin` next to it. The roots `Creatures/ArchdemonMage/ArchdemonMage.(Geometry).xdb` (`db_id` 41 865 232) and `Warlock.(Geometry).xdb` (225 265 716). The head is 400 bytes, the fields are at the offsets of the layout of EditorTools V7_0_00_76 (`StructSize(400)`):
 
@@ -195,13 +195,13 @@ Sample: `Bin/pack.bin` of client 7.0 (338 145 304 bytes, already without zlib, a
 
 An array takes 16 bytes here: `u32 0`, bytes, bytes, `u32 0`. Instead of the number of elements the size in bytes is written (it divides by the size of an element), and the first word 0 is a pointer to the start that the Fixes table fills in. The `stride` and the number of vertices of the `.bin` are not needed for this: they are in `vertexDeclarations`. Status: `verified` for these fields on two models; `unknown` for the contents of the arrays (elements, materials, textures): the Fixes table has to be decoded (chunk 4, records of 8 bytes; example pairs: `0x26,0`, `0x51,72`, `0x35e,0`, `0x389,484`; the low three bits of the first word take the values 0, 1, 5, 6, 7) to learn where the empty start of an array points.
 
-### First look at the Geometry record in 18.0 and the placement of arrays (draft, 2026-11-23)
+### First look at the Geometry record in 18.0 and the placement of arrays (draft)
 
 The model `Mirianna` (client 18.0: `Mirianna.(Geometry).bin`, 4465 vertices with stride 32, 10 058 triangles, 99 bones, a block after the indices of 12 180 bytes). In the unpacked `pack.bin` of 18.0 (723 056 098 bytes) the numbers of the file are found close together: the size of the index buffer 60 348 (`10 058 × 3 × 2`), 304 bytes further the size of the vertex buffer 142 880 (`4465 × 32`), 12 180 between them; the material name `Mirianna_SG` lies 6 KiB from the head (121 610 612). Arrays are written as triples of `u64` (start 0, end, capacity): for bones 3960 = 99 × 40, for vertex declarations 116; two more arrays with sizes 1152 and 704 are not matched. So in x64 a bone record is 40 bytes (24 in 7.0).
 
 In 7.0 for `ArchdemonMage.(Geometry).xdb` the distance to the next tag, 3852 bytes, equals `400 + 1080 + 2256 + 116`: the head, the elements, the bones and the vertex declarations lie one after another right after the head, so the start of each array (word 0) points to the end of the previous one. After the head, from +400, come records that look like `ModelElement` (six `f32` bounds at the start, then `3`, `238700` and repeats of 28 bytes with `65535`); the bounds of the `ModelElement` fields and the position of the material are not confirmed, and there are no material names among the inline strings of 7.0 (the material is apparently a reference to another object). Status: `unknown`.
 
-### ModelElement in the image of 7.0, records of `Warlock.(Geometry)` (draft, 2026-11-23)
+### ModelElement in the image of 7.0, records of `Warlock.(Geometry)` (draft)
 
 The root `Creatures/ArchdemonMage/Warlock.(Geometry).xdb` takes 3176 bytes (up to the next root `Warlock.(Texture).xdb`). Arrays and strings are written as a triple of `u32` (start, size in bytes, capacity): a non-empty array has the start 0 (the Fixes table fills it in), an empty one has all three words equal to one "live" address of the build machine (`0x3a13c918`). A string is the same kind of triple: `(0, length, capacity)`, the text lies outside the structure. This is how `ModelElement` of the layout of EditorTools V7 is read:
 
@@ -218,6 +218,6 @@ The elements follow one another at 120 bytes each; the distance between the `lod
 
 Not decoded: where the texts of `materialName` and `name` lie (they are not in the record, the start is 0), how `Lod` (60 bytes) is built, which path is stored in `ResourcePointer diffuseTexture` (only the tail `xdb` is visible). Status: `draft` for the offsets of `ModelElement` (they matched V7 on two elements), `unknown` for the texts.
 
-### The declared stride (2026-11-23)
+### The declared stride
 
 `geometry::declared_stride(xdb)` reads `<stride>` of the first `<vertexDeclarations>` block of the Geometry description in an `.xdb` (from 16 to 256 bytes is accepted). It is a helper function with three tests; the CLI does not pass the description yet, so the stride is still set with `--stride`. Status: `draft`; the analysis of the object image is not finished.

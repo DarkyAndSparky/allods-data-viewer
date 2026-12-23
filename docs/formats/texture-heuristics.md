@@ -1,6 +1,6 @@
 # Texture size and format without `.xdb`: a heuristic
 
-**Status: checked on 438 textures with known sizes (add-ons), 2026-11-11.**
+**Status: checked on 438 textures with known sizes (add-ons).**
 Source: the community program "Allods Online Texture Viewer" (Yuri Grachev / Altair, version 1.6.1).
 The author gave permission to study it (as told by the project owner; there is no written licence).
 The code of the program is not copied: the behaviour is described here and written anew (`crates/core/src/texheur.rs`).

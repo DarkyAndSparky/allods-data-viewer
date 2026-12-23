@@ -66,7 +66,7 @@ all of these, except that the exporter tests the byte at +329 for `vb32`; on the
 that byte is 0 in all 5 189 records while the byte at +60 is 1 in 32 records (30 of them have more
 than 65 535 vertices), so +60 is the flag.
 
-Verified (2026-11-26, client 1.1.00.41 `Bin/pack.bin`): 5 189 Geometry records, 5 186 with elements,
+Verified on client 1.1.00.41 `Bin/pack.bin`: 5 189 Geometry records, 5 186 with elements,
 39 585 elements, 38 675 with a diffuse texture. The Rust reader and an independent Python reader
 give the same totals, and for `ElfFemale` (54 elements) the same index and vertex ranges and
 the same texture names (checked on elements 0, 19 and 23). Nine elements have a `lods` array whose
@@ -74,7 +74,24 @@ byte size is not a multiple of 20; the Python reader rejects them, the Rust read
 entry. Not checked: the look of the textured models, the material scroll and transparency fields.
 
 
-## VisualItem dressing and texture atlases (research 2026-12-22)
+## ModelElement layouts per client family
+
+The record layout family is picked from the database version id (`adv-core::version`:
+Client11 / Client30 / Other→V7_0); `adv-core::binding` holds the offsets:
+
+| Family | Builds | element size | elements at | name at | lods at | diffuse at | params at |
+|---|---|---|---|---|---|---|---|
+| Client11 | 1.0.04–1.1.x | 112 B | +180 | +20 | +96 | +84 | +80 |
+| Client30 | 2.0–4.0, 3.0 | 128 B (`linkedElements` added) | +180 | +20 | +96 | +84 | +80 |
+| Client50 | 5.0.x | 128 B | +172 (one 8-byte field dropped from the head) | +20 | +96 | +84 | +80 |
+| V7_0 | 7.0–11, Cloud Pirates, Warp | 120 B | +228 (`modelElements`) | +88 | +20 | +44 | +52 |
+
+`material.params` behind `params_at`: the Client11/Client30 family uses the layout decoded by
+`parse_common_material_v11` ([common-material.md](common-material.md)), the V7_0 family its own
+at +52. All three families live inside the **32-bit** database generation; the 64-bit (V2,
+15.0+) element/binding records are not decoded yet ([bin-db.md](bin-db.md)).
+
+## VisualItem dressing and texture atlases
 
 Boss and NPC models do not always carry their texture bindings in `Geometry.modelElements`.
 Confirmed with a record dump tool (`adv db dump-record`) on clients 1.1.04.28 and 2.0.6.65:
@@ -106,7 +123,7 @@ Two-layer character system: player characters are body-part meshes whose UVs map
 atlases, worn `VisualItem`s supply the part atlases; monsters and bosses carry whole-body
 textures through `Geometry.modelElements` (the path this document describes).
 
-### Coverage of the diffuse binding per client (bind-coverage, 2026-12-22)
+### Coverage of the diffuse binding per client (`adv bind-coverage`)
 
 | Client | Geometries | Elements | Diffuse coverage |
 |---|---|---|---|

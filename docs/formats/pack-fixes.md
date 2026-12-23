@@ -1,6 +1,6 @@
 # Pack pointer-fix block (7.0, Bits32 layout)
 
-**Status: layout verified (2026-11-23) on the 7.0 game pack `Bin/pack.bin`, read by `crates/core/src/fixes.rs`. Tag meanings partly unknown; the object image that the fixes apply to is NOT decoded yet.**
+**Status: layout verified on the 7.0 game pack `Bin/pack.bin`, read by `crates/core/src/fixes.rs`. Tag meanings partly unknown; the object image that the fixes apply to is NOT decoded yet.**
 
 ## Container
 - Inflated pack, little-endian 32-bit words. The fix block is chunk 4 (`u32 id = 4`), with the entry count in the second word: `u32 count`, then `count` entries of `u32 d`, `u32 v`. The count is the number of ENTRIES, not bytes. The 7.0 game pack has `count = 6 527 459`; chunk 5 starts exactly at `count * 8` bytes after the entries (checked).

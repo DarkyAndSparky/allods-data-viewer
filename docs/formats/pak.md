@@ -11,7 +11,7 @@
   video archive stores `.ogv` files uncompressed, some text archives are deflated.
   Every entry carries a CRC32.
 - **The central directory can hold more entries than the end record announces** (seen
-  2026-12-13 on the round trip, server paks of client 3.0). In
+  on the round trip, server paks of client 3.0). In
   `Allods-Online-3.0-Server/game/data/Packs/Langs/rus.pak` (and `TextRus.Server.pak`,
   40 434 entries each) the central directory region holds **105 970** entries, all of
   them valid (local header, name, CRC32 and compressed size agree); the end record
@@ -35,7 +35,7 @@
 - An entry that does not start with one of these pairs is plain data.
 - An entry that starts like zlib but fails to inflate should be treated as plain data.
 - **A stored entry can carry the CRC of the inflated content instead of the CRC of the
-  stored bytes** (seen 2026-12-14 on the round trip). The map paks of client 4.0.2
+  stored bytes** (seen on the round trip). The map paks of client 4.0.2
   (`Maps/*.Client.pak`, `*.HiRes.pak`: SplatMap, lightmap, terrainDump and friends)
   are written as method 0 with both directory sizes set to the compressed size, but the
   payload is a zlib stream and the CRC32 (local header and central directory alike)

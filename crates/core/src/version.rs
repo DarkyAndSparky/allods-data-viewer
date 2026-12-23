@@ -25,6 +25,10 @@ pub enum Family {
     /// Clients 2.0–4.0.x: same `Geometry` head (modelElements at +180) with `ModelElement`
     /// grown to 128 bytes (linkedElements list added).
     Client30,
+    /// Client 5.0.x: the Client30 element layouts with one 8-byte field dropped from the
+    /// `Geometry` head (modelElements at +172; the fixes of a real record shift 180/204/224
+    /// to 172/196/216).
+    Client50,
     /// Any other known or unknown client. Readers fall back to the 7.0 record layouts.
     Other,
 }
@@ -91,11 +95,32 @@ pub const KNOWN: &[KnownVersion] = &[
         source: EDITOR_TOOLS,
     },
     KnownVersion {
+        signature: &[0x30, 0xFB, 0xAB, 0x7B, 0xFB, 0x87, 0x79, 0x8C],
+        layout: Layout::Bits32,
+        client: "Allods Online 2.0.04",
+        family: Family::Client30,
+        source: "client 2.0.4.49 EN BaseLoceng.pak, collected while reopening its geometry coverage",
+    },
+    KnownVersion {
+        signature: &[0x94, 0x5D, 0x9B, 0xAE, 0xBF, 0xC5, 0x55, 0xE6],
+        layout: Layout::Bits32,
+        client: "Allods Online 3.0.02",
+        family: Family::Client30,
+        source: "client 3.0.2.33 DE BaseLocger.pak, collected while reopening its geometry coverage",
+    },
+    KnownVersion {
+        signature: &[0x14, 0x2C, 0x33, 0xC4, 0x8A, 0x1D, 0x1E, 0xB6],
+        layout: Layout::Bits32,
+        client: "Allods Online 3.0.05",
+        family: Family::Client30,
+        source: "client 3.0.5.36 DE BaseLocger.pak, collected while reopening its geometry coverage",
+    },
+    KnownVersion {
         signature: &[0x60, 0x93, 0xDA, 0x9A, 0x3A, 0xD3, 0xAF, 0x36],
         layout: Layout::Bits32,
         client: "Allods Online 5.0.02",
-        family: Family::Client30,
-        source: "docs/SUPPORTED-VERSIONS.md (5.0); family from V4.0 EditorTools structs, validated by bind-coverage 2026-12-22",
+        family: Family::Client50,
+        source: "docs/SUPPORTED-VERSIONS.md (5.0); Geometry head verified on a real record: the fix offsets 180/204/224 of the 3.0 family sit at 172/196/216",
     },
     KnownVersion {
         signature: &[0x20, 0x60, 0xB4, 0x0B, 0x8C, 0xBE, 0x5B, 0x8D],

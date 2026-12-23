@@ -1,8 +1,8 @@
 # Skeletal animation `X.<Clip>.(SkeletalAnimation).bin`
 
-**Status: draft (2026-11-15). The header and the layout of the channel records are understood; the
+**Status: draft. The header and the layout of the channel records are understood; the
 meaning of the channel parameters and the link between channels and bones are not.**
-Samples: 14 clips of `AirElemental` (the owner's `Desktop.zip`, 2026-11-10): Attack, Death, Hit,
+Samples: 14 clips of `AirElemental`: Attack, Death, Hit,
 HitCritical, Idle, Idle01, KnockdownEnd/Loop/Start, Ready, ReadySpell, Run, SpellCastDirected, SpellCastOmni.
 The reader `adv_core::animation` uses only the first part (header); the app shows it.
 
@@ -55,7 +55,7 @@ before the params of the record (`Spine1`, `L_arm`, `R_arm`, `R_forearm`, `Hips`
   not give matches (no bone of the geometry has the position `(1.014, 0.507, 0.176)`), so the geometry
   table is stored in another space or has another element layout.
 
-## Findings of 2026-11-15 (second pass, still draft)
+## Second-pass findings (still draft)
 
 - **The params of a 3-component channel are a local rest position of a bone, with the sign flipped.**
   Take the 52-byte bone entries from the geometry tail (`geometry-bin.md`), treat the matrix and position as
@@ -75,7 +75,7 @@ before the params of the record (`Spine1`, `L_arm`, `R_arm`, `R_forearm`, `Hips`
   constant for many frames while one grows smoothly; a frame with `32767` follows the first one. A
   quaternion in this form is not confirmed.
 
-**Update 2026-11-16:** the geometry file does carry the bone names and parents (`geometry-bin.md`,
+The geometry file does carry the bone names and parents (`geometry-bin.md`,
 "Skeleton in the tail block"), so a channel can be bound to a bone by its name. With that,
 the channel `(-0.328, 0.006, -0.945)` belongs to `R_forearm` (bone 4, parent `R_arm`),
 `(0, -1.529, 0.596)` to `Head` (bone 26, parent `Spine1`) and `(0.42, 0.009, -0.09)` to `Spine1`.
@@ -84,7 +84,7 @@ the channel `(-0.328, 0.006, -0.945)` belongs to `R_forearm` (bone 4, parent `R_
 three parameters of a 3-component channel are the rest translation of the bone; the data is
 probably an offset from it. The scale of the data is still unknown.
 
-## Records are in bone order (2026-11-16, checked on `Hit` of AirElemental)
+## Records are in bone order (checked on `Hit` of AirElemental)
 
 The channel records are **consecutive, 20 bytes each, one per bone, in the bone order of the geometry
 file**: 46 records starting at byte 420, and the name written near each record's params is the name of
@@ -147,7 +147,7 @@ Status: **verified** (field names and sizes read from the vendor's own PDB; form
 - Skeleton (32 bytes): nodeInfos, nodeNames, nameOrder, transforms (local bind, 3x4 floats, 48 bytes each). NodeInfo (52 bytes): inverse bind 3x4 + u16 parent at +48.
 - Open: the track quantisation (how trackData maps to values using floatData).
 
-### Findings of 2026-11-16 (parameters of bone records)
+### Parameters of bone records
 
 Checked on AirElemental (46 bones), status **verified** for the first point, **draft** for the rest.
 
@@ -156,7 +156,7 @@ Checked on AirElemental (46 bones), status **verified** for the first point, **d
 - Tag low bits look like a mask of channels stored as constants (`0x7f` all seven constants; `0x0f` position and scale; `0x08` scale only, with six animated channels). This is a reading of the pattern, not verified.
 - Not found: the euler axis order and signs. A search over all 48 axis orders and sign choices, comparing the decoded rotation of any frame with the skeleton rest rotation, gave no fit (best mean max-error 0.29 over 11 bones), so either the encoding of the angles differs or the clips are not close to the rest pose. Do not implement a decoder until this is settled.
 
-### Findings of 2026-11-16 (sampling rules read from the game's own code)
+### Sampling rules read from the game's own code)
 
 Source: reading the sampling routine of the game's animation module (game 1.1.02.0) for format facts only; no code copied. Status: **verified** for the track layout and position/scale decoding (plausible on AirElemental: decoded positions stay within about 0.5 units of the rest translation and frame 0 equals the last frame in looping clips), **verified** for the angle unit and quaternion (see below).
 
@@ -172,18 +172,18 @@ The low 16 bits of an atom tag (`type`) are a mask over seven channels, in this 
 - Example: tag `0x60008` = scale constant, six animated channels (three positions with `(min, step)` pairs, three angles): `floatData` has 3 pairs + 1 scale = 7 floats.
 - Earlier note that data are `i16` is superseded: they are `u16`.
 
-### Pose semantics (draft, 2026-11-16)
+### Pose semantics (draft)
 
 A glTF export of AirElemental with decoded clips (`adv geom glb --anim`) was posed in Three.js and compared with the bind pose (mean vertex displacement, model size about 6 units). Reading a clip's pose as the **absolute local transform that replaces the skeleton's local rest pose** gave the smallest displacement in every clip tried (Idle 1.16, Hit 0.85, Ready 1.21, Run 1.27, against 1.7 to 2.6 for the inverted rotation and 1.9 to 2.0 for rest × clip or clip × rest). Using only the clip's rotations or only its positions fits worse. The residual of about 1 unit is expected, since a clip is not the bind pose; this is not proof. Scale is not exported to glTF yet.
 
-## Header words are a blob header (2026-11-17, claimed)
+## Header words are a blob header (claimed)
 
 The first two words `u32 0; u32 payload` are a blob header (`localID` 0, `size`), the same
 container as in geometry files. The database record `SkeletalAnimation` carries `fps`,
 `startFrame`, `endFrame`, `looped`, `speed`, `blendTime` and events; see
 [../TOOLS-STUDY.md](../TOOLS-STUDY.md).
 
-## Client 1.1.00.41: clips, bone names, material tracks (checked 2026-11-26)
+## Client 1.1.00.41: clips, bone names, material tracks
 
 Status: **verified** for reading; the link between track order and the skeleton of the model is **not verified** on this client.
 
@@ -194,7 +194,7 @@ Status: **verified** for reading; the link between track order and the skeleton 
 - On the 5 776 clips 32 have material tracks (111 tracks: transparency only 102, V shift only 6, U shift only 2, transparency and V shift 1). Example: `ArchdemonMage.Death` (181 frames, 94 bones) fades 8 materials. 57 samples of 6 clips agree with the exporter (largest difference 3.7e-7).
 - Not verified: that track `i` belongs to bone `i` of the model's skeleton on 1.1 (the names allow the check against the bone names of the geometry); that the pictures move correctly in the window; the interpolation between frames.
 
-### Binding of tracks to the skeleton on client 1.1.00.41 (checked 2026-11-26)
+### Binding of tracks to the skeleton on client 1.1.00.41
 
 **Bind by name, not by number.** The older sections say that a clip binds to the model by bone index and that the names only confirm it; that holds for most clips but not for all on this client. All 5 776 clips of `Characters.pak` and `Creatures.pak` were compared with the skeleton names of the geometry in their model folder (`.../<Model>/Animations/X.<Clip>.(SkeletalAnimation).bin` and `.../<Model>/*.(Geometry).bin`):
 

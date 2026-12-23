@@ -72,7 +72,7 @@ The end of the variable part is found by its last item: the first place after th
 
 Version `0x390000` (`Voice.bev`, 652 events in 3 groups): the tree is found the same way and gives the group and event names and the categories (`voice`), but the fixed part has another layout (read with the `0x3D` layout it gives nonsense), so no numbers are reported for it.
 
-## Sound definitions (verified on four files, 2026-12-03)
+## Sound definitions (verified on four files)
 
 After the groups and events, up to the end of the file, comes the table of sound definitions: the playlists that events play. Checked on `AmbientsIndoor.bev`, `AmbientsOutdoor.bev`, `Music.bev` and `SFX/Voice/Voice.bev` (the last is the older version `0x39`): the table parses to the end of each file and leaves a tail of 12 to 28 bytes.
 
@@ -107,7 +107,7 @@ count times:
 - The name of a definition is the path of the group of its event plus the event name (`/AmbientsIndoor/Zones/IE1/CommandBridge` for the event `CommandBridge` in `Zones/IE1`), so an event finds its playlist by its path. A few definitions have a name of their own at the top (`/wwind_drone`).
 - Not confirmed: which of the mode numbers 1, 2, 3 is random, random without repeat or shuffle; whether the index is the position in the bank as the game's `.fsb`/`.bsb` lists it.
 
-## More about events (`AmbientsIndoor.bev`, `AmbientsOutdoor.bev`, `Music.bev`, `Voice.bev`, 2026-12-03)
+## More about events (`AmbientsIndoor.bev`, `AmbientsOutdoor.bev`, `Music.bev`, `Voice.bev`)
 
 Checked with the reader of the section above, which was written in another chat; both were then put together in 0.1.95.
 

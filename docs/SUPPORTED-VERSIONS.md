@@ -7,6 +7,10 @@ Status words: `verified` (checked on real data of that client), `draft` (impleme
 little data), `partial`, `unknown` (not tried), `no` (cannot be done yet, reason in the note).
 Nothing here is guessed: an empty or `unknown` cell means nobody has tested it.
 
+A per-build inventory (35 builds: DB location and size, version ids, sound census, hi-res paks,
+texture-binding coverage) lives in [formats/client-versions.md](formats/client-versions.md) —
+that table is the version map; this page tracks what the *viewer supports*.
+
 ## Generations seen so far
 
 | Generation | Where it comes from | Pack database layout |
@@ -21,7 +25,7 @@ Nothing here is guessed: an empty or `unknown` cell means nobody has tested it.
 | 18.0 (builds 1139, 1147, 1148) | current client | 64-bit (`V2`); from 1147 the struct table moved to slot 1 and there is no name table |
 | Warp | separate game on the engine | no `.xdb`, not tested |
 
-## Database version ids (collected 2026-12-10)
+## Database version ids
 
 First bytes of the inflated `Bin/pack.bin`: 8 bytes in the old container, 12 in the newer one.
 Read from the maintainer's clients; client names are his folder names. The last column says whether
@@ -49,7 +53,7 @@ the p0pmann fork of EditorTools ([REFERENCES.md](REFERENCES.md)) has struct layo
 | Cloud Pirates | `B077EC9F77A40AA0` | `BaseLoc*.pak` | parse only (1.7.7) |
 | Cloud Pirates 1.5 | `84670E415B98AC0E` | `BaseLoc*.pak` | no |
 
-## Client passports (collected 2026-12-12)
+## Client passports
 
 From `collect-client-info`: file lists of the maintainer's folders (without `Mods`, `Cache`, `Logs`). Sizes are of
 all files. "Mini" and "HiRes" count paks with these words in the name. The game version is read from
@@ -95,7 +99,7 @@ Notes:
 | Map chunks | unknown | unknown | unknown | verified | see `docs/formats/map-chunk.md` |
 | Video | unknown | unknown | unknown | verified | Windows check pending |
 
-## Client 1.1.00.41 (checked 2026-11-26 on the client release `ao-clt-1.1.00.41`)
+## Client 1.1.00.41 (checked on the client release `ao-clt-1.1.00.41`)
 
 | Feature | Status | Note |
 |---|---|---|
@@ -110,7 +114,7 @@ Notes:
 
 Client 1.1.02.0 (signature `5847DB469364493C`) is recognised by signature only; no file of it was read here.
 
-## Clients 1.0.02 and 5.0.02.55.4 (checked 2026-12-02 on files and screenshots from the maintainer)
+## Clients 1.0.02 and 5.0.02.55.4 (checked on files and screenshots from the maintainer)
 
 | Feature | Status | Note |
 |---|---|---|

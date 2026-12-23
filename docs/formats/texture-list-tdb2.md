@@ -1,9 +1,9 @@
 # Community texture list `textures_database.bin` (TDB2)
 
-**Status: structure and meaning decoded (2026-11-11), see [texture-heuristics.md](texture-heuristics.md).** The 7 bytes are `u16 index`, `u8 format`, `u16 padW`, `u16 padH`. Source: the file that
+**Status: structure and meaning decoded, see [texture-heuristics.md](texture-heuristics.md).** The 7 bytes are `u16 index`, `u8 format`, `u16 padW`, `u16 padH`. Source: the file that
 ships next to a third-party viewer for Allods textures (version 1.6.1, 2023-12-02). We did not
 read or decompile that program: its license is unknown (see `docs/REFERENCES.md`), so only the
-data file was analysed, on 2026-11-10.
+data file was analysed.
 
 ## Container
 
