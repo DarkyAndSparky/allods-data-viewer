@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import cliDoc from "../../docs/CLI.md?raw";
 import { describe, expect, it } from "vitest";
-import { ADV_COMMANDS, completeCommand, consolePanel, splitArgs } from "./console";
+import { ADV_COMMANDS, completeCommand, consolePanel, isRelativePath, resolveDir, splitArgs } from "./console";
 import { t } from "./i18n";
 
 describe("splitArgs", () => {
@@ -91,3 +91,42 @@ describe("stop waiting", () => {
   });
 });
 
+
+describe("the working folder", () => {
+  it("resolves folders like a shell, in the style of the path given", () => {
+    expect(resolveDir("C:\\games", "allods\\data")).toBe("C:\\games\\allods\\data");
+    expect(resolveDir("C:\\games\\allods", "..")).toBe("C:\\games");
+    expect(resolveDir("C:\\games", "D:/x/./y/../z")).toBe("D:\\x\\z");
+    expect(resolveDir("C:\\games", "C:")).toBe("C:\\");
+    expect(resolveDir("/home/u", "../v/w")).toBe("/home/v/w");
+    expect(resolveDir("", "/abs/dir")).toBe("/abs/dir");
+  });
+
+  it("treats only slashed or dotted arguments as relative paths", () => {
+    expect(isRelativePath("data/x.pak")).toBe(true);
+    expect(isRelativePath("..\\y")).toBe(true);
+    expect(isRelativePath("--long")).toBe(false);
+    expect(isRelativePath("list")).toBe(false);
+    expect(isRelativePath("C:\\x")).toBe(false);
+    expect(isRelativePath("/x")).toBe(false);
+  });
+
+  it("cd changes the prompt and relative paths of the next commands start from it", async () => {
+    const calls: string[][] = [];
+    const api = { cliConsole: (a: string[]) => (calls.push(a), Promise.resolve({ code: 0, stdout: "", stderr: "" })) } as unknown as Parameters<typeof consolePanel>[0];
+    const box = consolePanel(api, (k) => t("en", k));
+    const input = box.querySelector<HTMLInputElement>("input")!;
+    const press = async (v: string): Promise<void> => {
+      input.value = v;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    await press("pwd");
+    expect(box.textContent).toContain(t("en", "consolePwdNone"));
+    await press("cd C:\\games");
+    expect(box.querySelector(".console-prompt-text")?.textContent).toBe("C:\\games>");
+    await press("list data\\x.pak --long");
+    expect(calls).toEqual([["list", "C:\\games\\data\\x.pak", "--long"]]);
+    expect(box.querySelector(".console-term .console-log")).not.toBeNull();
+  });
+});

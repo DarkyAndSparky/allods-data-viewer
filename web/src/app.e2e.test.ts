@@ -101,6 +101,22 @@ describe("the viewer window", () => {
     expect(app.view.querySelectorAll(".stream").length).toBe(2);
   });
 
+  it("opens a sound bank in the tree like a folder: its streams are the children", async () => {
+    const app = await openApp();
+    await vi_flush();
+    const btn = app.tree.querySelector<HTMLButtonElement>('button.node.file[title="Interface.bsb"]')!;
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    btn.querySelector<HTMLElement>(".twisty")!.click();
+    await vi_flush();
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    const streams = btn.parentElement!.querySelectorAll(".stream-node");
+    expect(streams.length).toBe(2);
+    expect(streams[0]?.textContent).toContain("BagClose_1");
+    expect(app.view.querySelectorAll(".stream").length).toBe(0);
+    btn.querySelector<HTMLElement>(".twisty")!.click();
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("runs the diagnostics on the Tools tab and lists the checks", async () => {
     const app = await openApp();
     await vi_flush();

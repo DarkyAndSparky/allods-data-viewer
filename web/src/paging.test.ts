@@ -28,3 +28,28 @@ describe("paged list", () => {
     expect(box.querySelector("button")?.hasAttribute("hidden")).toBe(true);
   });
 });
+
+describe("paging controls", () => {
+  const row = (n: number): HTMLElement => Object.assign(document.createElement("div"), { textContent: String(n), className: "r" });
+  it("offers 'show all' only after three clicks on 'show more'", () => {
+    const box = paged(Array.from({ length: 100 }, (_, i) => i), 10, row, (n) => `more ${n}`);
+    const more = box.querySelector<HTMLButtonElement>(".more-rows");
+    const all = box.querySelector<HTMLButtonElement>(".more-all");
+    expect(all?.hasAttribute("hidden")).toBe(true);
+    more?.click();
+    more?.click();
+    expect(all?.hasAttribute("hidden")).toBe(true);
+    more?.click();
+    expect(all?.hasAttribute("hidden")).toBe(false);
+    expect(all?.textContent).toContain("60");
+    all?.click();
+    expect(box.querySelectorAll(".r").length).toBe(100);
+    expect(all?.hasAttribute("hidden")).toBe(true);
+    expect(more?.hasAttribute("hidden")).toBe(true);
+  });
+  it("a page size of 0 shows every row at once", () => {
+    const box = paged(Array.from({ length: 5000 }, (_, i) => i), 0, row, (n) => `more ${n}`);
+    expect(box.querySelectorAll(".r").length).toBe(5000);
+    expect(box.querySelector(".more-rows")?.hasAttribute("hidden")).toBe(true);
+  });
+});

@@ -1,4 +1,5 @@
 import { toAppError, type Item } from "./api";
+import { formatDuration } from "./paths";
 import { h } from "./dom";
 import { PAGE_SIZE, pageRows } from "./paging";
 import { formatBytes } from "./format";
@@ -37,6 +38,50 @@ async function fill(ui: Ui, list: HTMLElement, path: string): Promise<void> {
   }
 }
 
+const isBank = (i: Item): boolean => !i.is_dir && !i.is_pak && (i.kind === "audio" || /\.(fsb|bsb)$/i.test(i.name));
+const banks = new WeakMap<HTMLElement, () => void>();
+
+/** A sound bank opens like a folder: its streams are the children, a click on one plays it. */
+function bankStreams(ui: Ui, label: HTMLElement, li: HTMLElement, path: string): void {
+  const sub = h("ul", { attrs: { role: "group", hidden: "" } });
+  li.append(sub);
+  let loaded = false;
+  label.setAttribute("aria-expanded", "false");
+  const twisty = label.querySelector<HTMLElement>(".twisty");
+  const toggle = (): void => {
+    const open = sub.hidden;
+    sub.hidden = !open;
+    label.setAttribute("aria-expanded", String(open));
+    if (twisty) twisty.textContent = open ? "▾" : "▸";
+    if (!open || loaded) return;
+    loaded = true;
+    sub.replaceChildren(h("li", { class: "muted", text: ui.tr("loading") }));
+    void (async () => {
+      try {
+        const p = await ui.api?.preview(path);
+        sub.replaceChildren();
+        if (p?.kind !== "audio") return;
+        const streams = p.streams.map((st, i) => ({ st, i }));
+        pageRows(sub, streams, PAGE_SIZE, ({ st, i }) => {
+          const name = st.name || tf(ui.lang, "unnamedStream", { n: i + 1 });
+          const info = [st.seconds !== null ? formatDuration(st.seconds) : "", st.frequency !== null ? `${st.frequency} ${ui.tr("hertz")}` : ""].filter((x) => x !== "").join(", ");
+          const b = h("button", { class: "node file stream-node", attrs: { type: "button", title: name } }, h("span", { class: "twisty", text: "♪" }), h("span", { class: "name", text: name }), h("span", { class: "meta", text: info }));
+          b.addEventListener("click", () => void ui.play(path, i, name));
+          return h("li", { attrs: { role: "treeitem" } }, b);
+        }, (n) => tf(ui.lang, "moreRows", { n }));
+      } catch (e) {
+        sub.replaceChildren();
+        ui.showError(toAppError(e));
+      }
+    })();
+  };
+  banks.set(label, toggle);
+  twisty?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle();
+  });
+}
+
 /** Arrow keys in the tree: Up/Down move, Right opens or enters a folder, Left closes it or goes to its parent. */
 export function onTreeKey(ui: Ui, e: KeyboardEvent): void {
   const cur = e.target;
@@ -44,6 +89,7 @@ export function onTreeKey(ui: Ui, e: KeyboardEvent): void {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const nodes = [...ui.tree.querySelectorAll<HTMLElement>(".node")].filter((n) => n.closest("ul[hidden]") === null);
   const i = nodes.indexOf(cur);
+  const bank = banks.get(cur);
   const isDir = cur.classList.contains("dir");
   const expanded = cur.getAttribute("aria-expanded") === "true";
   let next: HTMLElement | undefined;
@@ -57,11 +103,14 @@ export function onTreeKey(ui: Ui, e: KeyboardEvent): void {
     case "Home": next = nodes[0]; break;
     case "End": next = nodes[nodes.length - 1]; break;
     case "ArrowRight":
-      if (isDir && !expanded) cur.click();
+      if (bank && !expanded) bank();
+      else if (bank) next = nodes[i + 1];
+      else if (isDir && !expanded) cur.click();
       else if (isDir) next = nodes[i + 1];
       break;
     case "ArrowLeft":
-      if (isDir && expanded) cur.click();
+      if (bank && expanded) bank();
+      else if (isDir && expanded) cur.click();
       else next = cur.closest("ul")?.parentElement?.querySelector<HTMLElement>(":scope > .node") ?? undefined;
       break;
     default: return;
@@ -82,7 +131,7 @@ function row(ui: Ui, item: Item, path: string): HTMLElement {
   const label = h(
     "button",
     { class: `node ${item.is_dir ? "dir" : "file"}`, attrs: { type: "button", title: item.name } },
-    h("span", { class: "twisty", text: item.is_dir ? "▸" : "·" }),
+    h("span", { class: "twisty", text: item.is_dir || isBank(item) ? "▸" : "·" }),
     h("span", { class: "name", text: item.name }),
     h("span", { class: "meta", text: meta }),
   );
@@ -111,6 +160,7 @@ function row(ui: Ui, item: Item, path: string): HTMLElement {
       label.classList.add("selected");
       void ui.select(path);
     });
+    if (isBank(item)) bankStreams(ui, label, li, path);
   }
   return li;
 }

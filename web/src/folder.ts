@@ -90,7 +90,7 @@ function navCluster(ui: Ui, path: string, folderView: boolean): HTMLElement {
 }
 
 /** Explorer-like view of one folder in the main area: crumbs, "up" and the folder's contents. */
-export async function showFolder(ui: Ui, path: string, record = true): Promise<void> {
+export async function showFolder(ui: Ui, path: string, record = true, focus = ""): Promise<void> {
   rememberFolder(path);
   if (!ui.api) return;
   setPanelKind("folder");
@@ -155,6 +155,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
           h("span", { class: "name", text: item.name }),
           h("span", { class: "meta", text: meta }),
         );
+        tile.dataset.path = full;
         tile.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
         entryMenu(ui, tile, full, item.is_dir, () => tile.click());
         const li = h("li", {}, tile);
@@ -171,6 +172,7 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
         h("span", { class: "name", text: item.name }),
         h("span", { class: "meta", text: meta }),
       );
+      b.dataset.path = full;
       b.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
       entryMenu(ui, b, full, item.is_dir, () => b.click());
       return h("li", {}, b);
@@ -185,7 +187,12 @@ export async function showFolder(ui: Ui, path: string, record = true): Promise<v
     // Focus the first entry so the arrow keys work, but never take it from a field being typed in.
     const active = document.activeElement;
     const typing = active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement;
-    if (!typing) ui.view.querySelector<HTMLElement>(".node, .tile")?.focus({ preventScroll: true });
+    // Coming "up" from a folder or a file puts the focus on the entry just left.
+    const left = focus === "" ? undefined : [...ui.view.querySelectorAll<HTMLElement>("[data-path]")].find((e) => e.dataset.path === focus);
+    if (left) {
+      left.focus({ preventScroll: true });
+      left.scrollIntoView?.({ block: "center" });
+    } else if (!typing) ui.view.querySelector<HTMLElement>(".node, .tile")?.focus({ preventScroll: true });
   } catch (e) {
     if (ui.folderView === path) {
       ui.view.replaceChildren();
@@ -259,7 +266,7 @@ function goHistory(ui: Ui, delta: number): void {
 /** One level up from a folder or a file. */
 function goUp(ui: Ui, path: string): void {
   if (path === "") return;
-  void showFolder(ui, path.split("/").slice(0, -1).join("/"));
+  void showFolder(ui, path.split("/").slice(0, -1).join("/"), true, path);
 }
 
 /**

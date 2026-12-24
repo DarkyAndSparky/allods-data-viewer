@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyZoom, recentPaths, rememberPath, SHORTCUTS, showHelp, stepZoom, storedZoom } from "./shortcuts";
+import { applyZoom, hiDpiZoom, recentPaths, rememberPath, SHORTCUTS, showHelp, setZoom, stepZoom, storedZoom } from "./shortcuts";
 import { t } from "./i18n";
 import { en } from "./i18n-en";
 
@@ -29,15 +29,26 @@ describe("recent paths", () => {
 });
 
 describe("interface zoom", () => {
-  it("steps by a tenth, stays inside the limits and resets", () => {
+  it("steps through the offered sizes, stays inside the limits and resets", () => {
     stepZoom(1);
     expect(storedZoom()).toBe(1.1);
-    for (let i = 0; i < 20; i++) stepZoom(1);
-    expect(storedZoom()).toBe(1.6);
+    for (let i = 0; i < 30; i++) stepZoom(1);
+    expect(storedZoom()).toBe(3);
     for (let i = 0; i < 30; i++) stepZoom(-1);
-    expect(storedZoom()).toBe(0.7);
+    expect(storedZoom()).toBe(0.5);
     stepZoom(0);
     expect(storedZoom()).toBe(1);
+  });
+
+  it("sets a chosen size and picks one for a large screen", () => {
+    setZoom(2);
+    expect(storedZoom()).toBe(2);
+    setZoom(10);
+    expect(storedZoom()).toBe(3);
+    expect(hiDpiZoom(1920)).toBe(1);
+    expect(hiDpiZoom(1366)).toBe(1);
+    expect(hiDpiZoom(3840)).toBe(2);
+    expect(hiDpiZoom(99999)).toBe(3);
   });
 
   it("ignores a stored value outside the limits", () => {

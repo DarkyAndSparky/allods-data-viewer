@@ -71,6 +71,9 @@ describe("the Two clients tab", () => {
     const rows = pane.querySelectorAll(".clients-col")[0]?.querySelectorAll(".paneb-row");
     expect(rows?.length).toBe(1);
     expect(rows?.[0]?.textContent).toContain("extra");
+    // The filter and the view are module state kept between rebuilds: leave them as found.
+    select!.value = "all";
+    select!.dispatchEvent(new Event("change"));
   });
 
   it("shows the tree of differences with pages of files", async () => {
@@ -122,6 +125,45 @@ describe("the Two clients tab", () => {
     expect(more?.textContent).toContain("700 left");
     more?.click();
     expect(host.querySelectorAll(".folder-list li .node").length).toBe(600);
+  });
+
+  it("shows the streams of a sound bank in the file view, with play buttons", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const col = pane.querySelectorAll(".clients-col")[0] as HTMLElement;
+    const row = [...col.querySelectorAll<HTMLElement>(".paneb-row")].find((r) => r.textContent?.includes("Interface.bsb"));
+    row?.click();
+    await flush();
+    button(col, "File").click();
+    const peek = col.querySelector(".paneb-peek") as HTMLElement;
+    expect(peek.querySelectorAll(".stream").length).toBe(2);
+    expect(peek.textContent).toContain("BagClose_1");
+    expect(button(peek, "Play")).toBeTruthy();
+    button(col, "Hierarchy").click();
+  });
+
+  it("Up from the file view returns to the hierarchy with the file marked", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const col = pane.querySelectorAll(".clients-col")[0] as HTMLElement;
+    [...col.querySelectorAll<HTMLElement>(".paneb-row")].find((r) => r.textContent?.includes("readme.txt"))?.click();
+    await flush();
+    button(col, "File").click();
+    button(col, "Up").click();
+    await flush();
+    expect(button(col, "Hierarchy").classList.contains("on")).toBe(true);
+    expect(col.querySelector(".paneb-row.selected")?.textContent).toContain("readme.txt");
+  });
+
+  it("Up from a folder marks the folder that was left", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const col = pane.querySelectorAll(".clients-col")[0] as HTMLElement;
+    [...col.querySelectorAll<HTMLElement>(".paneb-row")].find((r) => r.textContent?.includes("data"))?.click();
+    await flush();
+    button(col, "Up").click();
+    await flush();
+    expect(col.querySelector(".paneb-row.selected")?.textContent).toContain("data");
   });
 
   it("switches a column between the hierarchy and the file", async () => {

@@ -103,7 +103,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
 }
 
 /** The pane for one kind of file. */
-async function previewBody(ui: Ui, path: string, p: Preview, focusId?: number): Promise<HTMLElement> {
+export async function previewBody(ui: Ui, path: string, p: Preview, focusId?: number): Promise<HTMLElement> {
   const api = ui.api;
   switch (p.kind) {
     case "loc":

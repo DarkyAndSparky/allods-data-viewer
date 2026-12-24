@@ -5,6 +5,21 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.130
+
+- Changed (dependencies): `lzma-rust2` 0.26 → 0.27, `sevenz-rust2` 0.28 → 0.30, `rusty_mp3` 1.4.0 → 1.7.1 (exact pin kept); `cargo update` of the lock file (security and patch releases of the transitive crates); `three` and `@types/three` 0.187 → 0.188, `vite` 8.4.5, `i18next` 27.2.16. `npm audit`: 0 vulnerabilities. The "Components and licences" list and `docs/THIRD-PARTY.md` are regenerated (the About window showed old versions).
+- Changed (Two clients tab): thumbnail tiles carry the same colours as list rows (differs, only here, only there); the active mini tab is bold gold text, its outline shows only on hover or keyboard focus.
+- Changed: "Up" puts the focus on the folder or file that was just left (Overview and Two clients); from the file view of a column it returns to the hierarchy with the file marked.
+- Added (Two clients tab): the file view of a column shows what the Overview shows for sound banks (list of streams with play and save), event banks (`.bev`), `.loc`, SVG and animations, videos (the player) and models (a still picture, no viewer controls); it reads from the column's own client.
+- Added (Overview): a sound bank (`.fsb`, `.bsb`) in the tree opens like a folder: the twisty (or Right/Left arrow) shows its streams, a click on a stream plays it.
+- Changed (Tools): the tool "Diagnostics" inside the section "Diagnostics" is now "Check a client folder"; the error log shows its entry count in the heading.
+- Changed (Tools): the console is a terminal: a tall resizable area with the history above and the prompt line at its bottom, `cd` / `pwd` keep a working folder (shown in the prompt; relative paths in a command are taken from it; the folder is text only, the engine checks it when the command runs).
+- Changed (settings): the interface size is a list (50% to 300%, the current size shown) with a "HiDPI / large screen" button that picks a size from the screen width; `Ctrl +/-` step through the same sizes.
+- Added (lists): paging can be turned off ("All rows"); after three clicks on "Show more" a list also offers "Show all".
+- Fixed: the Russian placeholder of the console lost the backslashes of the example path; the stored page size was read as 0 when nothing was stored (guarded now that 0 means "all").
+- Tests: streams of a bank in the tree, working folder resolution, "show all" and unpaged lists, zoom list and HiDPI size, sound-bank peek, Up focus.
+- Not verified: the desktop shell (`adv-desktop`) is not built in the test environment; window look (gold tab, tiles, terminal), the zoom list and the HiDPI size on a real 4K screen or projector, video/sound playback inside the Two clients tab.
+
 ## 0.1.129
 
 - Added: the settings window (⚙ in the top bar, next to the key list): language, theme, interface size, rows per page in lists (100, 300, 1000, 3000; lists drawn afterwards use it), the buttons that forget remembered data, and the full reset. The "Settings" block of the Tools tab is gone.

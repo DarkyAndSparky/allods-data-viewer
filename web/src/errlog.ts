@@ -37,7 +37,9 @@ export function errorReport(version: string): string {
 /** The error log of the Tools tab: the errors of this run with Copy and Clear. */
 export function errorLogPanel(ui: Ui): HTMLElement {
   const list = h("div", { class: "doctor-report" });
+  const title = h("span", { text: ui.tr("errLogTitle") });
   const redraw = (): void => {
+    title.textContent = `${ui.tr("errLogTitle")} (${log.length})`;
     list.replaceChildren(
       ...(log.length === 0
         ? [h("p", { class: "muted", text: ui.tr("errLogEmpty") })]
@@ -58,10 +60,11 @@ export function errorLogPanel(ui: Ui): HTMLElement {
   const box = h(
     "details",
     { class: "parts" },
-    h("summary", {}, h("span", { text: ui.tr("errLogTitle") })),
+    h("summary", {}, title),
     h("div", { class: "tool-row" }, copy, clear),
     list,
   );
+  redraw();
   box.addEventListener("toggle", redraw);
   return box;
 }

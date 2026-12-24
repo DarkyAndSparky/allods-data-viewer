@@ -5,6 +5,7 @@ import type { Ui } from "./ctx";
 import { PAGE_SIZE, paged, pageRows } from "./paging";
 import { JobQueue, ModelSnapshot } from "./thumbs";
 import { clientTools } from "./clients-tools";
+import { peekFile } from "./clients-peek";
 import { tf, type Key } from "./i18n";
 import { showNotice } from "./notice";
 import { withBrowse } from "./pathpick";
@@ -125,6 +126,8 @@ export function clientsPane(ui: Ui): HTMLElement {
     const list = h("div", { class: "paneb-list", attrs: { role: "list" } });
     const peek = h("div", { class: "paneb-peek", attrs: { "aria-label": ui.tr("paneBPreview") } });
 
+    // Up is possible from a subfolder, and from the file view of a file (back to its folder).
+    const syncUp = (): void => void (up.disabled = st.dir === "" && !(views[side] === "file" && st.chosen !== ""));
     const label = (): string => (st.root === "" ? ui.tr("paneBNone") : `${st.root}${st.dir === "" ? "" : ` / ${st.dir}`}`);
     const sortItems = (v: Item[]): Item[] =>
       v.slice().sort((x, y) => Number(y.is_dir || y.is_pak) - Number(x.is_dir || x.is_pak) || x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: "base" }));
@@ -158,7 +161,8 @@ export function clientsPane(ui: Ui): HTMLElement {
           .then((url) => (url ? st.dir === dir && box.replaceChildren(h("img", { attrs: { src: url, alt: "", loading: "lazy" } })) : void (box.textContent = ui.tr("thumbNone"))))
           .catch(() => (box.textContent = ui.tr("thumbNone")));
       };
-      seen().observe(tile);
+      if (typeof IntersectionObserver === "undefined") (tile as HTMLElement & { load?: () => void }).load?.();
+      else seen().observe(tile);
     };
     const draw = (): void => {
       observer?.disconnect();
@@ -200,7 +204,7 @@ export function clientsPane(ui: Ui): HTMLElement {
       if (!api) return;
       lists[side] = await api.listDir(path);
       st.dir = path;
-      up.disabled = path === "";
+      syncUp();
       here.textContent = label();
       draw();
       void refreshMarks();
@@ -219,21 +223,25 @@ export function clientsPane(ui: Ui): HTMLElement {
     const choose = async (path: string, propagate: boolean): Promise<void> => {
       st.chosen = path;
       markChosen();
+      syncUp();
       peek.replaceChildren(h("div", { class: "muted", text: baseName(path) }));
       if (propagate && sync) void other(side)?.goto(path, false).catch(() => undefined);
-      const side2 = await load(api, path);
-      if (st.chosen !== path) return;
-      if (side2.kind === "text") peek.replaceChildren(h("pre", { class: "diff", text: side2.text.slice(0, 4000) }));
-      else if (side2.kind === "image") peek.replaceChildren(h("img", { class: "cmp-img", attrs: { src: ui.blobUrl(side2.png, "image/png"), alt: baseName(path) } }));
-      else peek.replaceChildren(h("div", { class: "muted", text: baseName(path) }));
+      await peekFile(ui, api, path, peek, () => st.chosen === path);
     };
     const goto = async (path: string, propagate: boolean): Promise<void> => {
       await showDir(parentOf(path));
       await choose(path, propagate);
     };
-    up.addEventListener("click", () => void goDir(parentOf(st.dir), true).catch(fail));
+    // Up from the file view goes to the hierarchy with the file marked; from a folder it marks the folder just left.
+    up.addEventListener("click", () => {
+      const left = views[side] === "file" && st.chosen !== "" ? st.chosen : st.dir;
+      const target = views[side] === "file" && st.chosen !== "" ? st.dir : parentOf(st.dir);
+      st.chosen = left;
+      setView("tree");
+      void goDir(target, true).then(markChosen, fail);
+    });
     here.textContent = label();
-    up.disabled = st.dir === "";
+    syncUp();
 
     const openRoot = (): void => {
       const p = input.value.trim();
@@ -279,6 +287,7 @@ export function clientsPane(ui: Ui): HTMLElement {
       tabFile.setAttribute("aria-selected", String(v === "file"));
       body.replaceChildren(v === "tree" ? (searching ? results : list) : peek);
       if (v === "tree") markChosen();
+      syncUp();
     };
     tabTree.addEventListener("click", () => setView("tree"));
     tabFile.addEventListener("click", () => setView("file"));

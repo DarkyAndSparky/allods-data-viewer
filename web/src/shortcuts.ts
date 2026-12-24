@@ -34,9 +34,10 @@ export const SHORTCUTS: [string, Key][] = [
   ["F1  ?", "keyHelp"],
 ];
 
-/** Interface zoom steps; 1 is the normal size. */
-const ZOOM_MIN = 0.7;
-const ZOOM_MAX = 1.6;
+/** The interface sizes the settings offer; 1 is the normal size. */
+export const ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
+const ZOOM_MIN = ZOOMS[0];
+const ZOOM_MAX = ZOOMS[ZOOMS.length - 1] ?? 3;
 
 /** The remembered interface zoom, clamped; 1 when nothing sensible is stored. */
 export function storedZoom(): number {
@@ -49,11 +50,26 @@ export function applyZoom(z: number = storedZoom()): void {
   document.documentElement.style.setProperty("zoom", z === 1 ? "" : String(z));
 }
 
-/** Makes the interface bigger (+1), smaller (-1) or normal (0). */
-export function stepZoom(dir: -1 | 0 | 1): void {
-  const next = dir === 0 ? 1 : Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, storedZoom() + dir * 0.1)) * 10) / 10;
+/** Remembers and applies one zoom value (clamped to the supported range). */
+export function setZoom(z: number): void {
+  const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
   save("adv.zoom", String(next));
   applyZoom(next);
+}
+
+/**
+ * The size that suits a large or distant screen (4K monitor, projector): the width of the screen in
+ * CSS pixels against a 1920 wide one, in steps of a quarter. An OS scale already shrinks that width, so it is not counted twice.
+ */
+export function hiDpiZoom(screenWidth: number = globalThis.screen?.width ?? 1920): number {
+  return Math.min(3, Math.max(1, Math.round((screenWidth / 1920) * 4) / 4));
+}
+
+/** Makes the interface bigger (+1), smaller (-1) or normal (0): the next size of [`ZOOMS`]. */
+export function stepZoom(dir: -1 | 0 | 1): void {
+  const now = storedZoom();
+  const next = dir === 0 ? 1 : dir > 0 ? (ZOOMS.find((z) => z > now + 1e-9) ?? ZOOM_MAX) : ([...ZOOMS].reverse().find((z) => z < now - 1e-9) ?? ZOOM_MIN);
+  setZoom(next);
 }
 
 /** The folders and archives opened last, newest first (at most 10). */

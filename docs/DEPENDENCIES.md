@@ -20,9 +20,9 @@ Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (t
 | --- | --- | --- | --- | --- | --- |
 | `zip` | 9.5.0 | 2026-11-09 | MIT | reading and writing ZIP, that is `.pak` | **in the project** (0.1.1, `default-features = false`, `deflate-flate2`); writing is track R of the roadmap |
 | `theora-rs` | 0.1.0 | 2026-10-08 | MPL-2.0 | Theora decoder in pure Rust (a port of libtheora 1.2.0), no dependencies; approved by the owner 2026-11-21; pinned `=0.1.0`; checked on `Intro.ogv` | **in the project** (0.1.63) |
-| `rusty_mp3` | 1.1.0 (now `=1.2.2`) | 2026-11-19 | Apache-2.0 | MP3 encoder in pure Rust (sound export), no dependencies, rust 1.85; approved by the owner 2026-11-21 | **in the project** (0.1.62) |
-| `lzma-rust2` | 0.25.0 (now 0.26.0) | 2026-11-01 | Apache-2.0 | XZ and LZMA decompression, `default-features = false`, `std`, `xz`, `optimization` | **in the project** (0.1.73) |
-| `sevenz-rust2` | 0.25.0 (now 0.27.0) | 2026-11-06 | Apache-2.0 | reading `.7z`, `default-features = false` (no AES, bzip2, ppmd) | **in the project** (0.1.73) |
+| `rusty_mp3` | 1.1.0 (now `=1.7.1`, 2026-12-22) | 2026-11-19 | Apache-2.0 | MP3 encoder in pure Rust (sound export), no dependencies, rust 1.85; approved by the owner 2026-11-21 | **in the project** (0.1.62) |
+| `lzma-rust2` | 0.25.0 (now 0.27.0, 2026-12-20) | 2026-11-01 | Apache-2.0 | XZ and LZMA decompression, `default-features = false`, `std`, `xz`, `optimization` | **in the project** (0.1.73) |
+| `sevenz-rust2` | 0.25.0 (now 0.30.0, 2026-12-22) | 2026-11-06 | Apache-2.0 | reading `.7z`, `default-features = false` (no AES, bzip2, ppmd) | **in the project** (0.1.73) |
 | `flate2` | 1.1.11 | 2026-11-06 | MIT OR Apache-2.0 | the zlib layer and deflate | **in the project** (0.1.1) |
 | `crc32fast` | 1.5.5 | see crates.io | MIT OR Apache-2.0 | CRC32 | planned (M1) |
 | `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG writing | planned (M2); in practice PNG is written by our own code |
@@ -72,8 +72,8 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 | `vite` | 8.3.6 | 2026-11-05 | MIT | building the interface (in the project) |
 | `vitest` | 5.1.0 | 2026-11-02 | MIT | interface tests (in the project) |
 | `typescript` | 7.0.2 | 2026-07-08 | Apache-2.0 | types (in the project) |
-| `three` | 0.187.0 | 2026-10-30 | MIT | the 3D view (in the project) |
-| `@types/three` | 0.187.0 | 2026-10-30 | MIT | types for Three.js (in the project) |
+| `three` | 0.188.0 | 2026-12-21 | MIT | the 3D view (in the project) |
+| `@types/three` | 0.188.0 | 2026-12-21 | MIT | types for Three.js (in the project) |
 | `@tauri-apps/api` | 2.12.4 | 2026-10-14 | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
 | `@tauri-apps/cli` | 2.12.4 | 2026-10-21 | Apache-2.0 OR MIT | building the application (in the project) |
 | `i18next` | | | MIT | translations of the interface (in the project) |

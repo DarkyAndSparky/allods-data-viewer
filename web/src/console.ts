@@ -41,6 +41,33 @@ export function splitArgs(line: string): string[] {
   return out;
 }
 
+/**
+ * `arg` made absolute against `cwd` (".." and "." resolved; "\\" for a Windows-looking path, "/" otherwise).
+ * The console has no file system of its own: this is text only, the engine checks the path when the command runs.
+ */
+export function resolveDir(cwd: string, arg: string): string {
+  const win = /^[A-Za-z]:|\\/.test(arg) || /^[A-Za-z]:|\\/.test(cwd);
+  const abs = /^([A-Za-z]:|[\\/])/.test(arg);
+  const raw = abs || cwd === "" ? arg : `${cwd}/${arg}`;
+  const sep = win ? "\\" : "/";
+  let head = /^([A-Za-z]:)?[\\/]?/.exec(raw)?.[0] ?? "";
+  const rest = raw.slice(head.length);
+  head = head.replace(/[\\/]/g, sep);
+  if (/^[A-Za-z]:$/.test(head)) head += sep;
+  const parts: string[] = [];
+  for (const seg of rest.split(/[\\/]+/)) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") parts.pop();
+    else parts.push(seg);
+  }
+  return head + parts.join(sep);
+}
+
+/** True for an argument that names a place relative to the current folder ("data/x.pak", "..\\y"), not a flag or a word. */
+export function isRelativePath(arg: string): boolean {
+  return !arg.startsWith("-") && !/^([A-Za-z]:|[\\/])/.test(arg) && (/[\\/]/.test(arg) || arg.startsWith("."));
+}
+
 /** The commands that start with what was typed (word by word), for the Tab key. */
 export function completeCommand(typed: string): string[] {
   const t = typed.replace(/^\s+/, "").replace(/^adv\s+/, "");
@@ -61,7 +88,7 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
   const badge = h("span", { class: "tool-badge writes", text: tr("toolBadgeWrites") });
   const box = h("details", { class: "parts", attrs: { open: "" } }, h("summary", {}, h("span", { text: tr("toolConsoleTitle") }), badge));
   const input = h("input", {
-    class: "path",
+    class: "console-input",
     attrs: { type: "text", placeholder: tr("toolConsolePlaceholder"), "aria-label": tr("toolConsoleTitle"), spellcheck: "false" },
   });
   const run = h("button", { class: "btn", text: tr("toolRun"), attrs: { type: "button" } });
@@ -69,6 +96,12 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
   const copy = h("button", { class: "btn", text: tr("consoleCopy"), attrs: { type: "button" } });
   run.disabled = !api;
   const log = h("div", { class: "console-log text", attrs: { role: "log", "aria-live": "polite" } }, h("p", { class: "muted", text: tr("toolConsoleEmpty") }));
+  let cwd = "";
+  const prompt = h("span", { class: "console-prompt-text", text: "adv>" });
+  const showPrompt = (): void => void (prompt.textContent = `${cwd === "" ? "adv" : cwd}>`);
+  // The terminal: the history scrolls above, the prompt line stays at its bottom, a click anywhere focuses it.
+  const term = h("div", { class: "console-term" }, log, h("div", { class: "console-prompt" }, prompt, input));
+  term.addEventListener("click", () => void (getSelection()?.toString() === "" && input.focus()));
   const hint = h("p", { class: "muted compact", text: tr("consoleHint") });
   let history = loadHistory();
   let cursor = history.length;
@@ -92,7 +125,15 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
     if (!api || cmd === "") return;
     remember(cmd);
     input.value = "";
-    append(line("console-cmd", `> ${cmd}`));
+    append(line("console-cmd", `${prompt.textContent ?? ">"} ${cmd}`));
+    const words = splitArgs(cmd);
+    if (words[0] === "cd" || words[0] === "pwd") {
+      if (words[0] === "cd" && words[1] !== undefined) {
+        cwd = resolveDir(cwd, words[1]);
+        showPrompt();
+      } else append(line("console-out-line", cwd === "" ? tr("consolePwdNone") : cwd));
+      return;
+    }
     if (cmd === "clear" || cmd === "cls") return void log.replaceChildren();
     if (cmd === "help" || cmd === "?") return append(line("console-out-line", ADV_COMMANDS.map((c) => `adv ${c}`).join("\n")));
     busy = true;
@@ -103,7 +144,7 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
       abandon = () => done(null);
     });
     try {
-      const args = splitArgs(cmd.replace(/^adv\s+/, ""));
+      const args = splitArgs(cmd.replace(/^adv\s+/, "")).map((a) => (cwd !== "" && isRelativePath(a) ? resolveDir(cwd, a) : a));
       const r = await Promise.race([api.cliConsole(args), stopped]);
       pending.remove();
       if (r === null) return void append(line("muted", tr("consoleStopped")));
@@ -146,6 +187,6 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
   run.addEventListener("click", () => void go());
   clear.addEventListener("click", () => log.replaceChildren());
   copy.addEventListener("click", () => void copyText(log.innerText || log.textContent || ""));
-  box.append(h("div", { class: "tool-row" }, input, run, clear, copy), hint, log);
+  box.append(h("div", { class: "tool-row" }, run, clear, copy), term, hint);
   return box;
 }

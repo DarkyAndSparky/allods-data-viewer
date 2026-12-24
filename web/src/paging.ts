@@ -1,11 +1,16 @@
 import { h } from "./dom";
+import { t } from "./i18n";
 import { saved, save } from "./state";
 
-/** The page sizes the settings offer. */
-export const PAGE_SIZES = [100, 300, 1000, 3000] as const;
+/** The page sizes the settings offer; 0 turns paging off (every row at once). */
+export const PAGE_SIZES = [100, 300, 1000, 3000, 0] as const;
+
+/** After this many clicks on "show more" the list also offers "show all". */
+export const SHOW_ALL_AFTER = 3;
 
 const storedPage = (): number => {
-  const n = Number(saved("adv.pageSize"));
+  const raw = saved("adv.pageSize");
+  const n = raw === null || raw === "" ? NaN : Number(raw);
   return (PAGE_SIZES as readonly number[]).includes(n) ? n : 300;
 };
 
@@ -26,20 +31,33 @@ export function setPageSize(n: number): void {
  */
 export function pageRows<T>(parent: HTMLElement, items: readonly T[], step: number, row: (item: T) => HTMLElement, more: (left: number) => string, after?: () => void): void {
   let shown = 0;
+  let clicks = 0;
+  const size = step > 0 ? step : Math.max(items.length, 1);
+  const all = h("button", { class: "btn more-all", attrs: { type: "button" } });
   const button = h("button", { class: "btn more-rows", attrs: { type: "button" } });
-  const holder: HTMLElement = parent.tagName === "UL" ? h("li", { class: "more-rows-item" }, button) : button;
+  const list = parent.tagName === "UL";
+  const holder: HTMLElement = list ? h("li", { class: "more-rows-item" }, button) : button;
+  const allHolder: HTMLElement = list ? h("li", { class: "more-rows-item" }, all) : all;
   const next = (): void => {
-    const to = Math.min(items.length, shown + step);
+    const to = Math.min(items.length, shown + size);
     for (const it of items.slice(shown, to)) parent.insertBefore(row(it), holder);
     shown = to;
     button.textContent = more(items.length - shown);
     holder.toggleAttribute("hidden", shown >= items.length);
+    all.textContent = t(saved("lang") === "ru" ? "ru" : "en", "moreAll", { n: items.length - shown });
+    allHolder.toggleAttribute("hidden", clicks < SHOW_ALL_AFTER || shown >= items.length);
   };
   button.addEventListener("click", () => {
+    clicks++;
     next();
     after?.();
   });
-  parent.append(holder);
+  all.addEventListener("click", () => {
+    shown = Math.max(shown, 0);
+    while (shown < items.length) next();
+    after?.();
+  });
+  parent.append(holder, allHolder);
   next();
 }
 
