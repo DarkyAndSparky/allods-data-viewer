@@ -1,6 +1,11 @@
 import { createInstance, type i18n as I18n } from "i18next";
-import { en } from "./i18n-en";
-import { ru } from "./i18n-ru";
+import { en as enBase } from "./i18n-en";
+import { ru as ruBase } from "./i18n-ru";
+import { hexEn } from "./i18n-hex-en";
+import { hexRu } from "./i18n-hex-ru";
+
+const en = { ...enBase, ...hexEn };
+const ru = { ...ruBase, ...hexRu };
 
 /** Languages the interface is translated to. */
 export type Lang = "en" | "ru";

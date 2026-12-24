@@ -166,7 +166,10 @@ impl<R: Read + Seek> SevenZArchive<R> {
                 entry.size
             )));
         }
-        let cap = entry.size.min(self.limits.max_inflated_size).min(max_output);
+        let cap = entry
+            .size
+            .min(self.limits.max_inflated_size)
+            .min(max_output);
         let mut out = Vec::new();
         let mut found = false;
         self.reader

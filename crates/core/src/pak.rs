@@ -240,7 +240,10 @@ impl<R: Read + Seek> PakArchive<R> {
     ///
     /// Fails on I/O errors, a CRC mismatch, or when a size limit is exceeded.
     pub fn read(&mut self, entry: &Entry, layer: Layer) -> Result<(Vec<u8>, Layer)> {
-        let max_output = self.limits.max_entry_size.max(self.limits.max_inflated_size);
+        let max_output = self
+            .limits
+            .max_entry_size
+            .max(self.limits.max_inflated_size);
         self.read_bounded(entry, layer, max_output)
     }
 
@@ -267,7 +270,10 @@ impl<R: Read + Seek> PakArchive<R> {
         }
         let mut raw = Vec::new();
         let failure = match self.zip.by_index(entry.index) {
-            Ok(mut file) => match (&mut file).take(cap.saturating_add(1)).read_to_end(&mut raw) {
+            Ok(mut file) => match (&mut file)
+                .take(cap.saturating_add(1))
+                .read_to_end(&mut raw)
+            {
                 Ok(_) => None,
                 Err(e) if is_crc_io(&e) => Some(zip::result::ZipError::Io(e)),
                 Err(e) => return Err(map_io(e)),

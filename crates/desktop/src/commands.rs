@@ -816,7 +816,8 @@ async fn search_binary(
 ) -> Result<BinarySearchDto, AppError> {
     let s = state.session(side.as_deref())?;
     blocking(move || {
-        let result = s.search_binary(&path, &pattern, &mask, offset, limit.unwrap_or(100))
+        let result = s
+            .search_binary(&path, &pattern, &mask, offset, limit.unwrap_or(100))
             .map_err(AppError::from)?;
         Ok(BinarySearchDto {
             matches: result.matches,

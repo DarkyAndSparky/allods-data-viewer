@@ -168,7 +168,6 @@ pub fn complete_path(input: &str) -> Vec<String> {
     out
 }
 
-
 /// Maximum number of bytes returned by one binary-window request.
 pub const MAX_BINARY_WINDOW: usize = 64 * 1024;
 /// Maximum number of bytes in a binary search pattern.
@@ -229,9 +228,7 @@ fn matches_pattern(candidate: &[u8], pattern: &[u8], mask: &[u8]) -> bool {
             .iter()
             .zip(mask)
             .enumerate()
-            .all(|(index, (expected, mask))| {
-                candidate[index] & mask == expected & mask
-            })
+            .all(|(index, (expected, mask))| candidate[index] & mask == expected & mask)
 }
 
 fn search_slice(
@@ -264,8 +261,7 @@ fn search_slice(
     }
 
     while cursor < scan_end {
-        let candidate_offsets = (scan_end - cursor)
-            .min(BINARY_SEARCH_CHUNK_BYTES as u64) as usize;
+        let candidate_offsets = (scan_end - cursor).min(BINARY_SEARCH_CHUNK_BYTES as u64) as usize;
         let wanted = candidate_offsets.saturating_add(pattern.len().saturating_sub(1));
         let available = (total_size - cursor).min(wanted as u64) as usize;
         let begin = cursor as usize;
@@ -739,14 +735,17 @@ impl Session {
                 if max_size.is_some_and(|limit| data.len() as u64 > limit) {
                     return Err(SessionError::Failed(format!(
                         "{vpath}: cached decoded entry is {} bytes; this binary operation is limited to {} bytes in memory. Extract the entry to a regular file to inspect larger resources",
-                        data.len(), max_size.unwrap_or_default()
+                        data.len(),
+                        max_size.unwrap_or_default()
                     )));
                 }
                 return Ok(Arc::clone(data));
             }
         }
         let output_limit = max_size.unwrap_or(
-            self.limits.max_entry_size.max(self.limits.max_inflated_size),
+            self.limits
+                .max_entry_size
+                .max(self.limits.max_inflated_size),
         );
         let data = self.with_pak(file, |open| {
             let entry = open
@@ -953,8 +952,8 @@ impl Session {
                 if !path.is_file() {
                     return Err(SessionError::WrongKind(vpath.to_string()));
                 }
-                let mut file = File::open(&path)
-                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                let mut file =
+                    File::open(&path).map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
                 let total_size = file
                     .metadata()
                     .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?
@@ -1007,7 +1006,9 @@ impl Session {
         max_matches: usize,
     ) -> Result<BinarySearchResult, SessionError> {
         if pattern.is_empty() {
-            return Err(SessionError::Failed("binary search pattern is empty".into()));
+            return Err(SessionError::Failed(
+                "binary search pattern is empty".into(),
+            ));
         }
         if pattern.len() > MAX_BINARY_PATTERN {
             return Err(SessionError::Failed(format!(
@@ -1025,8 +1026,8 @@ impl Session {
                 if !path.is_file() {
                     return Err(SessionError::WrongKind(vpath.to_string()));
                 }
-                let mut file = File::open(&path)
-                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                let mut file =
+                    File::open(&path).map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
                 let total_size = file
                     .metadata()
                     .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?
@@ -1043,10 +1044,10 @@ impl Session {
                 let mut matches = Vec::new();
 
                 while cursor < scan_end {
-                    let candidate_offsets = (scan_end - cursor)
-                        .min(BINARY_SEARCH_CHUNK_BYTES as u64) as usize;
-                    let requested = candidate_offsets
-                        .saturating_add(pattern.len().saturating_sub(1));
+                    let candidate_offsets =
+                        (scan_end - cursor).min(BINARY_SEARCH_CHUNK_BYTES as u64) as usize;
+                    let requested =
+                        candidate_offsets.saturating_add(pattern.len().saturating_sub(1));
                     let read_len = (total_size - cursor).min(requested as u64) as usize;
                     file.seek(SeekFrom::Start(cursor))
                         .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
@@ -1068,11 +1069,8 @@ impl Session {
                             )));
                         }
                         for index in 0..actual_candidates {
-                            if matches_pattern(
-                                &buffer[index..index + pattern.len()],
-                                pattern,
-                                mask,
-                            ) {
+                            if matches_pattern(&buffer[index..index + pattern.len()], pattern, mask)
+                            {
                                 matches.push(cursor + index as u64);
                                 if matches.len() >= max_matches {
                                     let next_offset = cursor + index as u64 + 1;
@@ -1096,11 +1094,7 @@ impl Session {
                         });
                     }
                     for index in 0..candidate_offsets {
-                        if matches_pattern(
-                            &buffer[index..index + pattern.len()],
-                            pattern,
-                            mask,
-                        ) {
+                        if matches_pattern(&buffer[index..index + pattern.len()], pattern, mask) {
                             let absolute = cursor + index as u64;
                             matches.push(absolute);
                             if matches.len() >= max_matches {
@@ -1865,10 +1859,7 @@ impl Session {
     /// The sample is bounded to [`BINARY_PREVIEW_SAMPLE_BYTES`]. Archive readers currently decode
     /// an entry into a `Vec`; `read_window` therefore uses the one-entry cache for entries up to
     /// [`MAX_CACHED_BINARY_ENTRY_BYTES`] so pagination and search do not repeatedly decode them.
-    fn large_unknown_binary_preview(
-        &self,
-        vpath: &str,
-    ) -> Result<Option<Preview>, SessionError> {
+    fn large_unknown_binary_preview(&self, vpath: &str) -> Result<Option<Preview>, SessionError> {
         let name = vpath.rsplit('/').next().unwrap_or(vpath);
         if classify(name, &[]) != FileKind::Other {
             return Ok(None);
@@ -1889,7 +1880,9 @@ impl Session {
             }
             Target::Pak { file, inner } => {
                 let size = self.with_pak(&file, |open| {
-                    open.pak.entries().iter()
+                    open.pak
+                        .entries()
+                        .iter()
                         .find(|entry| entry.path.as_str() == inner)
                         .map(|entry| entry.size)
                         .ok_or_else(|| SessionError::NotFound(vpath.to_string()))
@@ -2604,8 +2597,11 @@ mod tests {
     #[test]
     fn binary_window_reads_bounded_range_from_loose_file() {
         let dir = tempfile::tempdir().expect("tmp");
-        std::fs::write(dir.path().join("sample.bin"), (0u8..=63).collect::<Vec<_>>())
-            .expect("write");
+        std::fs::write(
+            dir.path().join("sample.bin"),
+            (0u8..=63).collect::<Vec<_>>(),
+        )
+        .expect("write");
         let session = Session::open(dir.path()).expect("open");
 
         let window = session.read_window("sample.bin", 7, 5).expect("window");
@@ -2650,7 +2646,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         std::fs::create_dir(dir.path().join("Packs")).expect("mkdir");
         let payload = vec![0xA5; 20 * 1024 * 1024];
-        pak(&dir.path().join("Packs/Large.pak"), &[("unknown.bin", &payload)]);
+        pak(
+            &dir.path().join("Packs/Large.pak"),
+            &[("unknown.bin", &payload)],
+        );
         let session = Session::open(dir.path()).expect("open");
 
         let preview = session
@@ -2683,11 +2682,13 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(first.len(), payload.len());
 
-        let tail = session.read_window(
-            "Packs/Large.pak/unknown.bin",
-            (payload.len() - 16) as u64,
-            16,
-        ).expect("read final page from cache");
+        let tail = session
+            .read_window(
+                "Packs/Large.pak/unknown.bin",
+                (payload.len() - 16) as u64,
+                16,
+            )
+            .expect("read final page from cache");
         assert_eq!(tail.bytes, vec![0xA5; 16]);
         assert_eq!(tail.total_size, payload.len() as u64);
     }
@@ -2697,12 +2698,8 @@ mod tests {
         let dir = data_dir();
         let session = Session::open(dir.path()).expect("open");
         let archive = dir.path().join("Packs/A.pak");
-        let result = session.read_pak_binary_cached(
-            &archive,
-            "x/y/z.bin",
-            "Packs/A.pak/x/y/z.bin",
-            Some(1),
-        );
+        let result =
+            session.read_pak_binary_cached(&archive, "x/y/z.bin", "Packs/A.pak/x/y/z.bin", Some(1));
         assert!(result.is_err());
     }
 
@@ -2719,14 +2716,26 @@ mod tests {
         let pattern = [0xCA, 0x00, 0xBA, 0xBE];
         let mask = [0xFF, 0x00, 0xFF, 0xFF];
 
-        let first = session.search_binary("large.bin", &pattern, &mask, 0, 1).expect("first page");
+        let first = session
+            .search_binary("large.bin", &pattern, &mask, 0, 1)
+            .expect("first page");
         assert_eq!(first.matches, vec![(BINARY_SEARCH_CHUNK_BYTES - 2) as u64]);
         assert!(!first.complete);
         let second = session
             .search_binary("large.bin", &pattern, &mask, first.next_offset, 1)
             .expect("second page");
-        assert_eq!(second.matches, vec![(BINARY_SEARCH_CHUNK_BYTES + 10) as u64]);
-        assert!(second.complete);
+        assert_eq!(
+            second.matches,
+            vec![(BINARY_SEARCH_CHUNK_BYTES + 10) as u64]
+        );
+        // The page stopped at its match limit with the tail of the file still unscanned, so the
+        // search cannot claim to be complete yet.
+        assert!(!second.complete);
+        let third = session
+            .search_binary("large.bin", &pattern, &mask, second.next_offset, 1)
+            .expect("third page");
+        assert!(third.matches.is_empty());
+        assert!(third.complete);
     }
 
     #[test]
@@ -2734,8 +2743,16 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         std::fs::write(dir.path().join("sample.bin"), b"abcabc").expect("write");
         let session = Session::open(dir.path()).expect("open");
-        assert!(session.search_binary("sample.bin", &[], &[], 0, 10).is_err());
-        assert!(session.search_binary("sample.bin", &[b'a'], &[], 0, 10).is_err());
+        assert!(
+            session
+                .search_binary("sample.bin", &[], &[], 0, 10)
+                .is_err()
+        );
+        assert!(
+            session
+                .search_binary("sample.bin", b"a", &[], 0, 10)
+                .is_err()
+        );
     }
 
     #[test]
@@ -2753,7 +2770,10 @@ mod tests {
             .search_binary("large.bin", &pattern, &mask, 0, 100)
             .expect("first page");
         assert!(first.matches.is_empty());
-        assert_eq!(first.scanned_bytes, MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST);
+        assert_eq!(
+            first.scanned_bytes,
+            MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST
+        );
         assert_eq!(first.next_offset, MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST);
         assert!(!first.complete);
 
@@ -2767,13 +2787,13 @@ mod tests {
     #[test]
     fn binary_search_reduces_scan_budget_for_long_patterns() {
         let dir = tempfile::tempdir().expect("tmp");
-        std::fs::write(dir.path().join("long-pattern.bin"), vec![0x11; 200_000])
-            .expect("write");
+        std::fs::write(dir.path().join("long-pattern.bin"), vec![0x11; 200_000]).expect("write");
         let session = Session::open(dir.path()).expect("open");
         let pattern = vec![0x22; 256];
         let mask = vec![0xff; 256];
 
-        let result = session.search_binary("long-pattern.bin", &pattern, &mask, 0, 100)
+        let result = session
+            .search_binary("long-pattern.bin", &pattern, &mask, 0, 100)
             .expect("bounded search");
         let expected_budget = MAX_BINARY_SEARCH_COMPARISONS_PER_REQUEST / 256;
         assert_eq!(result.scanned_bytes, expected_budget);
@@ -2787,7 +2807,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         std::fs::write(dir.path().join("small.bin"), [1, 2, 3]).expect("write");
         let session = Session::open(dir.path()).expect("open");
-        let result = session.search_binary("small.bin", &[1, 2, 3, 4], &[0xFF; 4], 0, 100)
+        let result = session
+            .search_binary("small.bin", &[1, 2, 3, 4], &[0xFF; 4], 0, 100)
             .expect("search");
         assert!(result.matches.is_empty());
         assert_eq!(result.next_offset, 0);
@@ -2814,7 +2835,9 @@ mod tests {
         std::fs::write(dir.path().join("unknown.dat"), &bytes).expect("write");
         let session = Session::open(dir.path()).expect("open");
 
-        let preview = session.preview("unknown.dat", Options::default()).expect("preview");
+        let preview = session
+            .preview("unknown.dat", Options::default())
+            .expect("preview");
         match preview {
             Preview::Binary { len, hex } => {
                 assert_eq!(len, bytes.len());
@@ -2825,7 +2848,8 @@ mod tests {
         }
 
         // The Hex Workbench can then request any page without receiving the full resource.
-        let tail = session.read_window("unknown.dat", (20 * 1024 * 1024 - 16) as u64, 16)
+        let tail = session
+            .read_window("unknown.dat", (20 * 1024 * 1024 - 16) as u64, 16)
             .expect("tail window");
         assert_eq!(tail.bytes, vec![0xA5; 16]);
         assert_eq!(tail.total_size, (20 * 1024 * 1024) as u64);
@@ -2839,7 +2863,9 @@ mod tests {
         let mut session = Session::open(dir.path()).expect("open");
         session.limits.max_inflated_size = 8;
 
-        let preview = session.preview("large.bin", Options::default()).expect("preview");
+        let preview = session
+            .preview("large.bin", Options::default())
+            .expect("preview");
         assert!(matches!(preview, Preview::Binary { len: 32, .. }));
     }
 
