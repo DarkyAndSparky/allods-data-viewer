@@ -7,6 +7,7 @@ import type { Ui } from "./ctx";
 export type CmpUi = Pick<Ui, "host" | "tr" | "lang" | "rootLabel" | "blobUrl" | "api">;
 import { tf } from "./i18n";
 import { baseName } from "./paths";
+import { renderHexDiffPanel, type BinarySide } from "./hex-diff";
 
 /** The file marked as the left side: its content is kept, so it survives opening another client folder. */
 export interface Marked {
@@ -160,21 +161,25 @@ export function foldContext(lines: DiffLine[], context: number): DiffRow[] {
   return out;
 }
 
-export type Side = { kind: "text"; text: string; cut: boolean } | { kind: "image"; png: ArrayBuffer } | { kind: "none" };
+export type Side =
+  | { kind: "text"; text: string; cut: boolean }
+  | { kind: "image"; png: ArrayBuffer }
+  | ({ kind: "binary" } & BinarySide)
+  | { kind: "none" };
 
 export async function load(api: Api | null, path: string): Promise<Side> {
   if (!api) return { kind: "none" };
   const p = await api.preview(path);
   if (p.kind === "text") return { kind: "text", text: p.text, cut: p.truncated };
-  // A binary file is compared by the hex dump of its beginning.
-  if (p.kind === "binary") return { kind: "text", text: p.hex, cut: true };
   if (p.kind === "image") return { kind: "image", png: await api.image(path, p.index) };
-  return { kind: "none" };
+  // Capture a bounded raw window for binary files and formats without a dedicated visual diff.
+  const window = await api.readBinaryWindow(path, 0, 4096);
+  return { kind: "binary", bytes: window.bytes, size: window.total_size };
 }
 
 let box: HTMLDialogElement | null = null;
 
-/** Compares two files in a window: a line diff for text and binary dumps, an overlay for pictures. */
+/** Compares text by lines, pictures visually, and other resource kinds by a bounded raw byte window. */
 export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { api: Api; label: string }): Promise<void> {
   const a = left.name;
   box?.remove();
@@ -193,7 +198,11 @@ export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { 
     const y = await load(right?.api ?? ui.api, b);
     if (x.kind === "text" && y.kind === "text") body.replaceChildren(...textView(ui, x.text, y.text, x.cut || y.cut));
     else if (x.kind === "image" && y.kind === "image") body.replaceChildren(...imageView(ui, x.png, y.png));
-    else body.replaceChildren(h("p", { text: ui.tr("compareUnsupported") }));
+    else if (x.kind === "binary" && y.kind === "binary") {
+      const diff = h("div", { class: "cmp-hex-diff" });
+      renderHexDiffPanel(diff, x, y, (key, values) => tf(ui.lang, key, values));
+      body.replaceChildren(diff);
+    } else body.replaceChildren(h("p", { text: ui.tr("compareUnsupported") }));
   } catch (e) {
     body.replaceChildren(h("p", { class: "muted", text: String((e as { detail?: unknown }).detail ?? e) }));
   }

@@ -70,6 +70,27 @@ export interface TextHit {
   snippet: string;
 }
 
+/** A bounded raw byte window returned by the Hex Viewer command. */
+export interface BinaryWindow {
+  /** Absolute offset of the first returned byte. */
+  offset: number;
+  /** Total decoded resource size. */
+  total_size: number;
+  /** Bytes in this window. */
+  bytes: number[];
+}
+
+/** One bounded page from a binary pattern search. */
+export interface BinarySearchResult {
+  matches: number[];
+  /** First candidate byte offset not examined; pass back to continue. */
+  next_offset: number;
+  /** Candidate start positions examined in this page. */
+  scanned_bytes: number;
+  complete: boolean;
+  total_size: number;
+}
+
 export interface LocItem {
   id: number;
   key: string | null;
@@ -282,6 +303,10 @@ export function makeApi(invoke: Invoke) {
     searchText: (query: string, scope?: string, limit?: number) => invoke<TextHit[]>("search_text", { query, scope: scope ?? null, limit: limit ?? null }),
     preview: (path: string, textureIndex?: number) =>
       invoke<Preview>("preview", { path, textureIndex: textureIndex ?? null }),
+    readBinaryWindow: (path: string, offset = 0, length = 4096) =>
+      invoke<BinaryWindow>("read_binary_window", { path, offset, length }),
+    searchBinary: (path: string, pattern: number[], mask: number[], offset = 0, limit = 100) =>
+      invoke<BinarySearchResult>("search_binary", { path, pattern, mask, offset, limit }),
     image: (path: string, textureIndex?: number) =>
       invoke<ArrayBuffer>("get_image", { path, textureIndex: textureIndex ?? null }),
     mesh: (path: string) => invoke<ArrayBuffer>("get_mesh", { path }),

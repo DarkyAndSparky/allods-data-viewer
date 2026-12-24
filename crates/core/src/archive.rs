@@ -151,12 +151,22 @@ impl<R: Read + Seek> SevenZArchive<R> {
     }
 
     fn read(&mut self, entry: &Entry) -> Result<Vec<u8>> {
+        self.read_bounded(entry, u64::MAX)
+    }
+
+    fn read_bounded(&mut self, entry: &Entry, max_output: u64) -> Result<Vec<u8>> {
         let name = self
             .names
             .get(entry.index())
             .ok_or_else(|| Error::format("no such entry"))?
             .clone();
-        let cap = entry.size.min(self.limits.max_inflated_size);
+        if entry.size > max_output {
+            return Err(Error::limit(format!(
+                "7z: {name} has {} bytes, caller limit is {max_output}",
+                entry.size
+            )));
+        }
+        let cap = entry.size.min(self.limits.max_inflated_size).min(max_output);
         let mut out = Vec::new();
         let mut found = false;
         self.reader
@@ -293,6 +303,37 @@ impl<R: Read + Seek> Archive<R> {
                 } else {
                     Err(Error::format("no such entry"))
                 }
+            }
+        }
+    }
+
+    /// Reads an entry with an additional limit on the bytes materialized for inspection.
+    ///
+    /// Unlike `read`, this method is intended for bounded binary inspection: ZIP's optional
+    /// inner zlib layer and the other archive readers stop before producing more than
+    /// `max_output` bytes.
+    pub fn read_bounded(
+        &mut self,
+        entry: &Entry,
+        layer: Layer,
+        max_output: u64,
+    ) -> Result<(Vec<u8>, Layer)> {
+        match self {
+            Self::Zip(a) => a.read_bounded(entry, layer, max_output),
+            Self::Tar(a) => a.read_bounded(entry, max_output),
+            Self::TarMem(a) => a.read_bounded(entry, max_output),
+            Self::SevenZ(a) => Ok((a.read_bounded(entry, max_output)?, Layer::Raw)),
+            Self::Single(s) => {
+                if entry.index() != 0 {
+                    return Err(Error::format("no such entry"));
+                }
+                if s.data.len() as u64 > max_output {
+                    return Err(Error::limit(format!(
+                        "{} exceeds caller limit {max_output} bytes",
+                        entry.path
+                    )));
+                }
+                Ok((s.data.clone(), Layer::Raw))
             }
         }
     }
@@ -567,14 +608,20 @@ impl<R: Read + Seek> TarArchive<R> {
     /// # Errors
     /// Fails on I/O errors or when the entry is larger than the limit.
     pub fn read(&mut self, entry: &Entry) -> Result<(Vec<u8>, Layer)> {
+        self.read_bounded(entry, u64::MAX)
+    }
+
+    /// Reads an entry only when its complete uncompressed size fits the caller limit.
+    pub fn read_bounded(&mut self, entry: &Entry, max_output: u64) -> Result<(Vec<u8>, Layer)> {
         let &(offset, size) = self
             .spans
             .get(entry.index())
             .ok_or_else(|| Error::format("no such entry"))?;
-        if size > self.limits.max_entry_size {
+        let cap = self.limits.max_entry_size.min(max_output);
+        if size > cap {
             return Err(Error::limit(format!(
-                "{} exceeds {} bytes",
-                entry.path, self.limits.max_entry_size
+                "{} is {size} bytes; the read limit is {cap} bytes",
+                entry.path
             )));
         }
         self.reader.seek(SeekFrom::Start(offset))?;

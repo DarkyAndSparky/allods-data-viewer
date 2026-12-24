@@ -112,10 +112,20 @@ describe("marking keeps the content", () => {
     expect(markedForCompare()?.side).toEqual({ kind: "text", text: "hello", cut: false });
     expect(markedForCompare()?.source).toBe("Allods 8.0");
   });
-  it("refuses kinds that cannot be compared", async () => {
+  it("captures a bounded raw window for formats without a dedicated visual diff", async () => {
     const { captureMark } = await import("./compare");
-    const ui = { rootLabel: "x", api: { preview: async () => ({ kind: "model", vertices: 1, triangles: 1, stride: 1 }) } };
-    expect(await captureMark(ui as never, "d/m.bin")).toBeNull();
+    const ui = {
+      rootLabel: "x",
+      api: {
+        preview: async () => ({ kind: "model", vertices: 1, triangles: 1, stride: 1 }),
+        readBinaryWindow: async () => ({ offset: 0, total_size: 4, bytes: [1, 2, 3, 4] }),
+      },
+    };
+    expect(await captureMark(ui as never, "d/m.bin")).toEqual({
+      name: "m.bin",
+      source: "x",
+      side: { kind: "binary", bytes: [1, 2, 3, 4], size: 4 },
+    });
   });
 });
 

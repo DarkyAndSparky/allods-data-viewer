@@ -240,10 +240,34 @@ impl<R: Read + Seek> PakArchive<R> {
     ///
     /// Fails on I/O errors, a CRC mismatch, or when a size limit is exceeded.
     pub fn read(&mut self, entry: &Entry, layer: Layer) -> Result<(Vec<u8>, Layer)> {
-        let cap = self.limits.max_entry_size;
+        let max_output = self.limits.max_entry_size.max(self.limits.max_inflated_size);
+        self.read_bounded(entry, layer, max_output)
+    }
+
+    /// Reads an entry while applying an additional caller-supplied output limit.
+    ///
+    /// This is used by random-access inspection tools that must not inflate an untrusted entry
+    /// into an arbitrarily large `Vec`. Both the ZIP payload and the optional inner zlib output
+    /// are bounded before `read_to_end` can grow their buffers beyond the requested cap.
+    ///
+    /// # Errors
+    /// Fails on I/O errors, a CRC mismatch, or when either output layer exceeds its limit.
+    pub fn read_bounded(
+        &mut self,
+        entry: &Entry,
+        layer: Layer,
+        max_output: u64,
+    ) -> Result<(Vec<u8>, Layer)> {
+        let cap = self.limits.max_entry_size.min(max_output);
+        if entry.size > max_output {
+            return Err(Error::limit(format!(
+                "{}: entry size {} exceeds caller limit {max_output}",
+                entry.path, entry.size
+            )));
+        }
         let mut raw = Vec::new();
         let failure = match self.zip.by_index(entry.index) {
-            Ok(mut file) => match (&mut file).take(cap + 1).read_to_end(&mut raw) {
+            Ok(mut file) => match (&mut file).take(cap.saturating_add(1)).read_to_end(&mut raw) {
                 Ok(_) => None,
                 Err(e) if is_crc_io(&e) => Some(zip::result::ZipError::Io(e)),
                 Err(e) => return Err(map_io(e)),
@@ -259,17 +283,17 @@ impl<R: Read + Seek> PakArchive<R> {
                 // content.
                 let mut file = self.zip.by_index_raw(entry.index).map_err(map_zip)?;
                 (&mut file)
-                    .take(cap + 1)
+                    .take(cap.saturating_add(1))
                     .read_to_end(&mut raw)
                     .map_err(map_io)?;
                 if raw.len() as u64 > cap {
                     return Err(Error::limit(format!("{} exceeds {cap} bytes", entry.path)));
                 }
                 if looks_like_zlib(&raw) {
-                    let infl_cap = self.limits.max_inflated_size;
+                    let infl_cap = self.limits.max_inflated_size.min(max_output);
                     let mut out = Vec::new();
                     let result = ZlibDecoder::new(raw.as_slice())
-                        .take(infl_cap + 1)
+                        .take(infl_cap.saturating_add(1))
                         .read_to_end(&mut out);
                     if result.is_ok()
                         && out.len() as u64 <= infl_cap
@@ -295,10 +319,10 @@ impl<R: Read + Seek> PakArchive<R> {
             return Err(Error::limit(format!("{} exceeds {cap} bytes", entry.path)));
         }
         if layer == Layer::Decoded && looks_like_zlib(&raw) {
-            let cap = self.limits.max_inflated_size;
+            let cap = self.limits.max_inflated_size.min(max_output);
             let mut out = Vec::new();
             let result = ZlibDecoder::new(raw.as_slice())
-                .take(cap + 1)
+                .take(cap.saturating_add(1))
                 .read_to_end(&mut out);
             if result.is_ok() {
                 if out.len() as u64 > cap {
@@ -383,6 +407,37 @@ mod tests {
         let (data, layer) = pak.read(&e, Layer::Decoded).expect("read");
         assert_eq!(data, payload);
         assert_eq!(layer, Layer::Raw);
+    }
+
+    #[test]
+    fn bounded_read_rejects_an_entry_above_the_callers_limit() {
+        let payload = vec![0x5a; 4096];
+        let mut pak = open(make_zip(&[("large.bin", &payload, false)]));
+        let entry = pak.entries()[0].clone();
+
+        assert!(matches!(
+            pak.read_bounded(&entry, Layer::Raw, 1024),
+            Err(Error::Limit(_))
+        ));
+        let (bytes, layer) = pak
+            .read_bounded(&entry, Layer::Raw, payload.len() as u64)
+            .expect("bounded read within limit");
+        assert_eq!(bytes, payload);
+        assert_eq!(layer, Layer::Raw);
+    }
+
+    #[test]
+    fn bounded_decoded_read_limits_inner_zlib_inflation() {
+        let expanded = vec![0xA5; 64 * 1024];
+        let wrapped = zlib(&expanded);
+        let mut pak = open(make_zip(&[("compressed.bin", &wrapped, false)]));
+        let entry = pak.entries()[0].clone();
+        assert!(entry.size < 1024);
+
+        assert!(matches!(
+            pak.read_bounded(&entry, Layer::Decoded, 1024),
+            Err(Error::Limit(_))
+        ));
     }
 
     #[test]

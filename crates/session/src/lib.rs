@@ -13,7 +13,7 @@ use adv_core::{db, db32};
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -166,6 +166,136 @@ pub fn complete_path(input: &str) -> Vec<String> {
     out.sort_by_key(|p| p.trim_end_matches(['/', '\\']).to_ascii_lowercase());
     out.truncate(MAX);
     out
+}
+
+
+/// Maximum number of bytes returned by one binary-window request.
+pub const MAX_BINARY_WINDOW: usize = 64 * 1024;
+/// Maximum number of bytes in a binary search pattern.
+pub const MAX_BINARY_PATTERN: usize = 256;
+/// Maximum results returned by one binary search page.
+pub const MAX_BINARY_SEARCH_HITS: usize = 500;
+/// Search reads loose files in bounded chunks (plus a pattern overlap).
+pub const BINARY_SEARCH_CHUNK_BYTES: usize = 64 * 1024;
+/// Absolute ceiling for candidate starting offsets inspected by one search IPC call.
+pub const MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST: u64 = 8 * 1024 * 1024;
+/// Comparison-work ceiling; long patterns reduce the candidate-offset budget proportionally.
+pub const MAX_BINARY_SEARCH_COMPARISONS_PER_REQUEST: u64 = 32 * 1024 * 1024;
+
+fn binary_search_candidate_budget(pattern_len: usize) -> u64 {
+    let comparisons = MAX_BINARY_SEARCH_COMPARISONS_PER_REQUEST
+        / u64::try_from(pattern_len.max(1)).unwrap_or(u64::MAX);
+    MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST.min(comparisons.max(1))
+}
+/// Archive formats currently expose decoded entries as `Vec<u8>`; keep this bounded until
+/// streaming decoded-entry readers exist for every supported archive kind.
+pub const MAX_ARCHIVE_BINARY_SEARCH_BYTES: u64 = 64 * 1024 * 1024;
+/// Cache at most one decoded archive resource while its Hex Workbench is being inspected.
+pub const MAX_CACHED_BINARY_ENTRY_BYTES: usize = 64 * 1024 * 1024;
+/// Unknown resources above this size open in the Hex Workbench instead of being fully parsed.
+pub const MAX_AUTOMATIC_UNKNOWN_PREVIEW_BYTES: u64 = 8 * 1024 * 1024;
+/// The bounded sample used to classify a large unknown resource before opening it.
+pub const BINARY_PREVIEW_SAMPLE_BYTES: usize = 64 * 1024;
+
+/// A bounded byte range from a loose file or an archive entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BinaryWindow {
+    /// Absolute offset of the first returned byte.
+    pub offset: u64,
+    /// Total decoded size of the resource.
+    pub total_size: u64,
+    /// Bytes in this window. May be shorter at end-of-file.
+    pub bytes: Vec<u8>,
+}
+
+/// One page of matches from a binary pattern search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BinarySearchResult {
+    /// Absolute offsets of matches, in ascending order.
+    pub matches: Vec<u64>,
+    /// First candidate offset not examined; use as the next request's start offset.
+    pub next_offset: u64,
+    /// Number of candidate starting offsets examined in this page.
+    pub scanned_bytes: u64,
+    /// True when the end of the resource has been reached.
+    pub complete: bool,
+    /// Total decoded resource size.
+    pub total_size: u64,
+}
+
+fn matches_pattern(candidate: &[u8], pattern: &[u8], mask: &[u8]) -> bool {
+    candidate.len() >= pattern.len()
+        && pattern
+            .iter()
+            .zip(mask)
+            .enumerate()
+            .all(|(index, (expected, mask))| {
+                candidate[index] & mask == expected & mask
+            })
+}
+
+fn search_slice(
+    data: &[u8],
+    pattern: &[u8],
+    mask: &[u8],
+    start_offset: u64,
+    max_matches: usize,
+    max_scan_bytes: u64,
+) -> BinarySearchResult {
+    let total_size = data.len() as u64;
+    let candidate_count = if pattern.len() as u64 > total_size {
+        0
+    } else {
+        total_size - pattern.len() as u64 + 1
+    };
+    let start = start_offset.min(candidate_count);
+    let scan_end = candidate_count.min(start.saturating_add(max_scan_bytes.max(1)));
+    let mut matches = Vec::new();
+    let mut cursor = start;
+
+    if pattern.is_empty() || pattern.len() != mask.len() || pattern.len() as u64 > total_size {
+        return BinarySearchResult {
+            matches,
+            next_offset: candidate_count,
+            scanned_bytes: 0,
+            complete: true,
+            total_size,
+        };
+    }
+
+    while cursor < scan_end {
+        let candidate_offsets = (scan_end - cursor)
+            .min(BINARY_SEARCH_CHUNK_BYTES as u64) as usize;
+        let wanted = candidate_offsets.saturating_add(pattern.len().saturating_sub(1));
+        let available = (total_size - cursor).min(wanted as u64) as usize;
+        let begin = cursor as usize;
+        let buffer = &data[begin..begin + available];
+        for index in 0..candidate_offsets {
+            if matches_pattern(&buffer[index..index + pattern.len()], pattern, mask) {
+                let absolute = cursor + index as u64;
+                matches.push(absolute);
+                if matches.len() >= max_matches {
+                    let next_offset = absolute.saturating_add(1);
+                    return BinarySearchResult {
+                        matches,
+                        next_offset,
+                        scanned_bytes: next_offset.saturating_sub(start),
+                        complete: next_offset >= candidate_count,
+                        total_size,
+                    };
+                }
+            }
+        }
+        cursor = cursor.saturating_add(candidate_offsets as u64);
+    }
+
+    BinarySearchResult {
+        matches,
+        next_offset: scan_end,
+        scanned_bytes: scan_end.saturating_sub(start),
+        complete: scan_end >= candidate_count,
+        total_size,
+    }
 }
 
 /// Escapes text for XML or HTML and drops characters XML cannot carry (control characters
@@ -406,6 +536,8 @@ pub struct Session {
     only: Option<String>,
     limits: Limits,
     paks: Mutex<HashMap<PathBuf, OpenPak>>,
+    /// A one-entry cache avoids re-decoding a compressed archive resource on every Hex page.
+    binary_cache: Mutex<Option<(String, Arc<Vec<u8>>)>>,
     /// The last parsed `.loc` file, so paging through it does not parse it again.
     loc_cache: Mutex<Option<(String, Arc<LocFile>)>>,
     /// The `BaseLoc*.pak` that holds the resource databases, found on first use.
@@ -533,6 +665,7 @@ impl Session {
             only,
             limits: Limits::default(),
             paks: Mutex::new(HashMap::new()),
+            binary_cache: Mutex::new(None),
             loc_cache: Mutex::new(None),
             video: Mutex::new(None),
             base_pak: std::sync::OnceLock::new(),
@@ -585,6 +718,78 @@ impl Session {
             .get_mut(file)
             .ok_or_else(|| SessionError::Failed("archive cache".into()))?;
         f(open)
+    }
+
+    fn read_pak_binary_cached(
+        &self,
+        file: &Path,
+        inner: &str,
+        vpath: &str,
+        max_size: Option<u64>,
+    ) -> Result<Arc<Vec<u8>>, SessionError> {
+        let cache_key = format!("{}::{}", file.display(), inner);
+        {
+            let cache = self
+                .binary_cache
+                .lock()
+                .map_err(|_| SessionError::Failed("binary cache lock poisoned".into()))?;
+            if let Some((key, data)) = cache.as_ref()
+                && key == &cache_key
+            {
+                if max_size.is_some_and(|limit| data.len() as u64 > limit) {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: cached decoded entry is {} bytes; this binary operation is limited to {} bytes in memory. Extract the entry to a regular file to inspect larger resources",
+                        data.len(), max_size.unwrap_or_default()
+                    )));
+                }
+                return Ok(Arc::clone(data));
+            }
+        }
+        let output_limit = max_size.unwrap_or(
+            self.limits.max_entry_size.max(self.limits.max_inflated_size),
+        );
+        let data = self.with_pak(file, |open| {
+            let entry = open
+                .pak
+                .entries()
+                .iter()
+                .find(|entry| entry.path.as_str() == inner)
+                .cloned()
+                .ok_or_else(|| SessionError::NotFound(vpath.to_string()))?;
+            if max_size.is_some_and(|limit| entry.size > limit) {
+                return Err(SessionError::Failed(format!(
+                    "{vpath}: archive entry is {} bytes; this binary operation is limited to {} bytes in memory. Extract the entry to a regular file to inspect larger resources",
+                    entry.size, max_size.unwrap_or_default()
+                )));
+            }
+            let (bytes, _) = open
+                .pak
+                .read_bounded(&entry, Layer::Decoded, output_limit)
+                .map_err(|error| match (error, max_size) {
+                    (adv_core::Error::Limit(message), Some(limit)) => {
+                        SessionError::Failed(format!(
+                            "{vpath}: {message}; Binary Workbench archive limit is {limit} bytes. Extract the entry to a regular file to inspect larger resources"
+                        ))
+                    }
+                    (error, _) => SessionError::Failed(format!("{vpath}: {error}")),
+                })?;
+            if max_size.is_some_and(|limit| bytes.len() as u64 > limit) {
+                return Err(SessionError::Failed(format!(
+                    "{vpath}: decoded archive entry is {} bytes; this binary operation is limited to {} bytes in memory. Extract the entry to a regular file to inspect larger resources",
+                    bytes.len(), max_size.unwrap_or_default()
+                )));
+            }
+            Ok(bytes)
+        })?;
+        let data = Arc::new(data);
+        if data.len() <= MAX_CACHED_BINARY_ENTRY_BYTES {
+            *self
+                .binary_cache
+                .lock()
+                .map_err(|_| SessionError::Failed("binary cache lock poisoned".into()))? =
+                Some((cache_key, Arc::clone(&data)));
+        }
+        Ok(data)
     }
 
     fn resolve(&self, vpath: &str) -> Result<Target, SessionError> {
@@ -715,14 +920,227 @@ impl Session {
                     .pak
                     .entries()
                     .iter()
-                    .find(|e| e.path.as_str() == inner)
+                    .find(|entry| entry.path.as_str() == inner)
                     .cloned()
                     .ok_or_else(|| SessionError::NotFound(vpath.to_string()))?;
                 open.pak
                     .read(&entry, Layer::Decoded)
-                    .map(|(d, _)| d)
-                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))
+                    .map(|(bytes, _)| bytes)
+                    .map_err(|error| SessionError::Failed(format!("{vpath}: {error}")))
             }),
+        }
+    }
+
+    /// Reads a bounded byte window without loading a loose file in full.
+    ///
+    /// Archive entries are decoded through the existing archive reader and then sliced; this
+    /// preserves the same decoded-byte semantics as [`Session::read`]. The request is capped at
+    /// [`MAX_BINARY_WINDOW`] so it is safe to expose through desktop IPC.
+    ///
+    /// # Errors
+    ///
+    /// Fails for a missing path, a directory, a damaged archive or an entry over the session
+    /// limits. An offset beyond EOF returns an empty window at EOF.
+    pub fn read_window(
+        &self,
+        vpath: &str,
+        offset: u64,
+        length: usize,
+    ) -> Result<BinaryWindow, SessionError> {
+        let length = length.min(MAX_BINARY_WINDOW);
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                let mut file = File::open(&path)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                let total_size = file
+                    .metadata()
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?
+                    .len();
+                let start = offset.min(total_size);
+                file.seek(SeekFrom::Start(start))
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                let wanted = (total_size - start).min(length as u64);
+                let mut bytes = Vec::with_capacity(wanted as usize);
+                file.take(wanted)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                Ok(BinaryWindow {
+                    offset: start,
+                    total_size,
+                    bytes,
+                })
+            }
+            Target::Pak { file, inner } => {
+                let data = self.read_pak_binary_cached(
+                    &file,
+                    &inner,
+                    vpath,
+                    Some(MAX_CACHED_BINARY_ENTRY_BYTES as u64),
+                )?;
+                let total_size = data.len() as u64;
+                let start = offset.min(total_size) as usize;
+                let end = start.saturating_add(length).min(data.len());
+                Ok(BinaryWindow {
+                    offset: start as u64,
+                    total_size,
+                    bytes: data[start..end].to_vec(),
+                })
+            }
+        }
+    }
+
+    /// Searches decoded bytes without loading a loose filesystem resource into memory.
+    /// `mask` uses 0xff for an exact byte and 0x00 for a wildcard byte.
+    ///
+    /// Loose files are scanned with a bounded 64 KiB reader and pattern overlap. Archive entries
+    /// use the current archive abstraction, which decodes one entry into memory; the method
+    /// refuses entries larger than `MAX_ARCHIVE_BINARY_SEARCH_BYTES` to avoid unbounded allocation.
+    pub fn search_binary(
+        &self,
+        vpath: &str,
+        pattern: &[u8],
+        mask: &[u8],
+        start_offset: u64,
+        max_matches: usize,
+    ) -> Result<BinarySearchResult, SessionError> {
+        if pattern.is_empty() {
+            return Err(SessionError::Failed("binary search pattern is empty".into()));
+        }
+        if pattern.len() > MAX_BINARY_PATTERN {
+            return Err(SessionError::Failed(format!(
+                "binary search pattern exceeds {MAX_BINARY_PATTERN} bytes"
+            )));
+        }
+        if pattern.len() != mask.len() {
+            return Err(SessionError::Failed(
+                "binary search mask length does not match pattern".into(),
+            ));
+        }
+        let max_matches = max_matches.clamp(1, MAX_BINARY_SEARCH_HITS);
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                let mut file = File::open(&path)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                let total_size = file
+                    .metadata()
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?
+                    .len();
+                let candidate_count = if pattern.len() as u64 > total_size {
+                    0
+                } else {
+                    total_size - pattern.len() as u64 + 1
+                };
+                let start = start_offset.min(candidate_count);
+                let candidate_budget = binary_search_candidate_budget(pattern.len());
+                let scan_end = candidate_count.min(start.saturating_add(candidate_budget));
+                let mut cursor = start;
+                let mut matches = Vec::new();
+
+                while cursor < scan_end {
+                    let candidate_offsets = (scan_end - cursor)
+                        .min(BINARY_SEARCH_CHUNK_BYTES as u64) as usize;
+                    let requested = candidate_offsets
+                        .saturating_add(pattern.len().saturating_sub(1));
+                    let read_len = (total_size - cursor).min(requested as u64) as usize;
+                    file.seek(SeekFrom::Start(cursor))
+                        .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                    let mut buffer = Vec::with_capacity(read_len);
+                    (&mut file)
+                        .take(read_len as u64)
+                        .read_to_end(&mut buffer)
+                        .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                    if buffer.len()
+                        < candidate_offsets.saturating_add(pattern.len().saturating_sub(1))
+                    {
+                        // The file changed while it was being searched; only inspect complete
+                        // candidate windows that are still present.
+                        let actual_candidates =
+                            buffer.len().saturating_sub(pattern.len().saturating_sub(1));
+                        if actual_candidates == 0 {
+                            return Err(SessionError::Failed(format!(
+                                "{vpath}: file changed while binary search was running"
+                            )));
+                        }
+                        for index in 0..actual_candidates {
+                            if matches_pattern(
+                                &buffer[index..index + pattern.len()],
+                                pattern,
+                                mask,
+                            ) {
+                                matches.push(cursor + index as u64);
+                                if matches.len() >= max_matches {
+                                    let next_offset = cursor + index as u64 + 1;
+                                    return Ok(BinarySearchResult {
+                                        matches,
+                                        next_offset,
+                                        scanned_bytes: next_offset.saturating_sub(start),
+                                        complete: false,
+                                        total_size,
+                                    });
+                                }
+                            }
+                        }
+                        let next_offset = cursor + actual_candidates as u64;
+                        return Ok(BinarySearchResult {
+                            matches,
+                            next_offset,
+                            scanned_bytes: next_offset.saturating_sub(start),
+                            complete: false,
+                            total_size,
+                        });
+                    }
+                    for index in 0..candidate_offsets {
+                        if matches_pattern(
+                            &buffer[index..index + pattern.len()],
+                            pattern,
+                            mask,
+                        ) {
+                            let absolute = cursor + index as u64;
+                            matches.push(absolute);
+                            if matches.len() >= max_matches {
+                                let next_offset = absolute.saturating_add(1);
+                                return Ok(BinarySearchResult {
+                                    matches,
+                                    next_offset,
+                                    scanned_bytes: next_offset.saturating_sub(start),
+                                    complete: next_offset >= candidate_count,
+                                    total_size,
+                                });
+                            }
+                        }
+                    }
+                    cursor = cursor.saturating_add(candidate_offsets as u64);
+                }
+                Ok(BinarySearchResult {
+                    matches,
+                    next_offset: scan_end,
+                    scanned_bytes: scan_end.saturating_sub(start),
+                    complete: scan_end >= candidate_count,
+                    total_size,
+                })
+            }
+            Target::Pak { file, inner } => {
+                let data = self.read_pak_binary_cached(
+                    &file,
+                    &inner,
+                    vpath,
+                    Some(MAX_ARCHIVE_BINARY_SEARCH_BYTES),
+                )?;
+                Ok(search_slice(
+                    &data,
+                    pattern,
+                    mask,
+                    start_offset,
+                    max_matches,
+                    binary_search_candidate_budget(pattern.len()),
+                ))
+            }
         }
     }
 
@@ -1440,6 +1858,66 @@ impl Session {
         self.preview_with(vpath, opts, true)
     }
 
+    /// Returns a lightweight binary preview for a large resource whose kind is still unknown.
+    ///
+    /// This prevents opening an ordinary 20 MiB (or larger) `.bin`/`.dat` file from allocating
+    /// the complete loose file merely to discover that it is not one of the known preview types.
+    /// The sample is bounded to [`BINARY_PREVIEW_SAMPLE_BYTES`]. Archive readers currently decode
+    /// an entry into a `Vec`; `read_window` therefore uses the one-entry cache for entries up to
+    /// [`MAX_CACHED_BINARY_ENTRY_BYTES`] so pagination and search do not repeatedly decode them.
+    fn large_unknown_binary_preview(
+        &self,
+        vpath: &str,
+    ) -> Result<Option<Preview>, SessionError> {
+        let name = vpath.rsplit('/').next().unwrap_or(vpath);
+        if classify(name, &[]) != FileKind::Other {
+            return Ok(None);
+        }
+
+        let window = match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Ok(None);
+                }
+                let size = std::fs::metadata(&path)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?
+                    .len();
+                if size <= MAX_AUTOMATIC_UNKNOWN_PREVIEW_BYTES {
+                    return Ok(None);
+                }
+                self.read_window(vpath, 0, BINARY_PREVIEW_SAMPLE_BYTES)?
+            }
+            Target::Pak { file, inner } => {
+                let size = self.with_pak(&file, |open| {
+                    open.pak.entries().iter()
+                        .find(|entry| entry.path.as_str() == inner)
+                        .map(|entry| entry.size)
+                        .ok_or_else(|| SessionError::NotFound(vpath.to_string()))
+                })?;
+                if size > MAX_CACHED_BINARY_ENTRY_BYTES as u64 {
+                    return Ok(Some(Preview::Binary {
+                        len: usize::try_from(size).unwrap_or(usize::MAX),
+                        hex: String::new(),
+                    }));
+                }
+                // Always use the bounded archive read for unknown entries. Some legacy PAKs
+                // store an inner zlib stream while reporting the packed size in their directory;
+                // checking only Entry::size could miss a much larger decoded payload.
+                self.read_window(vpath, 0, BINARY_PREVIEW_SAMPLE_BYTES)?
+            }
+        };
+
+        // The name did not identify a type; check only the bounded header for common signatures.
+        if classify(name, &window.bytes) != FileKind::Other {
+            return Ok(None);
+        }
+
+        Ok(Some(Preview::Binary {
+            len: usize::try_from(window.total_size).unwrap_or(usize::MAX),
+            hex: preview::hex_dump(&window.bytes),
+        }))
+    }
+
     /// Like [`Session::preview`]; with `use_hi` false the sharp level file is left out.
     ///
     /// # Errors
@@ -1451,6 +1929,25 @@ impl Session {
         opts: Options,
         use_hi: bool,
     ) -> Result<Preview, SessionError> {
+        if let Some(preview) = self.large_unknown_binary_preview(vpath)? {
+            return Ok(preview);
+        }
+        // Known-format resources above the normal read limit are still routed to the Hex Viewer.
+        // Do not try to allocate up to the 1 GiB session limit just to decide that they are binary.
+        if let Target::Fs(path) = self.resolve(vpath)?
+            && path.is_file()
+        {
+            let size = std::fs::metadata(&path)
+                .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?
+                .len();
+            if size > self.limits.max_inflated_size {
+                let window = self.read_window(vpath, 0, adv_core::preview::HEX_BYTES)?;
+                return Ok(Preview::Binary {
+                    len: usize::try_from(window.total_size).unwrap_or(usize::MAX),
+                    hex: adv_core::preview::hex_dump(&window.bytes),
+                });
+            }
+        }
         let data = self.read(vpath)?;
         let hi = if use_hi { self.hi_sibling(vpath) } else { None };
         let name = vpath.rsplit('/').next().unwrap_or(vpath);
@@ -2102,6 +2599,248 @@ mod tests {
         );
         std::fs::write(dir.path().join("loose.txt"), b"loose").expect("write");
         dir
+    }
+
+    #[test]
+    fn binary_window_reads_bounded_range_from_loose_file() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("sample.bin"), (0u8..=63).collect::<Vec<_>>())
+            .expect("write");
+        let session = Session::open(dir.path()).expect("open");
+
+        let window = session.read_window("sample.bin", 7, 5).expect("window");
+        assert_eq!(window.offset, 7);
+        assert_eq!(window.total_size, 64);
+        assert_eq!(window.bytes, vec![7, 8, 9, 10, 11]);
+
+        let end = session.read_window("sample.bin", 100, 16).expect("end");
+        assert_eq!(end.offset, 64);
+        assert_eq!(end.total_size, 64);
+        assert!(end.bytes.is_empty());
+    }
+
+    #[test]
+    fn binary_window_caps_requested_length() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let bytes = vec![0x5a; MAX_BINARY_WINDOW + 32];
+        std::fs::write(dir.path().join("large.bin"), &bytes).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+
+        let window = session
+            .read_window("large.bin", 0, MAX_BINARY_WINDOW + 32)
+            .expect("window");
+        assert_eq!(window.bytes.len(), MAX_BINARY_WINDOW);
+        assert_eq!(window.total_size, (MAX_BINARY_WINDOW + 32) as u64);
+    }
+
+    #[test]
+    fn binary_window_reads_decoded_archive_entry() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+        let window = session
+            .read_window("Packs/A.pak/x/y/z.bin", 1, 8)
+            .expect("window");
+        assert_eq!(window.offset, 1);
+        assert_eq!(window.total_size, 2);
+        assert_eq!(window.bytes, vec![2]);
+    }
+
+    #[test]
+    fn twenty_mib_archive_entry_is_paged_through_one_bounded_cache() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir(dir.path().join("Packs")).expect("mkdir");
+        let payload = vec![0xA5; 20 * 1024 * 1024];
+        pak(&dir.path().join("Packs/Large.pak"), &[("unknown.bin", &payload)]);
+        let session = Session::open(dir.path()).expect("open");
+
+        let preview = session
+            .preview("Packs/Large.pak/unknown.bin", Options::default())
+            .expect("bounded binary preview");
+        match preview {
+            Preview::Binary { len, hex } => {
+                assert_eq!(len, payload.len());
+                assert!(!hex.is_empty());
+            }
+            other => panic!("expected a binary preview, got {other:?}"),
+        }
+
+        let first = session
+            .read_pak_binary_cached(
+                &dir.path().join("Packs/Large.pak"),
+                "unknown.bin",
+                "Packs/Large.pak/unknown.bin",
+                Some(MAX_CACHED_BINARY_ENTRY_BYTES as u64),
+            )
+            .expect("reuse preview cache");
+        let second = session
+            .read_pak_binary_cached(
+                &dir.path().join("Packs/Large.pak"),
+                "unknown.bin",
+                "Packs/Large.pak/unknown.bin",
+                Some(MAX_CACHED_BINARY_ENTRY_BYTES as u64),
+            )
+            .expect("reuse cached entry");
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(first.len(), payload.len());
+
+        let tail = session.read_window(
+            "Packs/Large.pak/unknown.bin",
+            (payload.len() - 16) as u64,
+            16,
+        ).expect("read final page from cache");
+        assert_eq!(tail.bytes, vec![0xA5; 16]);
+        assert_eq!(tail.total_size, payload.len() as u64);
+    }
+
+    #[test]
+    fn binary_archive_window_honors_the_in_memory_entry_limit() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+        let archive = dir.path().join("Packs/A.pak");
+        let result = session.read_pak_binary_cached(
+            &archive,
+            "x/y/z.bin",
+            "Packs/A.pak/x/y/z.bin",
+            Some(1),
+        );
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn binary_search_streams_across_chunk_boundaries_and_paginates() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut data = vec![0x11; BINARY_SEARCH_CHUNK_BYTES * 2 + 64];
+        data[BINARY_SEARCH_CHUNK_BYTES - 2..BINARY_SEARCH_CHUNK_BYTES + 2]
+            .copy_from_slice(&[0xCA, 0x10, 0xBA, 0xBE]);
+        data[BINARY_SEARCH_CHUNK_BYTES + 10..BINARY_SEARCH_CHUNK_BYTES + 14]
+            .copy_from_slice(&[0xCA, 0x20, 0xBA, 0xBE]);
+        std::fs::write(dir.path().join("large.bin"), &data).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let pattern = [0xCA, 0x00, 0xBA, 0xBE];
+        let mask = [0xFF, 0x00, 0xFF, 0xFF];
+
+        let first = session.search_binary("large.bin", &pattern, &mask, 0, 1).expect("first page");
+        assert_eq!(first.matches, vec![(BINARY_SEARCH_CHUNK_BYTES - 2) as u64]);
+        assert!(!first.complete);
+        let second = session
+            .search_binary("large.bin", &pattern, &mask, first.next_offset, 1)
+            .expect("second page");
+        assert_eq!(second.matches, vec![(BINARY_SEARCH_CHUNK_BYTES + 10) as u64]);
+        assert!(second.complete);
+    }
+
+    #[test]
+    fn binary_search_rejects_empty_or_mismatched_patterns() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("sample.bin"), b"abcabc").expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        assert!(session.search_binary("sample.bin", &[], &[], 0, 10).is_err());
+        assert!(session.search_binary("sample.bin", &[b'a'], &[], 0, 10).is_err());
+    }
+
+    #[test]
+    fn binary_search_scans_large_files_in_bounded_pages_even_without_matches() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let size = MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST as usize + 64;
+        let mut data = vec![0x11; size];
+        data[size - 4..].copy_from_slice(&[0xCA, 0xFE, 0xBA, 0xBE]);
+        std::fs::write(dir.path().join("large.bin"), &data).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let pattern = [0xCA, 0xFE, 0xBA, 0xBE];
+        let mask = [0xFF; 4];
+
+        let first = session
+            .search_binary("large.bin", &pattern, &mask, 0, 100)
+            .expect("first page");
+        assert!(first.matches.is_empty());
+        assert_eq!(first.scanned_bytes, MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST);
+        assert_eq!(first.next_offset, MAX_BINARY_SEARCH_SCAN_BYTES_PER_REQUEST);
+        assert!(!first.complete);
+
+        let second = session
+            .search_binary("large.bin", &pattern, &mask, first.next_offset, 100)
+            .expect("second page");
+        assert_eq!(second.matches, vec![(size - 4) as u64]);
+        assert!(second.complete);
+    }
+
+    #[test]
+    fn binary_search_reduces_scan_budget_for_long_patterns() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("long-pattern.bin"), vec![0x11; 200_000])
+            .expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let pattern = vec![0x22; 256];
+        let mask = vec![0xff; 256];
+
+        let result = session.search_binary("long-pattern.bin", &pattern, &mask, 0, 100)
+            .expect("bounded search");
+        let expected_budget = MAX_BINARY_SEARCH_COMPARISONS_PER_REQUEST / 256;
+        assert_eq!(result.scanned_bytes, expected_budget);
+        assert_eq!(result.next_offset, expected_budget);
+        assert!(!result.complete);
+        assert!(result.matches.is_empty());
+    }
+
+    #[test]
+    fn binary_search_pattern_larger_than_file_returns_no_matches() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("small.bin"), [1, 2, 3]).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let result = session.search_binary("small.bin", &[1, 2, 3, 4], &[0xFF; 4], 0, 100)
+            .expect("search");
+        assert!(result.matches.is_empty());
+        assert_eq!(result.next_offset, 0);
+        assert_eq!(result.scanned_bytes, 0);
+        assert!(result.complete);
+    }
+
+    #[test]
+    fn binary_search_finds_overlapping_matches() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("sample.bin"), [0xAA, 0xAA, 0xAA]).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let result = session
+            .search_binary("sample.bin", &[0xAA, 0xAA], &[0xFF, 0xFF], 0, 10)
+            .expect("search");
+        assert_eq!(result.matches, vec![0, 1]);
+        assert!(result.complete);
+    }
+
+    #[test]
+    fn large_unknown_loose_binary_skips_full_preview_read() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let bytes = vec![0xA5; 20 * 1024 * 1024];
+        std::fs::write(dir.path().join("unknown.dat"), &bytes).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+
+        let preview = session.preview("unknown.dat", Options::default()).expect("preview");
+        match preview {
+            Preview::Binary { len, hex } => {
+                assert_eq!(len, bytes.len());
+                assert!(!hex.is_empty());
+                assert!(hex.len() < 4 * 1024);
+            }
+            other => panic!("expected a bounded binary preview, got {other:?}"),
+        }
+
+        // The Hex Workbench can then request any page without receiving the full resource.
+        let tail = session.read_window("unknown.dat", (20 * 1024 * 1024 - 16) as u64, 16)
+            .expect("tail window");
+        assert_eq!(tail.bytes, vec![0xA5; 16]);
+        assert_eq!(tail.total_size, (20 * 1024 * 1024) as u64);
+    }
+
+    #[test]
+    fn oversized_loose_file_still_opens_as_binary_preview() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("large.bin"), (0u8..=31).collect::<Vec<_>>())
+            .expect("write");
+        let mut session = Session::open(dir.path()).expect("open");
+        session.limits.max_inflated_size = 8;
+
+        let preview = session.preview("large.bin", Options::default()).expect("preview");
+        assert!(matches!(preview, Preview::Binary { len: 32, .. }));
     }
 
     fn version_bytes(head: &[u8; 4], text: &str) -> Vec<u8> {

@@ -17,6 +17,7 @@ import { locViewer } from "./loc";
 import { imagePane } from "./image";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
+import { mountHexViewer } from "./hex";
 import { scenePanel } from "./scene";
 import { clipPicker, partsPanel, siblingTextures, type ModelUi } from "./model";
 import { KIND_KEYS } from "../search";
@@ -76,7 +77,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       );
     }
     actions.classList.add("actions");
-    const body = await previewBody(ui, path, p, focusId);
+    let body = await previewBody(ui, path, p, focusId, () => seq === ui.previewSeq);
     if (seq !== ui.previewSeq) return;
     // The info panel to the right: the file name, its kind and the export buttons.
     const kindKey = KIND_KEYS[previewKind(p.kind)];
@@ -90,10 +91,99 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     const handle = iconBtn("\u203A", ui.tr("infoHide"), "info");
     handle.classList.add("info-handle");
     handle.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { info: !panelState().info }));
+
+    // HEX is a preview mode, not a disclosure panel. It gets the same central workspace as
+    // image/model/video previews while keeping the file and export information beside it.
+    const hexModeButton = h("button", {
+      class: "btn preview-hex-toggle",
+      text: "HEX",
+      attrs: {
+        type: "button",
+        "aria-label": ui.tr("hexTitle"),
+        "aria-pressed": "false",
+        title: ui.tr("hexOpenViewer"),
+      },
+    });
+    const modeBar = h("div", { class: "preview-modebar" }, hexModeButton);
+    const content = h("div", { class: "preview-content" }, body);
+    const viewBody = h("div", { class: "view-body preview-workspace" }, modeBar, content);
+
+    let hexHost: HTMLElement | null = null;
+    let hexActive = false;
+    let modeRequest = 0;
+
+    const updateHexButton = (): void => {
+      hexModeButton.classList.toggle("active", hexActive);
+      hexModeButton.setAttribute("aria-pressed", String(hexActive));
+      hexModeButton.title = ui.tr(hexActive ? "hexBackToPreview" : "hexOpenViewer");
+    };
+
+    const setHexMode = async (active: boolean): Promise<void> => {
+      const request = ++modeRequest;
+      hexActive = active;
+      updateHexButton();
+
+      if (active) {
+        // Stop GPU/video work while its preview is hidden. It is recreated when returning.
+        if (p.kind === "model") ui.closeViewer();
+        if (p.kind === "video") {
+          ui.player?.dispose();
+          ui.player = null;
+        }
+        if (!hexHost && ui.api) {
+          hexHost = h("div", { class: "fill adv-hex-workspace" });
+          mountHexViewer(hexHost, path, ui.api, (key) => ui.tr(key));
+        }
+        if (hexHost) content.replaceChildren(hexHost);
+        return;
+      }
+
+      // ModelViewer owns a WebGL renderer and video previews own a decoder/player. Rebuild these
+      // resource-backed panes instead of keeping their render/decode loops alive off-screen.
+      if (p.kind === "model" || p.kind === "video") {
+        ui.closeViewer();
+        if (p.kind === "video") {
+          ui.player?.dispose();
+          ui.player = null;
+        }
+        try {
+          const restored = await previewBody(
+            ui,
+            path,
+            p,
+            focusId,
+            () => seq === ui.previewSeq && request === modeRequest && !hexActive,
+          );
+          if (seq !== ui.previewSeq) return;
+          if (request !== modeRequest || hexActive) {
+            if (p.kind === "model") ui.closeViewer();
+            if (p.kind === "video") {
+              ui.player?.dispose();
+              ui.player = null;
+            }
+            return;
+          }
+          body = restored;
+        } catch (error) {
+          if (seq === ui.previewSeq && request === modeRequest) {
+            // The HEX workspace is still visible; keep the toggle state in sync with it.
+            hexActive = true;
+            updateHexButton();
+            ui.showError(toAppError(error));
+          }
+          return;
+        }
+      }
+      if (seq === ui.previewSeq && request === modeRequest) content.replaceChildren(body);
+    };
+
+    hexModeButton.addEventListener("click", () => void setHexMode(!hexActive));
     ui.view.replaceChildren(
       crumbs(ui, path, false),
-      h("div", { class: "view-split" }, h("div", { class: "view-body" }, body), info, handle),
+      h("div", { class: "view-split" }, viewBody, info, handle),
     );
+    // Binary resources have no richer built-in preview, so HEX is their default full-size view.
+    if (p.kind === "binary") void setHexMode(true);
   } catch (e) {
     if (seq === ui.previewSeq) {
       ui.view.replaceChildren();
@@ -103,7 +193,13 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
 }
 
 /** The pane for one kind of file. */
-export async function previewBody(ui: Ui, path: string, p: Preview, focusId?: number): Promise<HTMLElement> {
+export async function previewBody(
+  ui: Ui,
+  path: string,
+  p: Preview,
+  focusId?: number,
+  isCurrent: () => boolean = () => true,
+): Promise<HTMLElement> {
   const api = ui.api;
   switch (p.kind) {
     case "loc":
@@ -144,16 +240,11 @@ export async function previewBody(ui: Ui, path: string, p: Preview, focusId?: nu
       return box;
     }
     case "binary":
-      return h(
-        "div",
-        {},
-        h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) }),
-        h("pre", { class: "text", text: p.hex }),
-      );
+      return h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) });
     case "image":
       return imagePane(ui, path, p);
     case "model":
-      return modelPane(ui, path, p);
+      return modelPane(ui, path, p, isCurrent);
     case "animation":
       return h(
         "div",
@@ -211,7 +302,12 @@ function svgView(ui: Ui, path: string, svg: string, source: string, removed: num
 }
 
 /** The 3D pane: the stage, the viewer switches, and the texture/clip controls. */
-async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "model" }>): Promise<HTMLElement> {
+async function modelPane(
+  ui: Ui,
+  path: string,
+  p: Extract<Preview, { kind: "model" }>,
+  isCurrent: () => boolean = () => true,
+): Promise<HTMLElement> {
   const api = ui.api;
   const box = h("div", { class: "model fill" });
   const infoLine = h("span", { text: tf(ui.lang, "modelInfo", {
@@ -248,7 +344,9 @@ async function modelPane(ui: Ui, path: string, p: Extract<Preview, { kind: "mode
   // The settings sit under the model, so the picture stays where the eye is.
   box.append(stage, bar);
   try {
-    const viewer = new ModelViewer(stage, parseMesh(await api.mesh(path)));
+    const meshData = await api.mesh(path);
+    if (!isCurrent()) return box;
+    const viewer = new ModelViewer(stage, parseMesh(meshData));
     ui.viewer = viewer;
     wire.addEventListener("change", () => viewer.setWireframe(wire.checked));
     flat.addEventListener("change", () => viewer.setFlat(flat.checked));

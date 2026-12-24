@@ -128,6 +128,27 @@ pub struct VideoInfoDto {
     pub frame_bytes: usize,
 }
 
+/// A bounded raw byte window for the Hex Viewer.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BinaryWindowDto {
+    /// Absolute offset of the first returned byte.
+    pub offset: u64,
+    /// Total decoded resource size.
+    pub total_size: u64,
+    /// Bytes in this bounded response.
+    pub bytes: Vec<u8>,
+}
+
+/// One bounded page from a binary byte-pattern search.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BinarySearchDto {
+    pub matches: Vec<u64>,
+    pub next_offset: u64,
+    pub scanned_bytes: u64,
+    pub complete: bool,
+    pub total_size: u64,
+}
+
 /// A preview for the UI. Picture and sound bytes come from separate binary commands.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -755,6 +776,55 @@ async fn preview(
         s.preview(&path, Options { texture_index })
             .map(PreviewDto::from)
             .map_err(AppError::from)
+    })
+    .await
+}
+
+/// Reads a bounded range of the selected resource for the read-only Hex Viewer.
+#[tauri::command]
+async fn read_binary_window(
+    state: State<'_, AppState>,
+    path: String,
+    offset: u64,
+    length: Option<u32>,
+    side: Option<String>,
+) -> Result<BinaryWindowDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let window = s
+            .read_window(&path, offset, length.unwrap_or(4096) as usize)
+            .map_err(AppError::from)?;
+        Ok(BinaryWindowDto {
+            offset: window.offset,
+            total_size: window.total_size,
+            bytes: window.bytes,
+        })
+    })
+    .await
+}
+
+/// Searches a binary resource by an exact/masked byte pattern. A zero mask byte is a wildcard.
+#[tauri::command]
+async fn search_binary(
+    state: State<'_, AppState>,
+    path: String,
+    pattern: Vec<u8>,
+    mask: Vec<u8>,
+    offset: u64,
+    limit: Option<usize>,
+    side: Option<String>,
+) -> Result<BinarySearchDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let result = s.search_binary(&path, &pattern, &mask, offset, limit.unwrap_or(100))
+            .map_err(AppError::from)?;
+        Ok(BinarySearchDto {
+            matches: result.matches,
+            next_offset: result.next_offset,
+            scanned_bytes: result.scanned_bytes,
+            complete: result.complete,
+            total_size: result.total_size,
+        })
     })
     .await
 }
@@ -1389,6 +1459,8 @@ pub fn run() {
             loc_page,
             loc_folder,
             preview,
+            read_binary_window,
+            search_binary,
             get_image,
             get_mesh,
             get_clips,

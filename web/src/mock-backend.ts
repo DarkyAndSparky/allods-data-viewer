@@ -140,6 +140,33 @@ export function mockInvoke(): Invoke {
         }
         return Promise.resolve({ kind: "binary", len: 4, hex: "00 01 02 03" });
       }
+      case "read_binary_window": {
+        const source = Uint8Array.from({ length: 256 }, (_, i) => (i * 37 + 11) & 0xff);
+        const offset = Math.max(0, Math.min(source.length, Number(a.offset ?? 0)));
+        const length = Math.max(0, Math.min(64 * 1024, Number(a.length ?? 4096)));
+        return Promise.resolve({
+          offset,
+          total_size: source.length,
+          bytes: Array.from(source.subarray(offset, Math.min(source.length, offset + length))),
+        });
+      }
+      case "search_binary": {
+        const source = Uint8Array.from({ length: 256 }, (_, i) => (i * 37 + 11) & 0xff);
+        const pattern = (a.pattern as number[] | undefined) ?? [];
+        const mask = (a.mask as number[] | undefined) ?? [];
+        const start = Math.max(0, Math.min(source.length, Number(a.offset ?? 0)));
+        const limit = Math.max(1, Math.min(500, Number(a.limit ?? 100)));
+        const matches: number[] = [];
+        for (let i = start; i + pattern.length <= source.length; i++) {
+          if (pattern.every((byte, j) => ((source[i + j] ?? 0) & (mask[j] ?? 0xff)) === (byte & (mask[j] ?? 0xff)))) {
+            matches.push(i);
+            if (matches.length >= limit) {
+              return Promise.resolve({ matches, next_offset: i + 1, scanned_bytes: i + 1 - start, complete: i + 1 > source.length - pattern.length, total_size: source.length });
+            }
+          }
+        }
+        return Promise.resolve({ matches, next_offset: source.length, scanned_bytes: source.length - start, complete: true, total_size: source.length });
+      }
       case "get_image":
         return Promise.resolve(mockPng());
       case "get_mesh":
