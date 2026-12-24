@@ -5,6 +5,19 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.131
+
+- Fixed: the overlay in the compare window: the two pictures share one cell and the second is stretched onto the first, so the same file from two clients lines up (before, the first one kept its own size and the second was fitted to the window).
+- Fixed: the sound player: the seek bar is drawn by the page (play/pause, position, seek bar, volume) and always reaches the end when a sound has finished; the built-in bar of the web view stopped short of its thumb.
+- Changed (lists): "Show all" is offered after two clicks on "Show more" (was three).
+- Changed (settings): no HiDPI button (the screen size and density are not known to a page; the size is chosen by hand from the list, `Ctrl +/-` as before); the option "All rows" is short, its warning is in the hint.
+- Fixed: dialogs no longer get scroll bars when they fit: at a zoom above 100% their size in viewport units was multiplied by the zoom (they now divide by it), and the sideways scroll bar is off.
+- Added (Tools console): `?` as in a router CLI: pressing `?` explains what is typed (usage and examples of a command, or the commands that continue a part of one) and keeps the line; `<command> ?`, `help <command>` and `man <command>` do the same, `help`, `man` and `?` alone list all usages. Tab completes commands, the words of two-word commands, options (`--...`) and known paths (recent folders, the working folder, paths typed before) and, when nothing else fits, the folders and archives on disk (the completion of the path box).
+- Added (Overview): an event bank (`.bev`) in the tree opens like a folder and lists its banks, categories, wave files and names.
+- Changed (UI): every heading that opens and closes (the Tools sections, the console, the error log, notes) looks like a button with an arrow and says on hover whether a click shows or hides it.
+- Tests: overlay layout (checked in Chromium on a 2000x1500 and a 1000x750 picture), dock seek bar at the end, help and completion tables, disk completion of the console, the parts of a `.bev` in the tree, the `?` and `man` keys of the console, tooltips of headings.
+- Not verified: the desktop shell (`adv-desktop`) is not built in the test environment; the look of the dock, the buttons-headings and the dialogs at 200% in the real window.
+
 ## 0.1.130
 
 - Changed (dependencies): `lzma-rust2` 0.26 → 0.27, `sevenz-rust2` 0.28 → 0.30, `rusty_mp3` 1.4.0 → 1.7.1 (exact pin kept); `cargo update` of the lock file (security and patch releases of the transitive crates); `three` and `@types/three` 0.187 → 0.188, `vite` 8.4.5, `i18next` 27.2.16. `npm audit`: 0 vulnerabilities. The "Components and licences" list and `docs/THIRD-PARTY.md` are regenerated (the About window showed old versions).

@@ -256,7 +256,11 @@ code,
 }
 
 dialog {
-  width: min(32rem, calc(100vw - 2rem));
+  width: min(32rem, calc(100vw / var(--zoom, 1) - 2rem));
+  max-height: calc(94vh / var(--zoom, 1));
+  overflow: auto;
+  overflow-x: hidden; /* a dialog that fits never scrolls sideways */
+  box-sizing: border-box;
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--gold);
@@ -1097,10 +1101,12 @@ body.busy::before {
   text-overflow: ellipsis;
 }
 .dock audio {
-  flex: 1;
-  width: auto;
-  margin: 0;
+  display: none;
 }
+.dock-controls { flex: 1; display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.dock-seek { flex: 1; min-width: 6rem; accent-color: var(--gold); }
+.dock-vol { width: 6rem; accent-color: var(--gold); }
+.dock-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .spinner.small {
   width: 1.1rem;
   height: 1.1rem;
@@ -1126,7 +1132,16 @@ body.busy::before {
 }
 
 .tools-section-title { margin: 1.25rem 0 0.4rem; color: var(--gold); font-size: 1rem; }
-.tools summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+/* a heading that opens and closes is a button: frame, arrow, hover */
+.tools details > summary, details.parts > summary, details.note > summary {
+  display: flex; align-items: center; gap: 0.5rem; cursor: pointer; list-style: none;
+  padding: 0.4rem 0.8rem; margin: 0.25rem 0; font: inherit; color: var(--text); background: var(--control);
+  border: 1px solid var(--border); border-radius: 6px;
+}
+.tools details > summary::-webkit-details-marker, details.parts > summary::-webkit-details-marker, details.note > summary::-webkit-details-marker { display: none; }
+.tools details > summary::before, details.parts > summary::before, details.note > summary::before { content: "\25B8"; width: 1em; color: var(--gold); }
+.tools details[open] > summary::before, details.parts[open] > summary::before, details.note[open] > summary::before { content: "\25BE"; }
+.tools details > summary:hover, details.parts > summary:hover, details.note > summary:hover, .tools details > summary:focus-visible, details.parts > summary:focus-visible { border-color: var(--gold); color: var(--gold); }
 .tool-badge { margin-left: auto; font-size: 0.75rem; padding: 0 0.5rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
 .tool-badge.safe { border-color: var(--ok-border); }
 .tool-badge.writes { border-color: var(--gold); color: var(--gold); }
@@ -1224,18 +1239,20 @@ main.split > .view { position: relative; }
 .info-handle { top: 50%; transform: translateY(-50%); }
 /* Folded and open bottom bars have the same height. */
 .statusbar { min-height: 2.3rem; box-sizing: border-box; }
-dialog.quick { width: min(40rem, 92vw); max-height: 70vh; overflow: auto; }
+dialog.quick { width: min(40rem, calc(92vw / var(--zoom, 1))); max-height: calc(70vh / var(--zoom, 1)); overflow: auto; }
 dialog.quick input.search { width: 100%; box-sizing: border-box; }
 .picture-wrap { cursor: grab; }
 .picture-wrap.panning { cursor: grabbing; user-select: none; }
-dialog.compare { width: min(70rem, 94vw); max-height: 86vh; overflow: auto; }
+dialog.compare { width: min(70rem, calc(94vw / var(--zoom, 1))); max-height: calc(86vh / var(--zoom, 1)); overflow: auto; }
 .diff { font-size: .85rem; max-height: 60vh; overflow: auto; }
 .diff-add { background: rgba(60, 160, 80, .25); }
 .diff-del { background: rgba(200, 70, 70, .25); }
 .diff-same { color: var(--muted); }
-.cmp-stage { position: relative; display: inline-block; max-width: 100%; }
+/* both pictures share one grid cell, sized by the first: the second is stretched onto it, so an overlay always lines up */
+.cmp-stage { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+.cmp-stage > img { grid-area: 1 / 1; width: 100%; height: auto; max-width: 100%; }
 .cmp-img { display: block; max-width: 100%; }
-.cmp-img.over { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.cmp-stage > .cmp-img.over { height: 100%; object-fit: fill; }
 .cmp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .cmp-pane { overflow: auto; max-height: 60vh; border: 1px solid var(--border); }
 .cmp-pane img { display: block; max-width: none; }
@@ -1306,7 +1323,7 @@ dialog.compare { width: min(70rem, 94vw); max-height: 86vh; overflow: auto; }
 .clients-panel { max-height: 35vh; }
 
 /* the comparison window: big, with a short head */
-dialog.compare { width: 96vw; height: 92vh; max-width: none; max-height: none; padding: .6rem; overflow: hidden; }
+dialog.compare { width: calc(96vw / var(--zoom, 1)); height: calc(92vh / var(--zoom, 1)); max-width: none; max-height: none; padding: .6rem; overflow: hidden; }
 dialog.compare[open] { display: flex; flex-direction: column; gap: .4rem; }
 .cmp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
 .cmp-names { display: flex; flex-direction: column; min-width: 0; }
@@ -1328,11 +1345,12 @@ dialog.compare[open] { display: flex; flex-direction: column; gap: .4rem; }
 .ctile.mk-differs { color: #e0a030; }
 .ctile.mk-only_a, .ctile.mk-only_b { color: #6fb7ff; }
 .ctile.mk-ghost { opacity: .45; font-style: italic; cursor: default; }
-dialog.settings { text-align: left; min-width: min(32rem, 92vw); }
+dialog.settings { text-align: left; min-width: min(32rem, calc(92vw / var(--zoom, 1))); }
+dialog.settings select { max-width: 100%; }
 dialog.settings h3 { margin: .8rem 0 .3rem; font-size: 1rem; }
 dialog.settings .tool-row { margin: .25rem 0; }
 
-dialog.help { width: min(46rem, 92vw); max-height: 90vh; overflow: auto; }
+dialog.help { width: min(46rem, calc(92vw / var(--zoom, 1))); max-height: calc(90vh / var(--zoom, 1)); overflow: auto; }
 .help-keys th { white-space: nowrap; text-align: left; padding-right: 1.2rem; vertical-align: top; }
 
 .more-rows-item[hidden], .more-all[hidden] { display: none; }

@@ -22,6 +22,7 @@ const DIRS: Record<string, MockItem[]> = {
     { name: "AirElemental.(Geometry).bin", is_dir: false, kind: "model", size: 22_000, files: null, is_pak: false },
     { name: "readme.txt", is_dir: false, kind: "text", size: 893, files: null, is_pak: false },
     { name: "Interface.bsb", is_dir: false, kind: "audio", size: 2_584_818, files: null, is_pak: false },
+    { name: "Sounds.bev", is_dir: false, kind: "other", size: 4_096, files: null, is_pak: false },
   ],
   data: [{ name: "Packs", is_dir: true, kind: "other", size: null, files: 1, is_pak: false }],
   "data/Packs": [
@@ -108,6 +109,8 @@ export function mockInvoke(): Invoke {
         return Promise.resolve([]);
       case "preview": {
         const p = String(a.path);
+        if (p.endsWith(".bev"))
+          return Promise.resolve({ kind: "bev", version: 5, project: "Allods", languages: [], chunks: [], names: ["Evt1"], paths: [], banks: ["BankA", "BankB"], categories: [], waves: [], events: [], sounds: [] });
         if (p.includes("Texture")) {
           return Promise.resolve({
             kind: "image",

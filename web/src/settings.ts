@@ -1,7 +1,7 @@
 import { showNotice } from "./notice";
 import { h } from "./dom";
 import type { Key } from "./i18n";
-import { hiDpiZoom, setZoom, storedZoom, ZOOMS } from "./shortcuts";
+import { setZoom, storedZoom, ZOOMS } from "./shortcuts";
 import { PAGE_SIZE, PAGE_SIZES, setPageSize } from "./paging";
 import { save, saved } from "./state";
 import type { Ui } from "./ctx";
@@ -40,15 +40,14 @@ export function showSettings(ui: Pick<Ui, "host" | "tr" | "notice" | "lang"> & {
     return sel;
   };
   const zoomSel = h("select", { attrs: { "aria-label": ui.tr("settingsZoom") } }) as HTMLSelectElement;
-  const zoomPick = (label: string): HTMLElement => {
+  const showZoom = (): void => {
     const now = storedZoom();
     const sizes = [...new Set([...ZOOMS, now])].sort((x, y) => x - y);
-    zoomSel.setAttribute("aria-label", label);
     zoomSel.replaceChildren(...sizes.map((z) => h("option", { text: `${Math.round(z * 100)}%`, attrs: { value: String(z) } })));
     zoomSel.value = String(now);
-    zoomSel.addEventListener("change", () => setZoom(Number(zoomSel.value)));
-    return zoomSel;
   };
+  zoomSel.addEventListener("change", () => setZoom(Number(zoomSel.value)));
+  showZoom();
   const themes: [string, string][] = [["system", ui.tr("themeSystem")], ["dark", ui.tr("themeDark")], ["light", ui.tr("themeLight")], ["contrast", ui.tr("themeContrast")]];
   const interfaceRows = [
     row(ui.tr("language"), select(ui.tr("language"), [["en", "English"], ["ru", "Русский"]], ui.lang, (v) => {
@@ -60,11 +59,7 @@ export function showSettings(ui: Pick<Ui, "host" | "tr" | "notice" | "lang"> & {
       if (v === "system") delete document.documentElement.dataset.theme;
       else document.documentElement.dataset.theme = v;
     })),
-    row(ui.tr("settingsZoom"), zoomPick(ui.tr("settingsZoom")), btn(ui.tr("settingsHiDpi"), () => {
-      setZoom(hiDpiZoom());
-      zoomSel.value = String(storedZoom());
-      note(ui.tr("settingsHiDpiDone"));
-    })),
+    row(ui.tr("settingsZoom"), zoomSel),
   ];
   const listRows = [
     row(ui.tr("settingsPageSize"), select(ui.tr("settingsPageSize"), PAGE_SIZES.map((n) => [String(n), n === 0 ? ui.tr("settingsPageAll") : String(n)]), String(PAGE_SIZE), (v) => {

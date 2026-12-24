@@ -38,11 +38,12 @@ async function fill(ui: Ui, list: HTMLElement, path: string): Promise<void> {
   }
 }
 
+const isBev = (i: Item): boolean => !i.is_dir && !i.is_pak && /\.bev$/i.test(i.name);
 const isBank = (i: Item): boolean => !i.is_dir && !i.is_pak && (i.kind === "audio" || /\.(fsb|bsb)$/i.test(i.name));
 const banks = new WeakMap<HTMLElement, () => void>();
 
 /** A sound bank opens like a folder: its streams are the children, a click on one plays it. */
-function bankStreams(ui: Ui, label: HTMLElement, li: HTMLElement, path: string): void {
+function bankStreams(ui: Ui, label: HTMLElement, li: HTMLElement, path: string, bev = false): void {
   const sub = h("ul", { attrs: { role: "group", hidden: "" } });
   li.append(sub);
   let loaded = false;
@@ -60,6 +61,16 @@ function bankStreams(ui: Ui, label: HTMLElement, li: HTMLElement, path: string):
       try {
         const p = await ui.api?.preview(path);
         sub.replaceChildren();
+        if (p?.kind === "bev" && bev) {
+          // an event bank: its parts as read-only lists (the file itself opens on a click on its name)
+          const parts: [Key, string[]][] = [["bevBanks", p.banks], ["bevCategories", p.categories], ["bevWaves", p.waves], ["bevNames", p.names]];
+          for (const [key, list] of parts.filter(([, l]) => l.length > 0)) {
+            const inner = h("ul", { attrs: { role: "group" } });
+            pageRows(inner, list, PAGE_SIZE, (name) => h("li", { class: "muted bev-part", text: name, attrs: { role: "treeitem" } }), (n) => tf(ui.lang, "moreRows", { n }));
+            sub.append(h("li", { attrs: { role: "treeitem" } }, h("span", { class: "bev-head", text: `${ui.tr(key)} (${list.length})` }), inner));
+          }
+          return;
+        }
         if (p?.kind !== "audio") return;
         const streams = p.streams.map((st, i) => ({ st, i }));
         pageRows(sub, streams, PAGE_SIZE, ({ st, i }) => {
@@ -131,7 +142,7 @@ function row(ui: Ui, item: Item, path: string): HTMLElement {
   const label = h(
     "button",
     { class: `node ${item.is_dir ? "dir" : "file"}`, attrs: { type: "button", title: item.name } },
-    h("span", { class: "twisty", text: item.is_dir || isBank(item) ? "▸" : "·" }),
+    h("span", { class: "twisty", text: item.is_dir || isBank(item) || isBev(item) ? "▸" : "·" }),
     h("span", { class: "name", text: item.name }),
     h("span", { class: "meta", text: meta }),
   );
@@ -161,6 +172,7 @@ function row(ui: Ui, item: Item, path: string): HTMLElement {
       void ui.select(path);
     });
     if (isBank(item)) bankStreams(ui, label, li, path);
+    else if (isBev(item)) bankStreams(ui, label, li, path, true);
   }
   return li;
 }

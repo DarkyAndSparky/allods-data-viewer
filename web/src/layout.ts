@@ -5,7 +5,7 @@ import { renderAbout } from "./about";
 import thirdParty from "./third-party.json";
 import type { Dialogs } from "./dialogs";
 import { h } from "./dom";
-import { commonPrefix } from "./paths";
+import { commonPrefix, formatDuration } from "./paths";
 import { t, type Key, type Lang } from "./i18n";
 import type { Ui } from "./ctx";
 import { save, saved } from "./state";
@@ -402,9 +402,43 @@ export function makeSplitter(ui: Pick<Ui, "host" | "tr">): HTMLElement {
   return bar;
 }
 
+/**
+ * Play/pause, position, seek bar and volume for the dock. The bar is drawn by the page, so at the
+ * end of a sound the filled part always reaches the thumb (the built-in bar of the web view did not).
+ */
+function dockControls(ui: Ui, audio: HTMLAudioElement): HTMLElement {
+  const toggle = h("button", { class: "btn dock-toggle", text: "\u25B6", attrs: { type: "button", title: ui.tr("play"), "aria-label": ui.tr("play") } });
+  const time = h("span", { class: "dock-time", text: "0:00 / 0:00" });
+  const seek = h("input", { class: "dock-seek", attrs: { type: "range", min: "0", max: "0", step: "any", value: "0", "aria-label": ui.tr("seekLabel") } }) as HTMLInputElement;
+  const vol = h("input", { class: "dock-vol", attrs: { type: "range", min: "0", max: "1", step: "0.05", value: String(audio.volume), "aria-label": ui.tr("volumeLabel") } }) as HTMLInputElement;
+  const total = (): number => (Number.isFinite(audio.duration) ? audio.duration : 0);
+  let dragging = false;
+  const sync = (): void => {
+    const end = audio.ended && total() > 0 ? total() : audio.currentTime;
+    seek.max = String(total());
+    if (!dragging) seek.value = String(end);
+    time.textContent = `${formatDuration(end)} / ${formatDuration(total())}`;
+    toggle.textContent = audio.paused ? "\u25B6" : "\u23F8";
+    toggle.title = toggle.ariaLabel = ui.tr(audio.paused ? "play" : "pause");
+  };
+  for (const ev of ["timeupdate", "ended", "play", "pause", "loadedmetadata", "durationchange", "emptied"]) audio.addEventListener(ev, sync);
+  toggle.addEventListener("click", () => void (audio.paused ? audio.play().catch(() => undefined) : audio.pause()));
+  seek.addEventListener("input", () => {
+    dragging = true;
+    audio.currentTime = Number(seek.value);
+  });
+  seek.addEventListener("change", () => {
+    dragging = false;
+    sync();
+  });
+  vol.addEventListener("input", () => void (audio.volume = Number(vol.value)));
+  audio.addEventListener("volumechange", () => void (vol.value = String(audio.muted ? 0 : audio.volume)));
+  return h("div", { class: "dock-controls" }, toggle, time, seek, vol);
+}
+
 /** The sound player pinned to the bottom of the window, shared by every sound bank. */
 export function makeDock(ui: Ui): { dock: HTMLDivElement; audio: HTMLAudioElement; title: HTMLElement; spinner: HTMLElement } {
-  const audio = h("audio", { attrs: { controls: "" } }) as HTMLAudioElement;
+  const audio = h("audio") as HTMLAudioElement;
   const title = h("span", { class: "dock-title" });
   const spinner = h("span", { class: "spinner small", attrs: { role: "status", hidden: "" } });
   const dock = h("div", { class: "dock", attrs: { hidden: "" } });
@@ -424,7 +458,7 @@ export function makeDock(ui: Ui): { dock: HTMLDivElement; audio: HTMLAudioElemen
   close.setAttribute("title", ui.tr("closePlayer"));
   close.setAttribute("aria-label", ui.tr("closePlayer"));
   spinner.setAttribute("aria-label", ui.tr("audioLoading"));
-  dock.replaceChildren(title, spinner, audio, loop, close);
+  dock.replaceChildren(title, spinner, audio, dockControls(ui, audio), loop, close);
   return { dock, audio, title, spinner };
 }
 

@@ -4,12 +4,10 @@ import type { Key } from "./i18n";
 import { copyText } from "./shortcuts";
 import { save, saved } from "./state";
 
-/** The commands of `adv` (the headings of docs/CLI.md), used for completion and `help`. */
-export const ADV_COMMANDS = [
-  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "info", "list", "loc dump", "pack",
-  "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
-] as const;
+import { ADV_COMMANDS, completeLine, helpFor } from "./console-help";
+import { recentPaths } from "./shortcuts";
+
+export { ADV_COMMANDS };
 
 const HISTORY_KEY = "tool.history";
 const HISTORY_MAX = 50;
@@ -119,6 +117,47 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
     cursor = history.length;
     save(HISTORY_KEY, JSON.stringify(history));
   };
+  // "?" as in a router's CLI: what the command is, its usage and examples (or the commands that continue what is typed)
+  const explain = async (text: string): Promise<void> => {
+    if (!api) return;
+    const run = async (args: string[]): Promise<string> => {
+      const r = await api.cliConsole(args);
+      return r.stdout !== "" ? r.stdout : r.stderr;
+    };
+    try {
+      append(line("console-out-line", await helpFor(text, splitArgs, run, { examples: tr("consoleExamples"), none: tr("consoleNoCommand") })));
+    } catch (e) {
+      append(line("console-err", String(e)));
+    }
+  };
+  const places = (): string[] => {
+    const typed = history.flatMap((c) => splitArgs(c)).filter((a) => /^([A-Za-z]:|[\\/])/.test(a));
+    return [...new Set([...(cwd === "" ? [] : [cwd]), ...recentPaths(), ...typed])];
+  };
+  // Tab on a path: the folders and archives that exist on disk (the same completion as the path box)
+  const diskComplete = async (typed: string): Promise<void> => {
+    if (!api) return;
+    const m = /^(.*?)(\S*)$/.exec(typed);
+    const head = m?.[1] ?? "";
+    const tok = (m?.[2] ?? "").replace(/^["']/, "");
+    if (tok === "" && !/^\s*(adv\s+)?cd\s*$/.test(head)) return;
+    const full = tok !== "" && !isRelativePath(tok) ? tok : cwd === "" ? tok : resolveDir(cwd, tok === "" ? "." : tok) + (/[\\/]$/.test(tok) || tok === "" ? (cwd.includes("\\") ? "\\" : "/") : "");
+    let found: string[] = [];
+    try {
+      found = await api.completePath(full);
+    } catch {
+      return;
+    }
+    if (found.length === 0 || input.value !== typed) return;
+    const q = (x: string): string => (/\s/.test(x) ? `"${x}"` : x);
+    if (found.length === 1) input.value = `${head}${q(found[0] ?? "")}${(found[0] ?? "").match(/[\\/]$/) ? "" : " "}`;
+    else {
+      let p = found[0] ?? "";
+      for (const f of found) while (!f.startsWith(p)) p = p.slice(0, -1);
+      input.value = `${head}${q(p)}`.replace(/"$/, "");
+      append(line("muted", found.join("   ")));
+    }
+  };
   const go = async (): Promise<void> => {
     const cmd = input.value.trim();
     if (busy) return void abandon?.();
@@ -135,7 +174,9 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
       return;
     }
     if (cmd === "clear" || cmd === "cls") return void log.replaceChildren();
-    if (cmd === "help" || cmd === "?") return append(line("console-out-line", ADV_COMMANDS.map((c) => `adv ${c}`).join("\n")));
+    const asked = /^(help|man|\?)(\s+(.*))?$/.exec(cmd);
+    const trailing = /^(.*?)\s*\?$/.exec(cmd);
+    if (asked !== null || trailing !== null) return void (await explain(asked !== null ? (asked[3] ?? "") : (trailing?.[1] ?? "")));
     busy = true;
     run.textContent = tr("consoleStopWaiting");
     const pending = line("muted", "…");
@@ -175,9 +216,16 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
       input.value = history[cursor] ?? "";
     } else if (e.key === "Tab" && !e.shiftKey && input.value !== "") {
       e.preventDefault();
-      const found = completeCommand(input.value);
-      if (found.length === 1) input.value = `adv ${found[0]} `.replace(/^adv /, "");
-      else if (found.length > 1) append(line("muted", found.join("   ")));
+      const before = input.value;
+      const r = completeLine(input.value, places());
+      input.value = r.line;
+      if (r.options.length > 1) append(line("muted", r.options.join("   ")));
+      else if (r.line === before) void diskComplete(before);
+    } else if (e.key === "?" && !e.ctrlKey && !e.metaKey) {
+      // like a router: "?" explains what is typed so far and leaves the line as it is
+      e.preventDefault();
+      append(line("console-cmd", `${prompt.textContent ?? ">"} ${input.value}?`));
+      void explain(input.value);
     } else if (e.key === "Escape") input.value = "";
     else if (e.ctrlKey && e.key.toLowerCase() === "l") {
       e.preventDefault();

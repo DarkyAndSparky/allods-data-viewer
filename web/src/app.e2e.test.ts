@@ -117,6 +117,17 @@ describe("the viewer window", () => {
     expect(btn.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("opens an event bank (.bev) in the tree: banks and names are listed as its parts", async () => {
+    const app = await openApp();
+    await vi_flush();
+    const btn = app.tree.querySelector<HTMLButtonElement>('button.node.file[title="Sounds.bev"]')!;
+    btn.querySelector<HTMLElement>(".twisty")!.click();
+    await vi_flush();
+    const parts = btn.parentElement!.querySelectorAll(".bev-part");
+    expect([...parts].map((x) => x.textContent)).toEqual(["BankA", "BankB", "Evt1"]);
+    expect(btn.parentElement!.textContent).toContain("(2)");
+  });
+
   it("runs the diagnostics on the Tools tab and lists the checks", async () => {
     const app = await openApp();
     await vi_flush();

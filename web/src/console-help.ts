@@ -1,0 +1,121 @@
+// Help for the console in the style of a network device's CLI: "?" after a command (or a part of
+// one) explains it with a usage line and examples, "man <command>" and "help <command>" do the same.
+
+/** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
+export const ADV_COMMANDS = [
+  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
+  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "info", "list", "loc dump", "pack",
+  "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
+] as const;
+
+/** Words the console itself answers (they are not `adv` commands). */
+export const BUILTINS = ["cd", "pwd", "clear", "help", "man"] as const;
+
+/** The synopsis (as in docs/CLI.md) and one or two examples of every command. */
+export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; examples: string[] }> = {
+  anim: { usage: "anim <FILE> [--json]", examples: ["anim Clip.bin", "anim Clip.bin --json"] },
+  "audio export": { usage: "audio export <FILE> -o <DIR> [--format wav|mp3] [--overwrite] [--vgmstream PATH]", examples: ["audio export Bank5.0.bsb -o out --format wav"] },
+  "audio list": { usage: "audio list <FILE>", examples: ["audio list Bank5.0.bsb"] },
+  "audio scan": { usage: "audio scan <FOLDER> [--json]", examples: ['audio scan "C:\\Games\\Allods\\data\\Packs"'] },
+  bev: { usage: "bev <FILE> [--json] [--unpack PATH] [--overwrite]", examples: ["bev Sounds.bev", "bev Sounds.bev --unpack out --overwrite"] },
+  blobs: { usage: "blobs <FILE>", examples: ["blobs Model.bin"] },
+  "db geometry": { usage: "db geometry <pack.bin> [--filter <wildcard>]", examples: ['db geometry pack.bin --filter "*Wolf*"'] },
+  "db texture": { usage: "db texture <pack.bin> [--filter <wildcard>]", examples: ['db texture pack.bin --filter "*Icon*"'] },
+  "db visual-item": { usage: "db visual-item <pack.bin> [--filter <wildcard>]", examples: ['db visual-item pack.bin --filter "*Sword*"'] },
+  diff: { usage: "diff <A> <B> [--paths] [--limit N] [--per-archive]", examples: ['diff "C:\\old\\data\\Packs" "C:\\new\\data\\Packs" --per-archive'] },
+  "bind-coverage": { usage: "bind-coverage <client-folder> [--samples <N>]", examples: ['bind-coverage "C:\\Games\\Allods" --samples 20'] },
+  "dump-record": { usage: "dump-record <pack.bin> <name-substring> [--bytes <N>]", examples: ["dump-record pack.bin Wolf --bytes 64"] },
+  doctor: { usage: "doctor [PATH] [--json]", examples: ['doctor "C:\\Games\\Allods"'] },
+  extract: { usage: "extract <PAK> -o <DIR> [--filter PATTERN] [--raw] [--overwrite] [--flat]", examples: ['extract T.pak -o out --filter "*.txt"', "extract T.pak -o out --overwrite"] },
+  "extract-all": { usage: "extract-all <pak> -o <folder>", examples: ["extract-all T.pak -o out"] },
+  "geom glb": { usage: "geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin] [--overwrite]", examples: ["geom glb Wolf.bin -o Wolf.glb --anim Run.bin"] },
+  "geom info": { usage: "geom info <FILE> [--stride N]", examples: ["geom info Wolf.bin"] },
+  "geom obj": { usage: "geom obj <FILE> -o <OUT.obj> [--stride N] [--overwrite]", examples: ["geom obj Wolf.bin -o Wolf.obj"] },
+  info: { usage: "info <PAK> [--json]", examples: ["info T.pak", "info T.pak --json"] },
+  list: { usage: "list <PAK> [--filter PATTERN] [--long] [--sort name|size] [--json]", examples: ["list T.pak --long", "list T.pak --filter *.txt --sort size"] },
+  "loc dump": { usage: "loc dump <FILE> [--entry ENTRY] [--format csv|tsv|json] [-o FILE] [--overwrite] [--bom]", examples: ["loc dump Strings.bin --format csv -o strings.csv"] },
+  pack: { usage: "pack <folder> --source <pak> -o <new.pak>", examples: ["pack out --source T.pak -o New.pak"] },
+  search: { usage: "search <PATH> <QUERY> [--keys] [--limit N]", examples: ["search T.pak ok", "search T.pak ok --limit 20"] },
+  "tex convert": { usage: "tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--overwrite]", examples: ["tex convert Icon.bin -o icon.png", "tex convert Icon.bin -o icon.dds --format dds --dxt 5"] },
+  "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },
+  tree: { usage: "tree <PAK> [--dir DIR] [--depth N]", examples: ["tree T.pak --dir Data --depth 1"] },
+  verify: { usage: "verify <PATH>", examples: ["verify T.pak"] },
+  "verify-roundtrip": { usage: "verify-roundtrip <PAK> [--keep DIR]", examples: ["verify-roundtrip T.pak"] },
+  "version-diff": { usage: "version-diff <A> <B>", examples: ['version-diff "C:\\old\\game.version" "C:\\new\\game.version"'] },
+};
+
+/** Commands, subcommands and console words that start with what is typed (the typed text may be several words). */
+export function commandMatches(typed: string): string[] {
+  const t = typed.replace(/^\s+/, "").replace(/^adv\s+/, "").replace(/\s+/g, " ");
+  return [...ADV_COMMANDS, ...BUILTINS].filter((c) => c.startsWith(t) && c !== t);
+}
+
+/** The longest command named at the start of `words`, or undefined. */
+export function commandOf(words: string[]): (typeof ADV_COMMANDS)[number] | undefined {
+  return [...ADV_COMMANDS].sort((a, b) => b.length - a.length).find((c) => {
+    const w = c.split(" ");
+    return w.every((x, i) => words[i] === x);
+  });
+}
+
+/** Strips a leading "adv" and splits the rest. */
+function words(text: string, split: (s: string) => string[]): string[] {
+  return split(text.replace(/^\s*adv(\s+|$)/, ""));
+}
+
+/**
+ * What "?" prints for `text` (the line without the "?"): the engine's own `--help` of the command,
+ * its usage and examples; for a part of a command the commands that continue it; for nothing the list of all.
+ * `run` runs `adv <args>` and returns its output.
+ */
+export async function helpFor(text: string, split: (s: string) => string[], run: (args: string[]) => Promise<string>, labels: { examples: string; none: string }): Promise<string> {
+  const w = words(text, split);
+  const cmd = commandOf(w);
+  if (cmd !== undefined) {
+    const u = ADV_USAGE[cmd];
+    const engine = (await run([...cmd.split(" "), "--help"])).trimEnd();
+    return `${engine}\n\nadv ${u.usage}\n${labels.examples}:\n${u.examples.map((e) => `  adv ${e}`).join("\n")}`;
+  }
+  const typed = w.join(" ");
+  const found = typed === "" ? [...ADV_COMMANDS] : commandMatches(typed).filter((c): c is (typeof ADV_COMMANDS)[number] => c in ADV_USAGE);
+  if (found.length === 0) return `${labels.none}: ${typed}`;
+  return found.map((c) => `adv ${ADV_USAGE[c].usage}`).join("\n");
+}
+
+/** One step of Tab completion: the new line and, when there is more than one way on, the options. */
+export function completeLine(line: string, places: string[]): { line: string; options: string[] } {
+  const lead = /^\s*adv\s+/.exec(line)?.[0] ?? "";
+  const body = line.slice(lead.length);
+  const cut = body.search(/\S*$/);
+  const head = body.slice(0, cut);
+  const last = body.slice(cut);
+  const none = { line, options: [] as string[] };
+  const make = (xs: string[], quoteIt = false): { line: string; options: string[] } => {
+    if (xs.length === 0) return none;
+    const one = xs[0] ?? "";
+    const q = (x: string): string => (quoteIt && /\s/.test(x) ? `"${x}"` : x);
+    return xs.length === 1 ? { line: `${lead}${head}${q(one)} `, options: [] } : { line: `${lead}${head}${commonPrefix(xs)}`, options: xs };
+  };
+  const w = splitSimple(head);
+  const cmd = commandOf(w);
+  if (cmd === undefined && w[0] !== "cd") {
+    // a command or a subcommand: complete the word being typed, whole commands decide which words fit
+    const hits = commandMatches(body);
+    return make([...new Set(hits.map((c) => c.split(" ")[w.length]).filter((x): x is string => x !== undefined && x.startsWith(last)))]);
+  }
+  if (last.startsWith("-") && cmd !== undefined) {
+    return make([...new Set(ADV_USAGE[cmd].usage.match(/--?[A-Za-z][\w-]*/g) ?? [])].filter((f) => f.startsWith(last) && f !== last));
+  }
+  const q = last.replace(/^["']/, "");
+  return make(places.filter((p) => p.toLowerCase().startsWith(q.toLowerCase()) && p !== q), true);
+}
+
+function splitSimple(s: string): string[] {
+  return s.split(/\s+/).filter((x) => x !== "");
+}
+
+function commonPrefix(xs: string[]): string {
+  let p = xs[0] ?? "";
+  for (const x of xs) while (!x.startsWith(p)) p = p.slice(0, -1);
+  return p;
+}

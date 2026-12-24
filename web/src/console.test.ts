@@ -129,4 +129,38 @@ describe("the working folder", () => {
     expect(calls).toEqual([["list", "C:\\games\\data\\x.pak", "--long"]]);
     expect(box.querySelector(".console-term .console-log")).not.toBeNull();
   });
+
+  it('"?" after a command explains it and keeps the line; man works too; Tab completes', async () => {
+    const calls: string[][] = [];
+    const api = { cliConsole: (a: string[]) => (calls.push(a), Promise.resolve({ code: 0, stdout: "ENGINE", stderr: "" })) } as unknown as Parameters<typeof consolePanel>[0];
+    const box = consolePanel(api, (k) => t("en", k));
+    const input = box.querySelector<HTMLInputElement>("input")!;
+    input.value = "list ";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "?", cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual([["list", "--help"]]);
+    expect(input.value).toBe("list ");
+    calls.length = 0;
+    input.value = "man list";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual([["list", "--help"]]);
+    expect(box.textContent).toContain("adv list <PAK>");
+    input.value = "doc";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+    expect(input.value).toBe("doctor ");
+  });
+
+  it("Tab on a path asks the disk for folders and archives", async () => {
+    const asked: string[] = [];
+    const api = { completePath: (p: string) => (asked.push(p), Promise.resolve(p === "C:\\games\\al" ? ["C:\\games\\allods\\", "C:\\games\\allods2\\"] : ["C:\\games\\allods\\"])) } as unknown as Parameters<typeof consolePanel>[0];
+    const box = consolePanel(api, (k) => t("en", k));
+    const input = box.querySelector<HTMLInputElement>("input")!;
+    input.value = "cd C:\\games\\al";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual(["C:\\games\\al"]);
+    expect(input.value).toBe("cd C:\\games\\allods");
+    expect(box.textContent).toContain("allods2");
+  });
 });

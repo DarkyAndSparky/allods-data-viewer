@@ -3,6 +3,7 @@ import { SEEK_SECONDS, seekMedia, toggleMute, togglePlay, wireMediaSession } fro
 import { stepFile } from "./stepping";
 import { showQuickOpen } from "./quick-open";
 import { rememberVolume } from "./media";
+import { installDisclosure } from "./disclosure";
 import { h } from "./dom";
 import type { Key } from "./i18n";
 import { panelState, setPanels } from "./layout";
@@ -48,6 +49,8 @@ export function storedZoom(): number {
 /** Applies the interface zoom to the whole page. */
 export function applyZoom(z: number = storedZoom()): void {
   document.documentElement.style.setProperty("zoom", z === 1 ? "" : String(z));
+  // dialogs are sized in viewport units, which the zoom would multiply: they divide by this
+  document.documentElement.style.setProperty("--zoom", String(z));
 }
 
 /** Remembers and applies one zoom value (clamped to the supported range). */
@@ -55,14 +58,6 @@ export function setZoom(z: number): void {
   const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
   save("adv.zoom", String(next));
   applyZoom(next);
-}
-
-/**
- * The size that suits a large or distant screen (4K monitor, projector): the width of the screen in
- * CSS pixels against a 1920 wide one, in steps of a quarter. An OS scale already shrinks that width, so it is not counted twice.
- */
-export function hiDpiZoom(screenWidth: number = globalThis.screen?.width ?? 1920): number {
-  return Math.min(3, Math.max(1, Math.round((screenWidth / 1920) * 4) / 4));
 }
 
 /** Makes the interface bigger (+1), smaller (-1) or normal (0): the next size of [`ZOOMS`]. */
@@ -143,6 +138,7 @@ export function showHelp(ui: Pick<Ui, "host" | "tr">): void {
 
 /** Global keys of the window; `F11` is handled by the desktop shell code in layout. */
 export function wireShortcuts(ui: ShortcutUi): void {
+  installDisclosure(ui.tr);
   rememberVolume(ui.dockAudio);
   wireMediaSession(ui);
   // While a video is on show, the plain arrows seek it, unless the focus is in a text field or on the file tree (there they move in the tree).
