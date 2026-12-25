@@ -24,6 +24,8 @@ export function tabFromSaved(v: string | null): TabId {
 export function showPane(host: HTMLElement, tab: TabId): void {
   const panes: [string, TabId][] = [["main.split", "view"], [".clients", "clients"], [".tools", "tools"]];
   for (const [sel, id] of panes) host.querySelector(sel)?.toggleAttribute("hidden", id !== tab);
+  // the path box opens data for the viewer; the other tabs have their own path boxes
+  host.querySelector(".pathbox")?.toggleAttribute("hidden", tab !== "view");
 }
 
 /** What the top bar needs from the application. */

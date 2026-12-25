@@ -8,6 +8,8 @@ import { clientTools } from "./clients-tools";
 import { peekFile } from "./clients-peek";
 import { tf, type Key } from "./i18n";
 import { showNotice } from "./notice";
+import { entryMenu } from "./bookmarks";
+import { saveRaw } from "./saveas";
 import { withBrowse } from "./pathpick";
 import { baseName, joinPath } from "./paths";
 import { save, saved } from "./state";
@@ -22,6 +24,8 @@ type Side = "a" | "b";
 type Where = { root: string; dir: string; chosen: string };
 // Kept across rebuilds of the window (language change), so the tab comes back as it was.
 const where: Record<Side, Where> = { a: { root: "", dir: "", chosen: "" }, b: { root: "", dir: "", chosen: "" } };
+/** Sides whose folder came from the last run: their client must be opened again before it can be listed. */
+const reopen: Record<Side, boolean> = { a: false, b: false };
 const flag = (key: string, fallback: boolean): boolean => (saved(key) ?? (fallback ? "1" : "0")) === "1";
 const keep = (key: string, on: boolean): void => save(key, on ? "1" : "0");
 // Remembered between runs: each column keeps its own thumbnails switch.
@@ -34,6 +38,33 @@ type Filter = "all" | "differs" | "here" | "other" | "same";
 const FILTER_KEYS: Record<Filter, Key> = { all: "clientsFilterAll", differs: "clientsFilterDiffers", here: "clientsFilterHere", other: "clientsFilterOther", same: "clientsFilterSame" };
 const filters: Record<Side, Filter> = { a: "all", b: "all" };
 const lists: Record<Side, Item[]> = { a: [], b: [] };
+
+const STATE_KEY = "clients.state";
+const text = (v: unknown): string => (typeof v === "string" ? v : "");
+/** Puts back what the tab showed when the application was closed (roots, folders, files, filters, views). */
+function restoreState(): void {
+  try {
+    const raw = JSON.parse(saved(STATE_KEY) ?? "null") as Record<string, Record<string, unknown>> | null;
+    if (raw === null || typeof raw !== "object") return;
+    for (const s of ["a", "b"] as Side[]) {
+      const own = raw[s];
+      if (typeof own !== "object" || own === null) continue;
+      const f = own["filter"];
+      if (typeof f === "string" && f in FILTER_KEYS) filters[s] = f as Filter;
+      views[s] = own["view"] === "file" ? "file" : "tree";
+      Object.assign(where[s], { root: text(own["root"]), dir: text(own["dir"]), chosen: text(own["chosen"]) });
+      reopen[s] = where[s].root !== "";
+      if (!reopen[s]) views[s] = "tree";
+    }
+  } catch {
+    /* damaged storage: the tab starts empty */
+  }
+}
+/** Remembers the state of both columns for the next run. */
+function rememberState(): void {
+  save(STATE_KEY, JSON.stringify({ a: { ...where.a, filter: filters.a, view: views.a }, b: { ...where.b, filter: filters.b, view: views.b } }));
+}
+restoreState();
 let marks: Mark[] = [];
 let markSeq = 0;
 const redraw: Record<Side, () => void> = { a: () => undefined, b: () => undefined };
@@ -188,6 +219,13 @@ export function clientsPane(ui: Ui): HTMLElement {
           if (full === st.chosen) row.classList.add("selected");
           if (ghost) row.setAttribute("aria-disabled", "true");
           else {
+            const peer = other(side);
+            entryMenu(ui, row, full, it.is_dir || it.is_pak, () => row.click(), {
+              bookmark: false,
+              compare: false,
+              saveAs: it.is_pak ? undefined : () => void saveRaw(ui, full, api),
+              extras: peer ? [[ui.tr("ctxOtherClient"), () => void peer.goto(full, false).catch(() => showNotice(ui.notice, ui.tr("paneBNotFound"), ui.tr("close")))]] : [],
+            });
             row.addEventListener("click", () => void (it.is_dir || it.is_pak ? goDir(full, true) : choose(full, true)).catch(fail));
             // A double click (or Enter on a file) switches to the file itself.
             if (!it.is_dir && !it.is_pak) row.addEventListener("dblclick", () => setView("file"));
@@ -204,6 +242,7 @@ export function clientsPane(ui: Ui): HTMLElement {
       if (!api) return;
       lists[side] = await api.listDir(path);
       st.dir = path;
+      rememberState();
       syncUp();
       here.textContent = label();
       draw();
@@ -222,6 +261,7 @@ export function clientsPane(ui: Ui): HTMLElement {
     };
     const choose = async (path: string, propagate: boolean): Promise<void> => {
       st.chosen = path;
+      rememberState();
       markChosen();
       syncUp();
       peek.replaceChildren(h("div", { class: "muted", text: baseName(path) }));
@@ -248,6 +288,7 @@ export function clientsPane(ui: Ui): HTMLElement {
       if (p === "" || !api) return;
       api.openPath(p).then((r) => {
         Object.assign(st, { root: r, dir: "", chosen: "" });
+        rememberState();
         peek.replaceChildren();
         q.value = "";
         stopSearch();
@@ -266,6 +307,7 @@ export function clientsPane(ui: Ui): HTMLElement {
     pick.value = filters[side];
     pick.addEventListener("change", () => {
       filters[side] = pick.value as Filter;
+      rememberState();
       draw();
     });
     const tilesBox = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
@@ -281,6 +323,7 @@ export function clientsPane(ui: Ui): HTMLElement {
     const tabFile = h("button", { class: "btn seg", text: ui.tr("clientsTabFile"), attrs: { type: "button", role: "tab" } });
     const setView = (v: "tree" | "file"): void => {
       views[side] = v;
+      rememberState();
       tabTree.classList.toggle("on", v === "tree");
       tabFile.classList.toggle("on", v === "file");
       tabTree.setAttribute("aria-selected", String(v === "tree"));
@@ -340,7 +383,20 @@ export function clientsPane(ui: Ui): HTMLElement {
     const bar3 = h("div", { class: "tool-row col-bar" }, q, h("label", {}, here2, ui.tr("clientsScopeHere")));
     setView(views[side]);
     const parts: HTMLElement[] = [head, pathRow, bar2, bar3, body];
-    if (st.root !== "" && api) showDir(st.dir).then(() => (st.chosen !== "" ? choose(st.chosen, false) : undefined)).catch(() => showDir("").catch(fail));
+    if (st.root !== "" && api) {
+      // after a restart the client has to be opened again; if its folder is gone the column starts empty
+      const ready = reopen[side] ? api.openPath(st.root).then(() => undefined) : Promise.resolve();
+      reopen[side] = false;
+      ready
+        .then(() => showDir(st.dir))
+        .then(() => (st.chosen !== "" ? choose(st.chosen, false) : undefined))
+        .catch(() => showDir("").catch(() => {
+          Object.assign(st, { root: "", dir: "", chosen: "" });
+          input.value = "";
+          pathRow.hidden = false;
+          here.textContent = label();
+        }));
+    }
     return { el: h("section", { class: "clients-col" }, ...parts), goto, openDir: showDir, api: () => api, root: () => st.root };
   };
 

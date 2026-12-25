@@ -9,31 +9,28 @@ import type { Key } from "./i18n";
 import { panelState, setPanels } from "./layout";
 import { save, saved } from "./state";
 import type { Ui } from "./ctx";
+import { actionFor, ACTIONS, bindings, comboOf, showCombo, worksWhileTyping, type ActionId } from "./keymap";
 
 /** What the keyboard help and the shortcuts need from the window. */
 export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio" | "api" | "selected" | "select" | "showFolder" | "play"> & { open(path: string): Promise<void> };
 
-/** What the keyboard help lists: the keys and the i18n key of what they do. */
-export const SHORTCUTS: [string, Key][] = [
-  ["Ctrl+F  /", "keySearch"],
-  ["Ctrl+L", "keyPath"],
-  ["Ctrl+O", "keyOpenFolder"],
-  ["Ctrl+P", "keyQuickOpen"],
-  ["Ctrl+B", "keyPaneB"],
-  ["[  ]", "keyNeighbours"],
-  ["F5", "keyReload"],
+/** Keys that cannot be changed: the keys and the i18n key of what they do. */
+export const FIXED_SHORTCUTS: [string, Key][] = [
   ["← → ↑ ↓", "keyArrows"],
   ["Alt+← / Alt+→", "keyBackForward"],
   ["Alt+↑  Backspace", "keyUp"],
-  ["Space", "keyPlay"],
-  ["M", "keyMute"],
   ["← / →  (video),  Shift+← / Shift+→", "keySeek"],
   ["⏯  ⏹  ⏮  ⏭", "keyMediaKeys"],
   ["Esc", "keyEsc"],
   ["F11", "keyFullscreen"],
-  ["Ctrl +  /  Ctrl −  /  Ctrl 0", "keyZoom"],
-  ["F1  ?", "keyHelp"],
 ];
+
+/** The rows of the keyboard help: the actions with their keys as they are now, then the fixed keys. */
+export function helpRows(): [string, Key][] {
+  const now = bindings();
+  const own = ACTIONS.map((a): [string, Key] => [now[a.id].length === 0 ? "—" : now[a.id].map(showCombo).join("  "), a.label]);
+  return [...own, ...FIXED_SHORTCUTS];
+}
 
 /** The interface sizes the settings offer; 1 is the normal size. */
 export const ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
@@ -118,7 +115,7 @@ let help: HTMLDialogElement | null = null;
 /** The window with the keys. Settings and the full reset are in the settings window (⚙). */
 export function showHelp(ui: Pick<Ui, "host" | "tr">): void {
   help?.remove();
-  const rows = SHORTCUTS.map(([keys, what]) => h("tr", {}, h("th", { text: keys }), h("td", { text: ui.tr(what) })));
+  const rows = helpRows().map(([keys, what]) => h("tr", {}, h("th", { text: keys }), h("td", { text: ui.tr(what) })));
   const close = h("button", { class: "btn", text: ui.tr("close"), attrs: { type: "button" } });
   const dialog = h(
     "dialog",
@@ -138,7 +135,7 @@ export function showHelp(ui: Pick<Ui, "host" | "tr">): void {
 
 /** Global keys of the window; `F11` is handled by the desktop shell code in layout. */
 export function wireShortcuts(ui: ShortcutUi): void {
-  installDisclosure(ui.tr);
+  installDisclosure((k) => ui.tr(k));
   rememberVolume(ui.dockAudio);
   wireMediaSession(ui);
   // While a video is on show, the plain arrows seek it, unless the focus is in a text field or on the file tree (there they move in the tree).
@@ -162,71 +159,21 @@ export function wireShortcuts(ui: ShortcutUi): void {
     const typing =
       t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement ||
       (t instanceof HTMLElement && t.isContentEditable);
-    const focusSearch = (): void => {
-      const box = ui.host.querySelector<HTMLInputElement>("input.search");
+    const focus = (selector: string): void => {
+      const box = ui.host.querySelector<HTMLInputElement>(selector);
       box?.focus();
       box?.select();
     };
-    if (e.key === "F1" || (e.key === "?" && !typing)) {
-      e.preventDefault();
-      return showHelp(ui);
+    const id = e.defaultPrevented ? null : actionFor(e);
+    if (id !== null) {
+      const combo = comboOf(e) ?? "";
+      const asked = !typing || worksWhileTyping(combo);
+      const plainButton = combo === "Space" && (t instanceof HTMLButtonElement || t instanceof HTMLAnchorElement);
+      if (asked && !plainButton && runAction(id, ui, focus, e)) return;
     }
-    if (e.ctrlKey && !e.altKey && !e.metaKey) {
-      const k = e.key.toLowerCase();
-      if (k === "f") {
-        e.preventDefault();
-        return focusSearch();
-      }
-      if (k === "l") {
-        e.preventDefault();
-        const box = ui.host.querySelector<HTMLInputElement>("#path");
-        box?.focus();
-        box?.select();
-        return;
-      }
-      if (k === "b") {
-        e.preventDefault();
-        return ui.host.querySelector<HTMLButtonElement>('.tab[data-tab="clients"]')?.click();
-      }
-      if (k === "p") {
-        e.preventDefault();
-        return showQuickOpen(ui);
-      }
-      if (k === "o") {
-        e.preventDefault();
-        return ui.host.querySelector<HTMLButtonElement>('header [data-act="folder"]')?.click();
-      }
-      if (k === "=" || k === "+") return void (e.preventDefault(), stepZoom(1));
-      if (k === "-") return void (e.preventDefault(), stepZoom(-1));
-      if (k === "0") return void (e.preventDefault(), stepZoom(0));
-      return;
-    }
-    if (typing || e.altKey || e.metaKey) return;
-    if (e.key === " " && !(t instanceof HTMLButtonElement) && !(t instanceof HTMLAnchorElement)) {
-      if (!togglePlay(ui)) return;
-      e.preventDefault();
-      return;
-    }
-    if (e.key.toLowerCase() === "m" && !e.shiftKey) {
-      if (toggleMute(ui)) e.preventDefault();
-      return;
-    }
+    if (typing || e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       if (seekMedia(ui, (e.key === "ArrowLeft" ? -1 : 1) * SEEK_SECONDS)) e.preventDefault();
-      return;
-    }
-    if (e.key === "[" || e.key === "]") {
-      e.preventDefault();
-      return void stepFile(ui, e.key === "[" ? -1 : 1);
-    }
-    if (e.key === "/") {
-      e.preventDefault();
-      return focusSearch();
-    }
-    if (e.key === "F5") {
-      e.preventDefault();
-      const p = saved("path");
-      if (p) void ui.open(p);
       return;
     }
     if (e.key === "Escape") {
@@ -234,6 +181,34 @@ export function wireShortcuts(ui: ShortcutUi): void {
       if (s.side || s.info || s.header || s.zen) setPanels(ui.host, (k) => ui.tr(k), { side: false, info: false, header: false, zen: false });
     }
   });
+}
+
+/** Does what a bound key asks for; `false` when it had nothing to do (so the key keeps its usual job). */
+function runAction(id: ActionId, ui: ShortcutUi, focus: (selector: string) => void, e: KeyboardEvent): boolean {
+  const done = (): true => (e.preventDefault(), true);
+  switch (id) {
+    case "help": return done(), showHelp(ui), true;
+    case "search": return done(), focus("input.search"), true;
+    case "path":
+      // the path box is on the viewer tab only: Ctrl+L brings the person there
+      if (ui.host.querySelector(".pathbox")?.hasAttribute("hidden")) ui.host.querySelector<HTMLButtonElement>('.tab[data-tab="view"]')?.click();
+      return done(), focus("#path"), true;
+    case "paneB": return done(), ui.host.querySelector<HTMLButtonElement>('.tab[data-tab="clients"]')?.click(), true;
+    case "quickOpen": return done(), showQuickOpen(ui), true;
+    case "openFolder": return done(), ui.host.querySelector<HTMLButtonElement>('header [data-act="folder"]')?.click(), true;
+    case "zoomIn": return done(), stepZoom(1), true;
+    case "zoomOut": return done(), stepZoom(-1), true;
+    case "zoomReset": return done(), stepZoom(0), true;
+    case "play": return togglePlay(ui) ? done() : false;
+    case "mute": return toggleMute(ui) ? done() : false;
+    case "prevFile":
+    case "nextFile": return done(), void stepFile(ui, id === "prevFile" ? -1 : 1), true;
+    case "reload": {
+      const p = saved("path");
+      if (p) void ui.open(p);
+      return done();
+    }
+  }
 }
 
 /** Opens the data opened last time and goes back to the folder or file that was shown. */

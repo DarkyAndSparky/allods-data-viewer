@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyZoom, recentPaths, rememberPath, SHORTCUTS, showHelp, setZoom, stepZoom, storedZoom } from "./shortcuts";
+import { applyZoom, helpRows, recentPaths, rememberPath, showHelp, setZoom, stepZoom, storedZoom } from "./shortcuts";
 import { t } from "./i18n";
 import { en } from "./i18n-en";
 
@@ -62,7 +62,7 @@ describe("the keyboard help", () => {
     showHelp({ host, tr: (k) => t("en", k) });
     const dialog = host.querySelector("dialog.help");
     expect(dialog).toBeTruthy();
-    expect(dialog!.querySelectorAll("tbody tr")).toHaveLength(SHORTCUTS.length);
+    expect(dialog!.querySelectorAll("tbody tr")).toHaveLength(helpRows().length);
     expect(dialog!.textContent).toContain(en.keyBackForward);
     expect([...dialog!.querySelectorAll("button")].some((b) => b.textContent === en.resetSettings)).toBe(false);
   });

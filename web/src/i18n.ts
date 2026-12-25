@@ -3,9 +3,11 @@ import { en as enBase } from "./i18n-en";
 import { ru as ruBase } from "./i18n-ru";
 import { hexEn } from "./i18n-hex-en";
 import { hexRu } from "./i18n-hex-ru";
+import { uxEn } from "./i18n-ux-en";
+import { uxRu } from "./i18n-ux-ru";
 
-const en = { ...enBase, ...hexEn };
-const ru = { ...ruBase, ...hexRu };
+const en = { ...enBase, ...hexEn, ...uxEn };
+const ru = { ...ruBase, ...hexRu, ...uxRu };
 
 /** Languages the interface is translated to. */
 export type Lang = "en" | "ru";

@@ -1496,3 +1496,7 @@ dialog.help { width: min(46rem, calc(92vw / var(--zoom, 1))); max-height: calc(9
 main.split.zen .adv-hex-workspace.fill > .adv-hex-viewer {
   display: flex;
 }
+
+.topbar .pathbox[hidden] { display: none; }
+.diff .diff-current, .diff .diff-current .sbs-cell { outline: 2px solid var(--accent, #d4a017); outline-offset: -2px; }
+.diff-where { margin: 0 .4rem; }

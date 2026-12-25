@@ -5,6 +5,18 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.132
+
+- Added (keys): the keys of 14 actions (search, path box, open folder, quick open, Two clients, previous/next file, reload, play, mute, interface bigger/smaller/normal, help) can be changed in the settings ("Keyboard shortcuts"): Set (press the new keys), Add (up to three per action), Default, Reset all keys. A key that is reserved (arrows, Esc, F11, Alt+arrows, Enter, Tab, Backspace) or used by another action is refused with a message naming the action. The choice is kept in `adv.keys`.
+- Changed (help window, F1): it lists the keys as they are now, built from the same table as the key handling; keys that cannot be changed are listed after them.
+- Added (context menus): a right click, the Menu key or Shift+F10 opens a menu in the Overview tree, folder lists and tiles and the Two clients lists: open, copy path, save as…, bookmark and compare marks (Overview), "Show in the other client" (Two clients). Up/Down move in the menu, Esc closes it.
+- Changed (header): the path box is shown on the Overview tab only; Ctrl+L from another tab goes back to Overview and focuses it.
+- Added (Two clients): the roots, folders, chosen files, filters and views of both columns are kept for the next start; the clients are opened again, and a column whose folder is gone starts empty. (The active tab was already remembered.)
+- Added (compare window): "previous / next difference" buttons and F3 / Shift+F3 step through the changed blocks of a text diff (wrapping around), show "Difference n of m", scroll to the block and load the next page of rows when it is not drawn yet.
+- Fixed: expanding a heading (`<details>`) raised `TypeError ... 'lang'` because the translator was passed unbound (0.1.131).
+- Tests: key combinations, remapping, clashes and damaged storage, the live help, remapped keys at work, the settings section, context menus (mouse and keyboard), the path box per tab, difference navigation (buttons, F3, paging), saved and restored state of Two clients.
+- Not verified: the desktop shell (`adv-desktop`) is not built in the test environment; the look of the menus, the keys section and the highlighted difference in the real window; saving from the menu in the desktop app.
+
 ## 0.1.131
 
 - Fixed: the overlay in the compare window: the two pictures share one cell and the second is stretched onto the first, so the same file from two clients lines up (before, the first one kept its own size and the second was fitted to the window).

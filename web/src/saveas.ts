@@ -4,6 +4,7 @@ import { withExtension } from "./dialogs";
 import { h } from "./dom";
 import { tf, type Key } from "./i18n";
 import { baseName } from "./paths";
+import type { Api } from "./api";
 import type { Ui } from "./ctx";
 
 /** A "Save as…" button; the dialog and the export both run through the app commands. */
@@ -33,4 +34,18 @@ export function saveButton(
     }
   });
   return btn;
+}
+
+/** Saves one file unchanged under a name the person picks; `api` is the client the path belongs to. */
+export async function saveRaw(ctx: Ui, path: string, api: Pick<Api, "saveAs"> | null = ctx.api): Promise<void> {
+  if (!api || !ctx.dialogs) return void showNotice(ctx.notice, ctx.tr("ctxSaveUnavailable"), ctx.tr("close"));
+  const dest = await ctx.dialogs.saveTo(baseName(path), [{ name: ctx.tr("filterAll"), extensions: ["*"] }]);
+  if (!dest) return;
+  ctx.clearError();
+  try {
+    await api.saveAs({ path, format: "raw", dest });
+    showNotice(ctx.notice, tf(ctx.lang, "saved", { path: dest }), ctx.tr("close"));
+  } catch (e) {
+    ctx.showError(toAppError(e));
+  }
 }

@@ -190,6 +190,11 @@ export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { 
   const dialog = h("dialog", { class: "compare" }, head, body);
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key !== "F3") return;
+    e.preventDefault();
+    dialog.querySelector(".toolbar.compact")?.dispatchEvent(new CustomEvent("diffkey", { detail: e.shiftKey ? -1 : 1 }));
+  });
   ui.host.append(dialog);
   box = dialog;
   dialog.showModal();
@@ -206,6 +211,21 @@ export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { 
   } catch (e) {
     body.replaceChildren(h("p", { class: "muted", text: String((e as { detail?: unknown }).detail ?? e) }));
   }
+}
+
+/** The number of separate changed blocks (hunks) in a diff. */
+export function countHunks(lines: DiffLine[]): number {
+  let n = 0;
+  lines.forEach((d, i) => {
+    if (d.op !== "same" && (i === 0 || (lines[i - 1] as DiffLine).op === "same")) n++;
+  });
+  return n;
+}
+
+/** The first row of every changed block among the rows drawn in `view` (unified or side by side). */
+export function hunkStarts(view: HTMLElement): HTMLElement[] {
+  const changed = (el: Element | null): boolean => el !== null && (el.matches(".diff-add, .diff-del") || el.querySelector(".sbs-cell.diff-add, .sbs-cell.diff-del") !== null);
+  return [...view.children].filter((el): el is HTMLElement => el instanceof HTMLElement && changed(el) && !changed(el.previousElementSibling));
 }
 
 /** A row of the side-by-side view: the left and right line (either may be missing), or a fold. */
@@ -256,10 +276,37 @@ function textView(ui: CmpUi, a: string, b: string, cut: boolean): HTMLElement[] 
     const cell = (text: string | null, cls: string): HTMLElement => h("div", { class: `sbs-cell ${text === null ? "diff-empty" : cls}`, text: text ?? "" });
     pageRows(view, sideRows(rows), PAGE_SIZE, (r) => ("fold" in r ? fold(r.fold) : h("div", { class: "sbs" }, cell(r.l, r.kind === "same" ? "" : "diff-del"), cell(r.r, r.kind === "same" ? "" : "diff-add"))), more);
   };
-  all.addEventListener("change", draw);
-  mode.addEventListener("change", draw);
+  const total = countHunks(lines);
+  const where = h("span", { class: "muted diff-where", attrs: { "aria-live": "polite" } });
+  let at = -1;
+  /** Goes to the next (+1) or previous (-1) changed block; the next page of rows is loaded when the block is further on. */
+  const jump = (dir: 1 | -1): void => {
+    let starts = hunkStarts(view);
+    if (dir > 0 && at + 1 >= starts.length) {
+      view.querySelector<HTMLButtonElement>(".more-all:not([hidden])")?.click();
+      if (hunkStarts(view).length <= starts.length) view.querySelector<HTMLButtonElement>(".more-rows:not([hidden])")?.click();
+      starts = hunkStarts(view);
+    }
+    if (starts.length === 0) return;
+    at = (at + dir + starts.length) % starts.length;
+    for (const el of view.querySelectorAll(".diff-current")) el.classList.remove("diff-current");
+    const el = starts[at] as HTMLElement;
+    el.classList.add("diff-current");
+    el.scrollIntoView?.({ block: "center" });
+    where.textContent = tf(ui.lang, "diffPosition", { n: at + 1, total });
+  };
+  const nav = (label: "diffPrev" | "diffNext", glyph: string, dir: 1 | -1): HTMLElement => {
+    const b = h("button", { class: "btn icon", text: glyph, attrs: { type: "button", title: ui.tr(label), "aria-label": ui.tr(label) } });
+    b.addEventListener("click", () => jump(dir));
+    return b;
+  };
+  const wrap = h("div", { class: "toolbar compact" }, mode, h("label", {}, all, ui.tr("compareAll")), nav("diffPrev", "\u25B2", -1), nav("diffNext", "\u25BC", 1), where, h("span", { class: "muted", text: tf(ui.lang, "compareCounts", { add, del }) }));
+  // F3 / Shift+F3 step through the differences while the window is open
+  wrap.addEventListener("diffkey", (e) => jump((e as CustomEvent<1 | -1>).detail));
+  all.addEventListener("change", () => ((at = -1), draw()));
+  mode.addEventListener("change", () => ((at = -1), draw()));
   draw();
-  return [...notes, h("div", { class: "toolbar compact" }, mode, h("label", {}, all, ui.tr("compareAll")), h("span", { class: "muted", text: tf(ui.lang, "compareCounts", { add, del }) })), view];
+  return [...notes, wrap, view];
 }
 
 function imageView(ui: CmpUi, a: ArrayBuffer, b: ArrayBuffer): HTMLElement[] {

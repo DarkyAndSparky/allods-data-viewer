@@ -8,6 +8,8 @@ import { isJunkName, joinPath } from "./paths";
 import { filterItems, sortItems, withKinds } from "./view";
 import type { Ui } from "./ctx";
 import { KIND_KEYS, learnKinds } from "./search";
+import { entryMenu } from "./bookmarks";
+import { saveRaw } from "./saveas";
 
 /** Rebuilds the tree from the root. */
 export async function loadRoot(ui: Ui): Promise<void> {
@@ -147,6 +149,7 @@ function row(ui: Ui, item: Item, path: string): HTMLElement {
     h("span", { class: "meta", text: meta }),
   );
   li.append(label);
+  entryMenu(ui, label, path, item.is_dir, () => label.click(), { saveAs: item.is_pak ? undefined : () => void saveRaw(ui, path) });
   if (item.is_dir) {
     const sub = h("ul", { attrs: { role: "group", hidden: "" } });
     li.append(sub);

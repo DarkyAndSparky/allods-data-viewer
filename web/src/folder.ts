@@ -2,6 +2,7 @@ import { copyText } from "./shortcuts";
 import { showNotice } from "./notice";
 import { rememberFolder } from "./relang";
 import { batchExportButton } from "./batch-export";
+import { saveRaw } from "./saveas";
 import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
 import { toAppError, type Item, type Kind } from "./api";
 import { h } from "./dom";
@@ -157,7 +158,7 @@ export async function showFolder(ui: Ui, path: string, record = true, focus = ""
         );
         tile.dataset.path = full;
         tile.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
-        entryMenu(ui, tile, full, item.is_dir, () => tile.click());
+        entryMenu(ui, tile, full, item.is_dir, () => tile.click(), { saveAs: item.is_pak ? undefined : () => void saveRaw(ui, full) });
         const li = h("li", {}, tile);
         if (!item.is_dir && (item.kind === "texture" || item.kind === "model")) {
           box.append(h("span", { class: "spinner small", attrs: { role: "status" } }));
@@ -174,7 +175,7 @@ export async function showFolder(ui: Ui, path: string, record = true, focus = ""
       );
       b.dataset.path = full;
       b.addEventListener("click", () => void (item.is_dir ? showFolder(ui, full) : ui.select(full)));
-      entryMenu(ui, b, full, item.is_dir, () => b.click());
+      entryMenu(ui, b, full, item.is_dir, () => b.click(), { saveAs: item.is_pak ? undefined : () => void saveRaw(ui, full) });
       return h("li", {}, b);
     };
     // A folder can hold thousands of entries: they come a page at a time (the thumbnails of a later page start when it is added).

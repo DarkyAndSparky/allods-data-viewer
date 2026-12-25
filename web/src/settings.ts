@@ -4,6 +4,7 @@ import type { Key } from "./i18n";
 import { setZoom, storedZoom, ZOOMS } from "./shortcuts";
 import { PAGE_SIZE, PAGE_SIZES, setPageSize } from "./paging";
 import { save, saved } from "./state";
+import { keysSection } from "./settings-keys";
 import type { Ui } from "./ctx";
 
 /** What can be cleared: the label key and the localStorage key it forgets. */
@@ -97,6 +98,7 @@ export function showSettings(ui: Pick<Ui, "host" | "tr" | "notice" | "lang"> & {
     ...interfaceRows,
     h("h3", { text: ui.tr("settingsLists") }),
     ...listRows,
+    ...keysSection(ui, note),
     h("h3", { text: ui.tr("settingsMemory") }),
     ...memoryRows,
     h("div", { class: "toolbar" }, reset, close),

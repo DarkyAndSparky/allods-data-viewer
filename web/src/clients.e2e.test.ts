@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { mockInvoke } from "./mock-backend";
 
@@ -213,5 +213,38 @@ describe("the Two clients tab", () => {
     expect(cols[0]!.querySelector(".ctiles")).not.toBeNull();
     expect(cols[1]!.querySelector(".ctiles")).toBeNull();
     expect(box(cols[1]!).checked).toBe(false);
+  });
+});
+
+describe("the remembered state of the tab", () => {
+  it("is written when a client is opened and a filter is chosen", async () => {
+    const { pane } = await openTab();
+    await openBoth(pane);
+    const pick = pane.querySelector<HTMLSelectElement>(".clients-col select");
+    if (!pick) throw new Error("no filter");
+    pick.value = "differs";
+    pick.dispatchEvent(new Event("change"));
+    const stored = JSON.parse(localStorage.getItem("clients.state") ?? "null") as { a: { root: string; filter: string } };
+    expect(stored.a.root).not.toBe("");
+    expect(stored.a.filter).toBe("differs");
+    pick.value = "all";
+    pick.dispatchEvent(new Event("change"));
+  });
+
+  it("is put back after a restart: the client is opened again and the filter comes back", async () => {
+    localStorage.setItem("clients.state", JSON.stringify({ a: { root: "C:\\client", dir: "", chosen: "", filter: "same", view: "tree" }, b: { root: "", dir: "", chosen: "", filter: "all", view: "file" } }));
+    vi.resetModules();
+    const { App: Fresh } = await import("./app");
+    const { mockInvoke: backend } = await import("./mock-backend");
+    document.body.replaceChildren();
+    const host = document.createElement("div");
+    document.body.append(host);
+    new Fresh(host, backend(), ["en"], "/", null).mount();
+    host.querySelector<HTMLButtonElement>('[data-tab="clients"]')?.click();
+    await flush();
+    const cols = host.querySelectorAll<HTMLElement>(".clients-col");
+    expect(cols[0]?.querySelector<HTMLSelectElement>("select")?.value).toBe("same");
+    expect(cols[0]?.querySelector(".paneb-row, .ctile")).not.toBeNull();
+    expect(cols[1]?.querySelector(".paneb-row, .ctile")).toBeNull();
   });
 });

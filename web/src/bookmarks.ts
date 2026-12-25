@@ -55,10 +55,21 @@ function closeMenu(): void {
   menu = null;
 }
 
-/** A right-click menu for one entry: open, copy path, bookmark. */
-export function entryMenu(ui: Ui, el: HTMLElement, path: string, dir: boolean, open: () => void): void {
-  el.addEventListener("contextmenu", (e: MouseEvent) => {
-    e.preventDefault();
+/** What a menu offers beyond open and copy path; the defaults suit the opened data of the main window. */
+export interface MenuOptions {
+  /** Bookmarks belong to the opened data only; the clients tab turns them off. */
+  bookmark?: boolean;
+  /** Compare marks use the opened data too. */
+  compare?: boolean;
+  /** Saves the file; absent means "Save as…" is not offered. */
+  saveAs?: () => void;
+  /** More items: label and action. */
+  extras?: [string, () => void][];
+}
+
+/** A right-click menu for one entry (also the Menu key and Shift+F10): open, copy path, save, bookmark, compare. */
+export function entryMenu(ui: Ui, el: HTMLElement, path: string, dir: boolean, open: () => void, opts: MenuOptions = {}): void {
+  const show = (x: number, y: number): void => {
     closeMenu();
     const item = (label: string, run: () => void): HTMLElement => {
       const b = h("button", { class: "ctx-item", text: label, attrs: { type: "button", role: "menuitem" } });
@@ -68,17 +79,16 @@ export function entryMenu(ui: Ui, el: HTMLElement, path: string, dir: boolean, o
       });
       return b;
     };
-    menu = h(
-      "div",
-      { class: "ctxmenu", attrs: { role: "menu" } },
-      item(ui.tr("ctxOpen"), open),
-      item(ui.tr("copyPath"), () => void copyPath(ui, path)),
-      item(ui.tr(isBookmarked(path) ? "bookmarkRemove" : "bookmarkAdd"), () => {
+    menu = h("div", { class: "ctxmenu", attrs: { role: "menu" } }, item(ui.tr("ctxOpen"), open), item(ui.tr("copyPath"), () => void copyPath(ui, path)));
+    if (!dir && opts.saveAs) menu.append(item(ui.tr("ctxSaveAs"), opts.saveAs));
+    for (const [label, run] of opts.extras ?? []) menu.append(item(label, run));
+    if (opts.bookmark !== false) {
+      menu.append(item(ui.tr(isBookmarked(path) ? "bookmarkRemove" : "bookmarkAdd"), () => {
         toggleBookmark(path, dir);
         ui.host.dispatchEvent(new Event("bookmarks"));
-      }),
-    );
-    if (!dir) {
+      }));
+    }
+    if (!dir && opts.compare !== false) {
       const left = markedForCompare();
       menu.append(item(ui.tr("compareMark"), () => {
         void captureMark(ui, path).then((m) =>
@@ -87,17 +97,39 @@ export function entryMenu(ui: Ui, el: HTMLElement, path: string, dir: boolean, o
       }));
       if (left !== null) menu.append(item(tf(ui.lang, "compareWith", { name: left.name }), () => void showCompare(ui, left, path)));
     }
-    menu.style.left = `${Math.min(e.clientX, window.innerWidth - 200)}px`;
-    menu.style.top = `${Math.min(e.clientY, window.innerHeight - 120)}px`;
+    menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - 220))}px`;
+    menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - 40 * menu.children.length - 16))}px`;
     document.body.append(menu);
-    menu.querySelector<HTMLElement>(".ctx-item")?.focus();
+    const items = [...menu.querySelectorAll<HTMLElement>(".ctx-item")];
+    items[0]?.focus();
     const away = (ev: Event): void => {
-      if (ev instanceof KeyboardEvent && ev.key !== "Escape") return;
+      if (ev instanceof KeyboardEvent) {
+        if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const at = items.indexOf(document.activeElement as HTMLElement);
+          items[(at + (ev.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+          return;
+        }
+        if (ev.key !== "Escape") return;
+        ev.stopPropagation();
+        el.focus();
+      }
       closeMenu();
       document.removeEventListener("click", away, true);
       document.removeEventListener("keydown", away, true);
     };
     document.addEventListener("click", away, true);
     document.addEventListener("keydown", away, true);
+  };
+  el.addEventListener("contextmenu", (e: MouseEvent) => {
+    e.preventDefault();
+    show(e.clientX, e.clientY);
+  });
+  el.addEventListener("keydown", (e: KeyboardEvent) => {
+    if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    show(r.left + 16, r.bottom);
   });
 }
