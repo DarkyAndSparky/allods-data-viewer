@@ -17,7 +17,9 @@ use adv_core::{Entry, Layer, Limits, PakArchive};
 use clap::{Parser, Subcommand};
 
 mod hex;
+mod manifest;
 pub use hex::HexCommand;
+pub use manifest::ManifestCommand;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -115,6 +117,14 @@ pub enum Command {
         path: PathBuf,
         #[arg(long)]
         json: bool,
+        /// Also compare the folder with a checksum manifest (`adv manifest create`); reads every file.
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+    },
+    /// Checksum manifests: list a folder with SHA-256 and check it later against that list.
+    Manifest {
+        #[command(subcommand)]
+        command: ManifestCommand,
     },
     /// Read a `.bev` FMOD event project: project name, wave banks, categories and the names found
     /// in it. `--unpack` writes the inflated file; `--json` prints a document.
@@ -2286,8 +2296,12 @@ missing samples:",
             }
             Ok(0)
         }
-        Command::Doctor { path, json } => {
-            let checks = adv_session::doctor::run(&path);
+        Command::Doctor {
+            path,
+            json,
+            manifest,
+        } => {
+            let checks = adv_session::doctor::run_with(&path, manifest.as_deref());
             if json {
                 let doc = serde_json::json!({"schema":1,"path":path.display().to_string(),
                     "checks":checks.iter().map(|c| serde_json::json!({
@@ -2950,6 +2964,7 @@ missing samples:",
             Ok(u8::from(bad > 0))
         }
         Command::Hex { command } => hex::run_hex(command, out),
+        Command::Manifest { command } => manifest::run_manifest(command, out),
         Command::Loc {
             command:
                 LocCommand::Dump {

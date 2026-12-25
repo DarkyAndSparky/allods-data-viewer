@@ -155,6 +155,8 @@ pub struct HexAnalysisDto {
     pub header_words: Vec<HexWordDto>,
     /// The most frequent byte values: (value, count).
     pub common: Vec<(u8, u64)>,
+    /// What the viewer's own parsers found in the resource.
+    pub notes: Vec<String>,
 }
 
 /// A printable string of an analysis.
@@ -238,6 +240,7 @@ impl From<adv_core::hexlab::Analysis> for HexAnalysisDto {
                 })
                 .collect(),
             common: a.common,
+            notes: a.notes,
         }
     }
 }

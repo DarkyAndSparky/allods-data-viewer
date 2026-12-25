@@ -1221,7 +1221,7 @@ select.bookmarks { max-width: 11rem; }
 .view-split { position: relative; }
 .info-handle { position: absolute; top: .6rem; right: calc(var(--info-w, 280px) - 9px); z-index: 5; width: 18px; height: 36px; padding: 0; min-width: 0; }
 main.split.info-hidden .info-handle { right: 0; }
-main.split.zen .fill > :not(.stage):not(.picture-wrap):not(.video) { display: none; }
+main.split.zen .fill > :not(.stage):not(.picture-wrap):not(.video):not(.hx) { display: none; }
 main.split.zen .video-controls, main.split.zen .video > p { display: none; }
 main.split.zen .view-body { padding: .25rem; }
 
@@ -1361,7 +1361,9 @@ dialog.help { width: min(46rem, calc(92vw / var(--zoom, 1))); max-height: calc(9
 .hx { display: flex; flex-direction: column; gap: 0.35rem; height: 100%; min-height: 24rem; min-width: 0; }
 .hx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; }
 .hx-group, .hx-field { display: inline-flex; align-items: center; gap: 0.3rem; }
-.hx-btn { padding: 0.15rem 0.5rem; min-width: 1.9rem; }
+.hx-btn { padding: 0.15rem 0.5rem; min-width: 2.2rem; }
+.hx-toolbar .btn, .hx-toolbar select, .hx-toolbar input:not([type="checkbox"]) { height: 2.1rem; box-sizing: border-box; }
+.hx-toolbar .btn { display: inline-flex; align-items: center; justify-content: center; }
 .hx-num { width: 4.2rem; }
 .hx-offset { width: 8.5rem; font-family: var(--font-mono); }
 .hx-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1rem; font-size: 0.8rem; }
@@ -1393,6 +1395,7 @@ dialog.help { width: min(46rem, calc(92vw / var(--zoom, 1))); max-height: calc(9
 .hx-b.sel, .hx-t.sel { background: var(--gold); color: var(--bg) !important; }
 .hx-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .hx-tabs { display: flex; gap: 0.2rem; padding: 0.3rem; border-bottom: 1px solid var(--border); }
+.hx-tab { flex: 1 1 0; min-width: 0; padding-inline: 0.3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hx-tab[aria-selected="true"] { border-color: var(--gold); color: var(--bg); background: var(--gold); }
 .hx-pane { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0.5rem; }
 .hx-pane [hidden] { display: none; }
@@ -1422,7 +1425,6 @@ dialog.help { width: min(46rem, calc(92vw / var(--zoom, 1))); max-height: calc(9
 @media (max-width: 800px) {
   .hx-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(12rem, 1fr) minmax(9rem, 14rem); }
 }
-main.split.zen .adv-hex-workspace.fill > .hx { display: flex; }
 
 .adv-hex-diff { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
 .adv-hex-diff-summary, .adv-hex-diff-sizes, .adv-hex-diff-note { margin: 0; color: var(--muted); }
@@ -1448,17 +1450,19 @@ main.split.zen .adv-hex-workspace.fill > .hx { display: flex; }
   min-height: 1.8rem;
 }
 .preview-modebar { gap: 0; }
-.preview-modebar .btn { border-radius: 0; }
+.preview-modebar .btn { border-radius: 0; min-width: 5.5rem; }
 .preview-modebar .btn:first-child { border-radius: 6px 0 0 6px; }
 .preview-modebar .btn:last-child { border-radius: 0 6px 6px 0; }
-.preview-hex-toggle {
-  min-width: 3.2rem;
+.preview-hex-toggle,
+.preview-plain-toggle {
+  min-width: 5.5rem;
   padding: 0.16rem 0.55rem;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
-.preview-hex-toggle.active {
+.preview-hex-toggle.active,
+.preview-plain-toggle.active {
   border-color: var(--gold);
   color: var(--bg);
   background: var(--gold);
@@ -1482,3 +1486,11 @@ main.split.zen .adv-hex-workspace.fill > .hx { display: flex; }
 .topbar .pathbox[hidden] { display: none; }
 .diff .diff-current, .diff .diff-current .sbs-cell { outline: 2px solid var(--accent, #d4a017); outline-offset: -2px; }
 .diff-where { margin: 0 .4rem; }
+
+.hx-note { margin: 0 0 0.2rem; font-size: 0.8rem; overflow-wrap: anywhere; }
+.textfind-wrap { display: flex; flex-direction: column; gap: 0.4rem; min-height: 0; }
+.textfind { display: flex; align-items: center; gap: 0.35rem; position: sticky; top: 0; z-index: 1; padding: 0.2rem 0; background: var(--bg); }
+.textfind-input { flex: 0 1 16rem; min-width: 8rem; }
+.textfind-step { padding: 0.1rem 0.5rem; }
+mark.textfind-hit { background: #7a6a1c; color: inherit; border-radius: 2px; }
+mark.textfind-hit.current { background: var(--gold); color: var(--bg); }

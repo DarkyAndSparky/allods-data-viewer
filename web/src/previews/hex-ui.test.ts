@@ -304,6 +304,7 @@ describe("Hex workspace", () => {
           markers: [{ offset: 512, name: "PNG image" }],
           header_words: [{ offset: 0, hex: "44 44 53 20", u32_le: 0x20534444, u32_be: 0x44445320, ascii: "DDS " }],
           common: [[0, 100], [65, 7]],
+          notes: ["Viewer kind: texture", "DDS texture: 8x4, 3 mip level(s), format DXT5"],
         };
       },
     });
@@ -315,6 +316,7 @@ describe("Hex workspace", () => {
     const text = root.querySelector(".hx-analysis")?.textContent ?? "";
     expect(text).toContain("DDS texture payload");
     expect(text).toContain("PNG image");
+    expect(text).toContain("DDS texture: 8x4");
     expect(root.querySelectorAll(".hx-classbar span")).toHaveLength(5);
     expect(root.querySelectorAll(".hx-eblock")).toHaveLength(3);
     button(root, "hexTabInspector").click();

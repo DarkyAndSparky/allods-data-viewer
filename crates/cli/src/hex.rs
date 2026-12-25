@@ -142,6 +142,10 @@ pub enum HexCommand {
     Sum {
         #[command(flatten)]
         source: Source,
+        /// Compare with another loose file (same `--offset`/`--length`): prints each checksum of
+        /// both and exits 1 when any differs. Use it to check a pack or a client file against a copy.
+        #[arg(long)]
+        compare: Option<PathBuf>,
         /// Print one JSON document.
         #[arg(long)]
         json: bool,
@@ -322,6 +326,47 @@ fn sum_window(source: &Source) -> Result<hexlab::DigestSet, String> {
         left -= n as u64;
     }
     Ok(d.finish())
+}
+
+/// Prints both sets of checksums and whether they agree; the exit code is 1 when they differ.
+fn sum_compare(
+    out: &mut dyn Write,
+    a: &hexlab::DigestSet,
+    b: &hexlab::DigestSet,
+    json: bool,
+) -> Result<u8, String> {
+    let (crc_a, crc_b) = (format!("{:08X}", a.crc32), format!("{:08X}", b.crc32));
+    let (ad_a, ad_b) = (format!("{:08X}", a.adler32), format!("{:08X}", b.adler32));
+    let rows = [
+        ("bytes", a.len.to_string(), b.len.to_string()),
+        ("crc32", crc_a, crc_b),
+        ("adler32", ad_a, ad_b),
+        ("md5", a.md5.clone(), b.md5.clone()),
+        ("sha256", a.sha256.clone(), b.sha256.clone()),
+    ];
+    let same = rows.iter().all(|(_, x, y)| x == y);
+    if json {
+        let fields: serde_json::Map<String, serde_json::Value> = rows
+            .iter()
+            .map(|(k, x, y)| ((*k).to_string(), json!({"a": x, "b": y, "match": x == y})))
+            .collect();
+        print_json(out, &json!({"schema": 1, "match": same, "sums": fields}))?;
+    } else {
+        for (k, x, y) in &rows {
+            let mark = if x == y { "same" } else { "DIFF" };
+            writeln!(
+                out,
+                "{k:<8} {mark}  {x}{}",
+                if x == y {
+                    String::new()
+                } else {
+                    format!("  |  {y}")
+                }
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(u8::from(!same))
 }
 
 /// Runs one `adv hex` command; the result is the exit code.
@@ -628,8 +673,20 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
             }
             Ok(0)
         }
-        HexCommand::Sum { source, json } => {
+        HexCommand::Sum {
+            source,
+            compare,
+            json,
+        } => {
             let d = sum_window(&source)?;
+            if let Some(other) = compare {
+                let b = sum_window(&Source {
+                    file: other,
+                    entry: None,
+                    ..source.clone()
+                })?;
+                return sum_compare(out, &d, &b, json);
+            }
             let (crc, adler, md5, sha) = (d.crc32, d.adler32, d.md5, d.sha256);
             if json {
                 print_json(

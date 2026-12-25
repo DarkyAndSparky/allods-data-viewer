@@ -18,6 +18,7 @@ import { imagePane } from "./image";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { mountHexViewer } from "./hex";
+import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
 import { clipPicker, partsPanel, siblingTextures, type ModelUi } from "./model";
 import { KIND_KEYS } from "../search";
@@ -250,7 +251,7 @@ export async function previewBody(
     case "svg":
       return svgView(ui, path, p.svg, p.source, p.removed, p.removed_names);
     case "text": {
-      const box = h("div", {}, h("pre", { class: "text", text: p.text }));
+      const box = h("div", {}, textBlock((k) => ui.tr(k), p.text));
       if (p.truncated) box.prepend(h("p", { class: "muted", text: ui.tr("textTruncated") }));
       return box;
     }
@@ -294,7 +295,7 @@ function svgView(ui: Ui, path: string, svg: string, source: string, removed: num
     class: "picture",
     attrs: { src: ui.blobUrl(new TextEncoder().encode(svg).buffer, "image/svg+xml"), alt: baseName(path) },
   });
-  const original = h("pre", { class: "text", text: source });
+  const original = textBlock((k) => ui.tr(k), source);
   const show = (picture: boolean): void => {
     img.hidden = !picture;
     original.hidden = picture;

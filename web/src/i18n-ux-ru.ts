@@ -23,4 +23,8 @@ export const uxRu = {
   diffPosition: "Различие {{n}} из {{total}}",
   diffNoDifference: "Различий нет.",
   keyHex: "Переключить просмотр и HEX",
+  findInText: "Найти в тексте",
+  findNone: "Совпадений нет",
+  findPrev: "Предыдущее совпадение",
+  findNext: "Следующее совпадение",
 };

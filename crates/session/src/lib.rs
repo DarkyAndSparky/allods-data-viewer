@@ -1000,7 +1000,126 @@ impl Session {
     /// The same as [`Session::read_window`].
     pub fn analyze_binary(&self, vpath: &str) -> Result<adv_core::hexlab::Analysis, SessionError> {
         let w = self.read_window(vpath, 0, BINARY_PREVIEW_SAMPLE_BYTES)?;
-        Ok(adv_core::hexlab::analyze(&w.bytes, w.total_size))
+        let mut analysis = adv_core::hexlab::analyze(&w.bytes, w.total_size);
+        analysis.notes = self.structure_notes(vpath, &w);
+        Ok(analysis)
+    }
+
+    /// What the viewer's own parsers make of a resource: its kind and, for models, textures,
+    /// animations, sound banks and databases, a few facts read from the parsed structure. A
+    /// resource over 16 MiB is judged by its name and first bytes only.
+    fn structure_notes(&self, vpath: &str, w: &BinaryWindow) -> Vec<String> {
+        const MAX_PARSED: u64 = 16 * 1024 * 1024;
+        let name = vpath.rsplit('/').next().unwrap_or(vpath);
+        let whole = if w.total_size <= MAX_PARSED {
+            self.read(vpath).ok()
+        } else {
+            None
+        };
+        let data: &[u8] = whole.as_deref().unwrap_or(&w.bytes);
+        let kind = if whole.is_some() {
+            preview::sniff(name, data, &self.limits)
+        } else {
+            classify(name, &w.bytes)
+        };
+        let mut notes = vec![format!("Viewer kind: {}", kind.name())];
+        if whole.is_none() {
+            notes.push(
+                "Too large to parse here: kind judged by the name and the first bytes".to_string(),
+            );
+            return notes;
+        }
+        match kind {
+            FileKind::Model => {
+                if let Some(g) = adv_core::geometry::inflate(data, &self.limits)
+                    .ok()
+                    .and_then(|d| adv_core::geometry::parse(&d, None).ok())
+                {
+                    notes.push(format!(
+                        "Allods geometry: {} vertices, {} triangles, vertex stride {} bytes, skeleton block {} bytes",
+                        g.vertex_data.len() / g.stride.max(1),
+                        g.indices.len() / 3,
+                        g.stride,
+                        g.tail_block
+                    ));
+                }
+            }
+            FileKind::Texture => {
+                if data.starts_with(b"DDS ") && data.len() >= 128 {
+                    let u32_at = |o: usize| {
+                        u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]])
+                    };
+                    let four = String::from_utf8_lossy(&data[84..88])
+                        .trim_end_matches('\0')
+                        .to_string();
+                    notes.push(format!(
+                        "DDS texture: {}x{}, {} mip level(s), format {}",
+                        u32_at(16),
+                        u32_at(12),
+                        u32_at(28).max(1),
+                        if four.is_empty() {
+                            "uncompressed".to_string()
+                        } else {
+                            four
+                        }
+                    ));
+                } else if let Ok(levels) =
+                    adv_core::texture::read_levels(std::io::Cursor::new(data), &self.limits)
+                {
+                    notes.push(format!(
+                        "Allods texture container: {} mip level(s), {} bytes of level data",
+                        levels.len(),
+                        levels.iter().map(|l| l.data.len()).sum::<usize>()
+                    ));
+                }
+            }
+            FileKind::Animation => {
+                if let Some(clip) = adv_core::geometry::inflate(data, &self.limits)
+                    .ok()
+                    .and_then(|d| adv_core::animation::decode(&d).ok())
+                {
+                    notes.push(format!(
+                        "Allods skeletal animation: {} frames at {} fps, {} tracks",
+                        clip.frames,
+                        clip.fps,
+                        clip.tracks.len()
+                    ));
+                }
+            }
+            FileKind::Audio => {
+                if let Some(bank) =
+                    adv_core::fsb::unwrap_bank(std::io::Cursor::new(data), &self.limits)
+                        .ok()
+                        .and_then(|raw| adv_core::fsb::parse_bank(&raw, &self.limits).ok())
+                {
+                    let first = bank.streams.first().map_or(String::new(), |s| {
+                        format!(
+                            "; first: {} {} Hz, {} channel(s)",
+                            if s.name.is_empty() {
+                                "(unnamed)"
+                            } else {
+                                s.name.as_str()
+                            },
+                            s.frequency
+                                .map_or_else(|| "?".to_string(), |f| f.to_string()),
+                            s.channels
+                        )
+                    });
+                    notes.push(format!(
+                        "FMOD sound bank: {} stream(s), {} version {}, mode {}{first}",
+                        bank.streams.len(),
+                        if bank.fsb4 { "FSB4" } else { "FSB5" },
+                        bank.version,
+                        bank.mode
+                    ));
+                }
+            }
+            FileKind::Database if adv_core::db::db_signature(data).is_some() => {
+                notes.push("Allods resource database (V2 signature)".to_string());
+            }
+            _ => {}
+        }
+        notes
     }
 
     /// Searches decoded bytes without loading a loose filesystem resource into memory.
@@ -2573,6 +2692,7 @@ impl Session {
 
 pub mod compare;
 pub mod doctor;
+pub mod manifest;
 pub mod tools;
 
 #[cfg(test)]
@@ -2625,6 +2745,38 @@ mod tests {
         assert_eq!(end.offset, 64);
         assert_eq!(end.total_size, 64);
         assert!(end.bytes.is_empty());
+    }
+
+    #[test]
+    fn binary_analysis_notes_what_the_viewer_parsers_find() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut dds = vec![0u8; 128 + 16];
+        dds[..4].copy_from_slice(b"DDS ");
+        dds[4..8].copy_from_slice(&124u32.to_le_bytes());
+        dds[12..16].copy_from_slice(&4u32.to_le_bytes());
+        dds[16..20].copy_from_slice(&8u32.to_le_bytes());
+        dds[28..32].copy_from_slice(&3u32.to_le_bytes());
+        dds[84..88].copy_from_slice(b"DXT5");
+        std::fs::write(dir.path().join("t.dds"), &dds).expect("write");
+        std::fs::write(dir.path().join("n.txt"), b"hello text").expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let a = session.analyze_binary("t.dds").expect("analysis");
+        assert_eq!(a.signature, "DDS texture");
+        assert!(
+            a.notes.iter().any(|n| n == "Viewer kind: texture"),
+            "{:?}",
+            a.notes
+        );
+        assert!(
+            a.notes
+                .iter()
+                .any(|n| n == "DDS texture: 8x4, 3 mip level(s), format DXT5"),
+            "{:?}",
+            a.notes
+        );
+        let text = session.analyze_binary("n.txt").expect("analysis");
+        assert_eq!(text.signature, "Plain text");
+        assert_eq!(text.notes, ["Viewer kind: text"]);
     }
 
     #[test]

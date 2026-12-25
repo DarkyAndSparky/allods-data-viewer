@@ -188,7 +188,16 @@ function runAction(id: ActionId, ui: ShortcutUi, focus: (selector: string) => vo
   const done = (): true => (e.preventDefault(), true);
   switch (id) {
     case "help": return done(), showHelp(ui), true;
-    case "search": return done(), focus("input.search"), true;
+    case "search": {
+      // Ctrl+F searches inside the text on screen; any other key bound to search (`/`) keeps its job
+      const inText = e.ctrlKey ? [...ui.host.querySelectorAll<HTMLInputElement>(".textfind-input")].find((i) => !i.closest("[hidden]")) : undefined;
+      if (inText) {
+        inText.focus();
+        inText.select();
+        return done();
+      }
+      return done(), focus("input.search"), true;
+    }
     case "path":
       // the path box is on the viewer tab only: Ctrl+L brings the person there
       if (ui.host.querySelector(".pathbox")?.hasAttribute("hidden")) ui.host.querySelector<HTMLButtonElement>('.tab[data-tab="view"]')?.click();

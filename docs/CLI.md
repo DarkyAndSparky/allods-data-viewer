@@ -178,8 +178,8 @@ inside the window, in offset order (`--limit` 200). A signature proves nothing a
 The data inspector: u8, i8, u16, i16, u32, i32, u64, i64, f32 and f64 starting at `--at` (the window start when absent), little- and big-endian.
 A value that does not fit before the end of the window is `-`. An `--at` outside the window is an error. **Exit:** 0.
 
-### `adv hex sum <FILE> [--json]`
-CRC-32 (the checksum of `.pak` entries and ZIP), Adler-32 (the end of a zlib stream), MD5 and SHA-256 of the window. A loose file is read in pieces, so a whole pack or client file of any size can be checked against a published sum (`adv hex sum Data.pak`); `--max-size` applies only to archive entries. **Exit:** 0.
+### `adv hex sum <FILE> [--compare OTHER] [--json]`
+CRC-32 (the checksum of `.pak` entries and ZIP), Adler-32 (the end of a zlib stream), MD5 and SHA-256 of the window. A loose file is read in pieces, so a whole pack or client file of any size can be checked against a published sum (`adv hex sum Data.pak`); `--max-size` applies only to archive entries. `--compare OTHER` hashes a second loose file with the same `--offset`/`--length` and prints both values with `same`/`DIFF`. **Exit:** 0; with `--compare` 1 when any value differs.
 
 ### `adv hex extract <FILE> -o <OUTPUT> [--overwrite]`
 Writes the window to a new file: cuts a byte range out of a file or a pak entry. An existing output is refused without `--overwrite`. **Exit:** 0.
@@ -187,6 +187,18 @@ Writes the window to a new file: cuts a byte range out of a file or a pak entry.
 ### `adv hex diff <A> <B> [--entry-a ENTRY] [--entry-b ENTRY] [--max-size N] [--limit N] [--json]`
 Compares two inputs byte by byte and lists the runs that differ (offset, length, the first eight bytes of each side); a difference in length is a
 final run. `--limit` (100) stops early and says so. **Exit:** 0 when equal, 1 when they differ.
+
+## Checksum manifests
+
+### `adv manifest create <DIR> -o <FILE> [--overwrite]`
+Hashes every file under `DIR` (sub-folders included) and writes a JSON list: `{"schema": 1, "files": [{"path", "size", "sha256"}]}`, paths relative to `DIR` with `/`. Files are read in pieces, so a client of any size needs no memory. Nothing in `DIR` is modified; write the manifest outside it, otherwise the next run lists the manifest itself. An existing output file is replaced only with `--overwrite`. **Exit:** 0; 1 on an error.
+```
+$ adv manifest create "allods 7.0" -o allods-7.0.json
+1969 files, 9123456789 bytes -> allods-7.0.json
+```
+
+### `adv manifest check <DIR> <MANIFEST> [--json]`
+Compares `DIR` with a manifest: a file whose size or SHA-256 differs is `changed`, a listed file that is absent is `missing`, a file the manifest does not list is `extra`. Sizes are compared first, so a changed size is found without reading the file. `--json` prints `{"schema": 1, "ok", "changed", "missing", "extra", "match"}`. **Exit:** 0 when everything matches, 1 when the folder differs.
 
 ## Localization
 
@@ -262,13 +274,13 @@ the CRC32 differs); `Archives only in A: N` (`-`) and `Archives only in B: N` (`
 changed archive (`+`, `-`, `~`), at most `--limit` per archive (50 by default, 0 shows all). **Exit:** 0 when both sides were read
 (differences are not an error), 1 when a folder or file cannot be read.
 
-### `adv doctor [PATH] [--json]`
+### `adv doctor [PATH] [--manifest FILE] [--json]`
 Checks a game folder (the client root, `data`, `data/Packs` or a `.pak` — whatever the viewer opens) and prints one row per
 check: `ok`/`warn`/`fail`, the check name and a message; a problem message names its fix. Checks: the folder opens
 (`folder`), the `.pak` archives are found, with a count and a warning for every zip64 archive (`packs`), `game.version`
 is found and readable (`game-version`), `vgmstream-cli` is reachable through `ADV_VGMSTREAM` or `PATH`, with the install
 hint when it is not (`vgmstream`; the built-in decoders work without it). **Exit:** 2 when a check fails, otherwise 0
-(warnings only inform). The Tools tab "Diagnostics" panel calls the same checks.
+(warnings only inform). With `--manifest FILE` (written by `adv manifest create`) one more check, `manifest`, compares every file of the folder with the list and fails when a file changed, is missing or is not listed; it reads every file, so it is opt-in. The Tools tab "Diagnostics" panel calls the same checks.
 ```
 $ adv doctor "allods 7.0/Allods Revelation 7.0"
 ok         folder  allods 7.0/Allods Revelation 7.0 opens as game data

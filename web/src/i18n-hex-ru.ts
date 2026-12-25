@@ -93,4 +93,5 @@ export const hexRu = {
   hexClassesTitle: "Классы байтов",
   hexEntropyMap: "Энтропия по КиБ (клик — перейти)",
   hexModePreview: "Просмотр",
+  hexNotes: "Что распознал просмотрщик",
 };

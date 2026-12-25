@@ -93,4 +93,5 @@ export const hexEn = {
   hexClassesTitle: "Byte classes",
   hexEntropyMap: "Entropy per KiB (click to jump)",
   hexModePreview: "Preview",
+  hexNotes: "What the viewer recognised",
 };

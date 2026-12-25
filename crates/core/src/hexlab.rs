@@ -501,6 +501,46 @@ pub const SIGNATURES: &[KnownSignature] = &[
         bytes: b"%PDF-",
     },
     KnownSignature {
+        name: "RAR archive",
+        bytes: b"Rar!\x1A\x07",
+    },
+    KnownSignature {
+        name: "Zstandard stream",
+        bytes: &[0x28, 0xB5, 0x2F, 0xFD],
+    },
+    KnownSignature {
+        name: "FLAC audio",
+        bytes: b"fLaC",
+    },
+    KnownSignature {
+        name: "Matroska / WebM",
+        bytes: &[0x1A, 0x45, 0xDF, 0xA3],
+    },
+    KnownSignature {
+        name: "TIFF image (little-endian)",
+        bytes: &[b'I', b'I', 0x2A, 0x00],
+    },
+    KnownSignature {
+        name: "TIFF image (big-endian)",
+        bytes: &[b'M', b'M', 0x00, 0x2A],
+    },
+    KnownSignature {
+        name: "ID3 tag (MP3 audio)",
+        bytes: b"ID3",
+    },
+    KnownSignature {
+        name: "BZip2 stream",
+        bytes: b"BZh",
+    },
+    KnownSignature {
+        name: "Windows icon (ICO)",
+        bytes: &[0, 0, 1, 0],
+    },
+    KnownSignature {
+        name: "Windows cursor (CUR)",
+        bytes: &[0, 0, 2, 0],
+    },
+    KnownSignature {
         name: "Zlib stream (default)",
         bytes: &[0x78, 0x9C],
     },
@@ -552,13 +592,17 @@ pub fn scan_signatures(bytes: &[u8], limit: usize) -> Vec<SignatureHit> {
     let mut hits = Vec::new();
     let long: Vec<&KnownSignature> = SIGNATURES
         .iter()
-        .filter(|s| s.bytes.len() >= 4 || s.name == "JPEG image")
+        .filter(|s| {
+            (s.bytes.len() >= 4 || s.name == "JPEG image")
+                && !s.name.contains("(ICO)")
+                && !s.name.contains("(CUR)")
+        })
         .collect();
     for i in 0..bytes.len() {
         let rest = &bytes[i..];
         if let Some(s) = long
             .iter()
-            .filter(|s| rest.starts_with(s.bytes))
+            .filter(|s| rest.starts_with(s.bytes) && (s.name != "JPEG image" || jpeg_marker(rest)))
             .max_by_key(|s| s.bytes.len())
         {
             hits.push(SignatureHit {
@@ -725,6 +769,30 @@ impl Digests {
     }
 }
 
+/// SHA-256 and size of everything `reader` yields, read in 1 MiB pieces (any size, no memory growth).
+///
+/// # Errors
+///
+/// Returns the read error of `reader`.
+pub fn sha256_reader<R: std::io::Read>(mut reader: R) -> std::io::Result<(u64, String)> {
+    use sha2::Digest;
+    let mut hash = sha2::Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut len = 0u64;
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+        len += n as u64;
+    }
+    Ok((
+        len,
+        hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+    ))
+}
+
 /// CRC-32 (the checksum of `.pak` entries and ZIP).
 #[must_use]
 pub fn crc32(bytes: &[u8]) -> u32 {
@@ -784,6 +852,161 @@ pub fn diff_ranges(a: &[u8], b: &[u8], limit: usize) -> Vec<DiffRange> {
     runs
 }
 
+/// A JPEG start inside other data must be followed by a real first segment, or three bytes
+/// `FF D8 FF` found in audio or compressed data would be reported as pictures.
+fn jpeg_marker(rest: &[u8]) -> bool {
+    match rest.get(3) {
+        Some(0xE0) => rest.get(6..10) == Some(b"JFIF".as_slice()),
+        Some(0xE1) => rest.get(6..10) == Some(b"Exif".as_slice()),
+        Some(0xDB | 0xEE) => true,
+        _ => false,
+    }
+}
+
+/// Describes the header of `bytes` in more detail than [`identify`]: the kind of a PE file, the
+/// subtype of a RIFF container, the image count of an icon, text kinds, Allods bank wrappers.
+/// `total` is the size of the whole resource (some formats start with their own size).
+#[must_use]
+pub fn describe_header(bytes: &[u8], total: u64) -> Option<String> {
+    let u16_at = |o: usize| {
+        bytes
+            .get(o..o + 2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+    };
+    let u32_at = |o: usize| {
+        bytes
+            .get(o..o + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    if bytes.starts_with(b"MZ") {
+        let pe = u32_at(0x3C).map(|o| o as usize);
+        return Some(
+            match pe.filter(|&o| bytes.get(o..o + 4) == Some(b"PE\0\0".as_slice())) {
+                Some(o) => {
+                    let arch = match u16_at(o + 4) {
+                        Some(0x014C) => "x86",
+                        Some(0x8664) => "x64",
+                        Some(0xAA64) => "ARM64",
+                        Some(0x01C4) => "ARM",
+                        _ => "unknown CPU",
+                    };
+                    let kind = if u16_at(o + 22).is_some_and(|c| c & 0x2000 != 0) {
+                        "DLL"
+                    } else {
+                        "EXE"
+                    };
+                    format!("Windows PE executable ({arch}, {kind})")
+                }
+                None => "DOS/Windows MZ executable".to_string(),
+            },
+        );
+    }
+    if bytes.starts_with(b"RIFF") && bytes.len() >= 12 {
+        let kind = match &bytes[8..12] {
+            b"WAVE" => "WAV audio".to_string(),
+            b"WEBP" => "WebP image".to_string(),
+            b"AVI " => "AVI video".to_string(),
+            b"FEV " => "FMOD event project".to_string(),
+            other => format!("RIFF container ({})", String::from_utf8_lossy(other)),
+        };
+        return Some(format!("{kind} (RIFF)"));
+    }
+    if bytes.starts_with(&[0, 0, 1, 0]) || bytes.starts_with(&[0, 0, 2, 0]) {
+        let count = u16_at(4)?;
+        let icon = bytes[2] == 1;
+        // an entry is 16 bytes: width, height, colours, 0, planes, bits, size, offset
+        let first = bytes.get(6..22)?;
+        let sane = (1..=256).contains(&count)
+            && first[3] == 0
+            && u32::from_le_bytes([first[8], first[9], first[10], first[11]]) > 0;
+        return sane.then(|| {
+            format!(
+                "{} ({count} image{})",
+                if icon {
+                    "Windows icon (ICO)"
+                } else {
+                    "Windows cursor (CUR)"
+                },
+                if count == 1 { "" } else { "s" }
+            )
+        });
+    }
+    if bytes.starts_with(b"BM") && matches!(u32_at(14), Some(12 | 40 | 52 | 56 | 108 | 124)) {
+        return Some("BMP image".to_string());
+    }
+    if bytes.get(4..8) == Some(b"ftyp".as_slice()) {
+        return Some("MP4 / QuickTime container".to_string());
+    }
+    if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 && bytes[1] & 0x06 != 0 {
+        return Some("MP3 audio (frame sync)".to_string());
+    }
+    if bytes.get(4..8) == Some(b"FSB5".as_slice()) || bytes.get(4..8) == Some(b"FSB4".as_slice()) {
+        let size_prefix = u32_at(0).is_some_and(|n| u64::from(n) == total);
+        return Some(format!(
+            "FMOD sound bank with a 4-byte {} prefix (Allods .bsb wrapper)",
+            if size_prefix { "size" } else { "unknown" }
+        ));
+    }
+    if let Some(name) = identify(bytes) {
+        if name.starts_with("Zlib") {
+            return Some(format!("{name}; Allods .bin resources are stored this way"));
+        }
+        return Some(name.to_string());
+    }
+    text_kind(bytes)
+}
+
+/// Recognises text: XML/SVG/HTML/JSON/script starts, otherwise plain text when nearly every byte
+/// is printable and there is no zero byte.
+fn text_kind(bytes: &[u8]) -> Option<String> {
+    let head = &bytes[..bytes.len().min(512)];
+    let text = String::from_utf8_lossy(head);
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    let lower = t.to_ascii_lowercase();
+    if lower.starts_with("<svg") || (lower.starts_with("<?xml") && lower.contains("<svg")) {
+        return Some("SVG image (XML text)".to_string());
+    }
+    if lower.starts_with("<?xml") {
+        return Some("XML text".to_string());
+    }
+    if lower.starts_with("<!doctype html") || lower.starts_with("<html") {
+        return Some("HTML text".to_string());
+    }
+    if lower.starts_with("#!") {
+        return Some("Script text (shebang)".to_string());
+    }
+    let c = classes(head);
+    let printable = (c.printable + c.whitespace) * 100;
+    if !head.is_empty()
+        && c.null == 0
+        && c.high == 0
+        && c.control == 0
+        && printable >= 95 * head.len() as u64
+    {
+        let first = t.chars().next();
+        return Some(
+            if matches!(first, Some('{' | '[')) {
+                "Text (JSON-like)"
+            } else {
+                "Plain text"
+            }
+            .to_string(),
+        );
+    }
+    None
+}
+
+/// Binary data holds many short runs of printable bytes by chance (audio samples read as UTF-16
+/// look like `()+.+0,`); a real string is mostly letters, digits, spaces and path characters.
+fn plausible_text(text: &str) -> bool {
+    let total = text.chars().count().max(1);
+    let wordy = text
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " _.-/\\:".contains(*c))
+        .count();
+    wordy * 10 >= total * 7
+}
+
 /// Bytes per entropy block in an [`Analysis`].
 pub const ANALYSIS_BLOCK: usize = 1024;
 
@@ -829,6 +1052,9 @@ pub struct Analysis {
     pub header_words: Vec<HeaderWord>,
     /// The most frequent byte values, most frequent first.
     pub common: Vec<(u8, u64)>,
+    /// Lines about the structure of the resource, filled in by the caller that can parse it
+    /// (the session adds what the viewer's own parsers found: model, texture, sound bank ...).
+    pub notes: Vec<String>,
 }
 
 /// Analyses a sample; `total_size` is the size of the whole resource.
@@ -836,22 +1062,8 @@ pub struct Analysis {
 pub fn analyze(sample: &[u8], total_size: u64) -> Analysis {
     let c = classes(sample);
     let n = sample.len().max(1) as f64;
-    let signature = if sample.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        "UTF-8 text (BOM)"
-    } else if sample.starts_with(&[0xFF, 0xFE]) {
-        "UTF-16 little-endian text"
-    } else if sample.starts_with(&[0xFE, 0xFF]) {
-        "UTF-16 big-endian text"
-    } else if let Some(name) = identify(sample) {
-        name
-    } else if sample.len() >= 2
-        && sample[0] == 0x78
-        && [0x01, 0x5E, 0x9C, 0xDA].contains(&sample[1])
-    {
-        "Zlib stream"
-    } else {
-        "Unknown / no known header signature"
-    };
+    let signature = describe_header(sample, total_size)
+        .unwrap_or_else(|| "Unknown / no known header signature".to_string());
     let hist = histogram(sample);
     let mut common: Vec<(u8, u64)> = hist
         .iter()
@@ -862,7 +1074,9 @@ pub fn analyze(sample: &[u8], total_size: u64) -> Analysis {
     common.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     common.truncate(8);
     let header_words = sample
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .take(16)
         .enumerate()
         .map(|(i, w)| HeaderWord {
@@ -874,19 +1088,23 @@ pub fn analyze(sample: &[u8], total_size: u64) -> Analysis {
                 .join(" "),
             u32_le: u32::from_le_bytes([w[0], w[1], w[2], w[3]]),
             u32_be: u32::from_be_bytes([w[0], w[1], w[2], w[3]]),
-            ascii: ascii_column(w),
+            ascii: ascii_column(w.as_slice()),
         })
         .collect();
     Analysis {
         sample_bytes: sample.len(),
         total_size,
-        signature: signature.to_string(),
+        signature,
         entropy: entropy(sample),
         printable_percent: (c.printable + c.whitespace) as f64 * 100.0 / n,
         zero_percent: c.null as f64 * 100.0 / n,
         classes: c,
         blocks: entropy_blocks(sample, ANALYSIS_BLOCK, 64),
-        strings: strings(sample, 4, true, 40),
+        strings: strings(sample, 5, true, 400)
+            .into_iter()
+            .filter(|f| plausible_text(&f.text))
+            .take(40)
+            .collect(),
         markers: scan_signatures(sample, 33)
             .into_iter()
             .filter(|h| h.offset > 0)
@@ -894,11 +1112,79 @@ pub fn analyze(sample: &[u8], total_size: u64) -> Analysis {
             .collect(),
         header_words,
         common,
+        notes: Vec::new(),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn analysis_drops_chance_strings_of_binary_data() {
+        let mut data = vec![0xFFu8, 0xFE];
+        data.extend("()+.+0,".encode_utf16().flat_map(u16::to_le_bytes));
+        data.extend([0xFF, 0xFF, 0x80, 0x00]);
+        data.extend(b"h|}K\x01\x02Real name here\x03");
+        let a = analyze(&data, data.len() as u64);
+        let texts: Vec<&str> = a.strings.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(texts, ["Real name here"], "{texts:?}");
+    }
+
+    #[test]
+    fn headers_of_common_formats_are_described() {
+        let mut pe = vec![0u8; 0x100];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3C] = 0x80;
+        pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        pe[0x80 + 22..0x80 + 24].copy_from_slice(&0x2022u16.to_le_bytes());
+        assert_eq!(
+            describe_header(&pe, 0x100).as_deref(),
+            Some("Windows PE executable (x64, DLL)")
+        );
+        assert_eq!(
+            describe_header(b"MZ\x90\0", 4).as_deref(),
+            Some("DOS/Windows MZ executable")
+        );
+        assert_eq!(
+            describe_header(b"RIFF\x24\0\0\0WAVEfmt ", 40).as_deref(),
+            Some("WAV audio (RIFF)")
+        );
+        let mut ico = vec![0, 0, 1, 0, 2, 0];
+        ico.extend([16, 16, 0, 0, 1, 0, 32, 0, 0x68, 0x04, 0, 0, 0x26, 0, 0, 0]);
+        assert_eq!(
+            describe_header(&ico, 2000).as_deref(),
+            Some("Windows icon (ICO) (2 images)")
+        );
+        assert_eq!(
+            describe_header(b"<?xml version=\"1.0\"?><svg width=\"1\"/>", 40).as_deref(),
+            Some("SVG image (XML text)")
+        );
+        assert_eq!(
+            describe_header(b"# a script\nWrite-Host hi\n", 25).as_deref(),
+            Some("Plain text")
+        );
+        let mut bank = 20u32.to_le_bytes().to_vec();
+        bank.extend(b"FSB5....");
+        assert!(describe_header(&bank, 20).is_some_and(|d| d.contains("size prefix")));
+        assert_eq!(describe_header(&[0xF0, 0x80, 0x00, 0x01], 4), None);
+    }
+
+    #[test]
+    fn a_jpeg_start_inside_other_data_needs_a_real_first_segment() {
+        let mut audio = vec![1u8; 64];
+        audio.extend([0xFF, 0xD8, 0xFF, 0x00, 1, 2, 3]);
+        assert!(scan_signatures(&audio, 8).is_empty());
+        let mut jpeg = vec![1u8; 8];
+        jpeg.extend([0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0]);
+        assert_eq!(
+            scan_signatures(&jpeg, 8)
+                .iter()
+                .map(|h| h.name)
+                .collect::<Vec<_>>(),
+            ["JPEG image"]
+        );
+    }
+
     #[test]
     fn analysis_summarises_a_sample() {
         let mut data = b"DDS \0\0\0\0texture payload text".to_vec();

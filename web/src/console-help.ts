@@ -4,7 +4,7 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex find", "hex histogram", "hex inspect", "hex sigs", "hex strings", "hex sum", "info", "list", "loc dump", "pack",
+  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex find", "hex histogram", "hex inspect", "hex sigs", "hex strings", "hex sum", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
 ] as const;
 
@@ -25,7 +25,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   diff: { usage: "diff <A> <B> [--paths] [--limit N] [--per-archive]", examples: ['diff "C:\\old\\data\\Packs" "C:\\new\\data\\Packs" --per-archive'] },
   "bind-coverage": { usage: "bind-coverage <client-folder> [--samples <N>]", examples: ['bind-coverage "C:\\Games\\Allods" --samples 20'] },
   "dump-record": { usage: "dump-record <pack.bin> <name-substring> [--bytes <N>]", examples: ["dump-record pack.bin Wolf --bytes 64"] },
-  doctor: { usage: "doctor [PATH] [--json]", examples: ['doctor "C:\\Games\\Allods"'] },
+  doctor: { usage: "doctor [PATH] [--manifest FILE] [--json]", examples: ['doctor "C:\\Games\\Allods"'] },
   extract: { usage: "extract <PAK> -o <DIR> [--filter PATTERN] [--raw] [--overwrite] [--flat]", examples: ['extract T.pak -o out --filter "*.txt"', "extract T.pak -o out --overwrite"] },
   "extract-all": { usage: "extract-all <pak> -o <folder>", examples: ["extract-all T.pak -o out"] },
   "geom glb": { usage: "geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin] [--overwrite]", examples: ["geom glb Wolf.bin -o Wolf.glb --anim Run.bin"] },
@@ -40,7 +40,9 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "hex inspect": { usage: "hex inspect <FILE> [--at OFFSET] [--json]", examples: ["hex inspect Model.bin --at 0x10"] },
   "hex sigs": { usage: "hex sigs <FILE> [--limit N] [--json]", examples: ["hex sigs Blob.bin"] },
   "hex strings": { usage: "hex strings <FILE> [--min N] [--utf16] [--limit N] [--json]", examples: ["hex strings Model.bin --min 6 --utf16"] },
-  "hex sum": { usage: "hex sum <FILE> [--json]", examples: ["hex sum Model.bin"] },
+  "hex sum": { usage: "hex sum <FILE> [--compare OTHER] [--json]", examples: ["hex sum Data.pak", "hex sum Data.pak --compare Backup/Data.pak"] },
+  "manifest check": { usage: "manifest check <DIR> <MANIFEST> [--json]", examples: ["manifest check \"allods 7.0\" allods-7.0.json"] },
+  "manifest create": { usage: "manifest create <DIR> -o <FILE> [--overwrite]", examples: ["manifest create \"allods 7.0\" -o allods-7.0.json"] },
   info: { usage: "info <PAK> [--json]", examples: ["info T.pak", "info T.pak --json"] },
   list: { usage: "list <PAK> [--filter PATTERN] [--long] [--sort name|size] [--json]", examples: ["list T.pak --long", "list T.pak --filter *.txt --sort size"] },
   "loc dump": { usage: "loc dump <FILE> [--entry ENTRY] [--format csv|tsv|json] [-o FILE] [--overwrite] [--bom]", examples: ["loc dump Strings.bin --format csv -o strings.csv"] },

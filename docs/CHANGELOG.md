@@ -5,6 +5,18 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.135
+
+- Fixed (CI): clippy `chunks_exact_to_as_chunks` in `hexlab` (newer Rust); the header words use `as_chunks`.
+- Fixed (HEX): in "Viewer only" mode the HEX workspace was an empty pane, because the rule that hides everything but pictures in that mode also hid it (this was the cause of "the HEX button does nothing" on 0.1.132). The rule now keeps the workspace; `scripts/ci/zen-rule.test.mjs` guards it.
+- Fixed (HEX layout): the side tabs shrink to fit instead of being cut off ("Analysis"); Preview and HEX have the same width; buttons, selects and fields of the toolbar have the same height.
+- Changed (HEX, Analysis): the header is recognised in more detail: PE executables (EXE/DLL, CPU), RIFF subtypes (WAV, WebP, AVI), icons and cursors with the image count, BMP, TIFF, MP3, FLAC, Matroska, MP4, RAR, Zstandard, BZip2, XML, SVG, HTML, scripts, plain text and the Allods `.bsb` wrapper (size prefix + FSB5). A JPEG start inside other data is reported only when a real first segment follows (audio data no longer shows "JPEG image"). Short chance strings of binary data (audio read as UTF-16) are dropped.
+- Added (HEX, Analysis): "What the viewer recognised": the kind the viewer assigns and, parsed with its own readers, the facts of an Allods model (vertices, triangles, stride, skeleton block), texture (DDS size, mip levels and format, or the `.bin` container), skeletal animation (frames, fps, tracks), FMOD sound bank (streams, version, first stream) and resource database. Resources over 16 MiB are judged by name and first bytes only.
+- Added (text previews): a find field above every text (text files, `game.version`, the source of an SVG): matches are highlighted, Enter / Shift+Enter step through them, Escape clears. Ctrl+F goes to this field while a text is on screen, otherwise to the file search as before.
+- Added (CLI): `adv manifest create <DIR> -o FILE` and `adv manifest check <DIR> FILE` (size and SHA-256 of every file; exit 1 on a difference); `adv doctor --manifest FILE` adds a `manifest` check; `adv hex sum --compare OTHER` compares all checksums of two files. A loose file is always streamed.
+- Plan: SPRINT-HEX.md stage 2 is Partial (CLI and diagnostics done; the checksums panel in HEX and the checksums in the compare window follow).
+- Not verified: `adv-desktop` (cannot be built in the development environment), the look and the Ctrl+F in the real window. Checked in Chromium: the workspace in viewer-only mode, the side tabs and the toolbar.
+
 ## 0.1.134
 
 - Changed (HEX, Analysis tab): the analysis (signature, entropy, byte classes, entropy per KiB, strings, markers inside the sample, header words, frequent bytes) is now computed only in Rust (`adv_core::hexlab::analyze`, `Session::analyze_binary`, Tauri command `hex_analysis`); the interface only draws the result. The TypeScript copy of the analysis was removed. The interface still computes, for drawing, the colour class of a byte and the inspector values of the selected bytes.

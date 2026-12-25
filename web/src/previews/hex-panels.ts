@@ -209,6 +209,7 @@ export function analysisPanel(env: PanelEnv): { el: HTMLElement; load(): void } 
 
     body.replaceChildren(
       stats,
+      h("section", {}, h("h4", { text: tr("hexNotes") }), ...a.notes.map((n) => h("p", { class: "hx-note", text: n }))),
       h("section", {}, h("h4", { text: tr("hexClassesTitle") }), bar, legend),
       h("section", {}, h("h4", { text: tr("hexEntropyMap") }), map),
       list("hexExtractedStrings", a.strings.map((s) => [`${hexOf(s.offset)}  ${s.encoding}  ${s.text}`, s.offset]), "hexNoStrings"),

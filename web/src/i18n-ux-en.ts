@@ -23,4 +23,8 @@ export const uxEn = {
   diffPosition: "Difference {{n}} of {{total}}",
   diffNoDifference: "No differences.",
   keyHex: "Switch between the preview and the HEX view",
+  findInText: "Find in text",
+  findNone: "No matches",
+  findPrev: "Previous match",
+  findNext: "Next match",
 };

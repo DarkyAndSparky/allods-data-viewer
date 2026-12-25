@@ -97,6 +97,8 @@ export interface HexAnalysis {
   header_words: { offset: number; hex: string; u32_le: number; u32_be: number; ascii: string }[];
   /** The most frequent byte values as [value, count]. */
   common: [number, number][];
+  /** What the viewer's own parsers found (kind, model/texture/bank facts). */
+  notes: string[];
 }
 
 /** One bounded page from a binary pattern search. */

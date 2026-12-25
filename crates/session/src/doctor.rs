@@ -55,6 +55,12 @@ impl Check {
 /// single `.pak` — whatever the viewer itself opens.
 #[must_use]
 pub fn run(path: &Path) -> Vec<Check> {
+    run_with(path, None)
+}
+
+/// Like [`run`], and when `manifest` is given, also compares the folder with that checksum manifest
+/// (see [`crate::manifest`]); this reads every file, so it is opt-in.
+pub fn run_with(path: &Path, manifest: Option<&Path>) -> Vec<Check> {
     let mut out = Vec::new();
     match Session::open(path) {
         Err(e) => {
@@ -78,8 +84,42 @@ pub fn run(path: &Path) -> Vec<Check> {
             checks_game_version(&session, &mut out);
         }
     }
+    if let Some(m) = manifest {
+        checks_manifest(path, m, &mut out);
+    }
     checks_vgmstream(&mut out);
     out
+}
+
+fn checks_manifest(root: &Path, manifest: &Path, out: &mut Vec<Check>) {
+    let result = std::fs::read_to_string(manifest)
+        .map_err(|e| format!("{}: {e}", manifest.display()))
+        .and_then(|t| crate::manifest::parse(&t))
+        .and_then(|entries| crate::manifest::check(root, &entries));
+    out.push(match result {
+        Err(e) => Check::new("manifest", Status::Fail, e),
+        Ok(r) if r.is_ok() => Check::new(
+            "manifest",
+            Status::Ok,
+            format!("{} files match {}", r.ok, manifest.display()),
+        ),
+        Ok(r) => Check::new(
+            "manifest",
+            Status::Fail,
+            format!(
+                "{} changed, {} missing, {} not in the manifest (first: {})",
+                r.changed.len(),
+                r.missing.len(),
+                r.extra.len(),
+                r.changed
+                    .iter()
+                    .chain(&r.missing)
+                    .chain(&r.extra)
+                    .next()
+                    .map_or("-", String::as_str)
+            ),
+        ),
+    });
 }
 
 fn checks_paks(session: &Session, out: &mut Vec<Check>) {
