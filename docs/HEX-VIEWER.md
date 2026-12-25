@@ -170,3 +170,7 @@ preservation, validation, and atomic replacement.
   preview until the user activates `HEX`; the same button returns to the native preview.
 - The mode switch is in the central workspace rather than the information sidebar, so it remains
   available when the sidebar is collapsed or the application enters Focus/Zen mode.
+
+## Where the analysis runs
+
+Since 0.1.134 the Analysis tab shows the result of `adv_core::hexlab::analyze` (the same code as `adv hex` in the CLI), requested through the Tauri command `hex_analysis`. The interface does not analyse bytes itself.

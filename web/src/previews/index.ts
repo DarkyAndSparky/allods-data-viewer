@@ -104,7 +104,12 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
         title: ui.tr("hexOpenViewer"),
       },
     });
-    const modeBar = h("div", { class: "preview-modebar" }, hexModeButton);
+    const previewModeButton = h("button", {
+      class: "btn preview-plain-toggle active",
+      text: ui.tr("hexModePreview"),
+      attrs: { type: "button", "aria-pressed": "true", title: ui.tr("hexBackToPreview") },
+    });
+    const modeBar = h("div", { class: "preview-modebar", attrs: { role: "group" } }, previewModeButton, hexModeButton);
     const content = h("div", { class: "preview-content" }, body);
     const viewBody = h("div", { class: "view-body preview-workspace" }, modeBar, content);
 
@@ -116,6 +121,8 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       hexModeButton.classList.toggle("active", hexActive);
       hexModeButton.setAttribute("aria-pressed", String(hexActive));
       hexModeButton.title = ui.tr(hexActive ? "hexBackToPreview" : "hexOpenViewer");
+      previewModeButton.classList.toggle("active", !hexActive);
+      previewModeButton.setAttribute("aria-pressed", String(!hexActive));
     };
 
     const setHexMode = async (active: boolean): Promise<void> => {
@@ -130,11 +137,18 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
           ui.player?.dispose();
           ui.player = null;
         }
-        if (!hexHost && ui.api) {
-          hexHost = h("div", { class: "fill adv-hex-workspace" });
-          mountHexViewer(hexHost, path, ui.api, (key) => ui.tr(key));
+        if (!hexHost) {
+          const host = h("div", { class: "fill adv-hex-workspace" });
+          try {
+            if (!ui.api) throw new Error("backend is not available");
+            mountHexViewer(host, path, ui.api, (key) => ui.tr(key));
+          } catch (error) {
+            // Never leave the pane silently unchanged: show why the workspace could not start.
+            host.replaceChildren(h("div", { class: "hx-error", attrs: { role: "alert" } }, `${ui.tr("hexReadFailed")}: ${toAppError(error).detail}`));
+          }
+          hexHost = host;
         }
-        if (hexHost) content.replaceChildren(hexHost);
+        content.replaceChildren(hexHost);
         return;
       }
 
@@ -178,6 +192,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     };
 
     hexModeButton.addEventListener("click", () => void setHexMode(!hexActive));
+    previewModeButton.addEventListener("click", () => void (hexActive && setHexMode(false)));
     ui.view.replaceChildren(
       crumbs(ui, path, false),
       h("div", { class: "view-split" }, viewBody, info, handle),

@@ -4,7 +4,7 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "info", "list", "loc dump", "pack",
+  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex find", "hex histogram", "hex inspect", "hex sigs", "hex strings", "hex sum", "info", "list", "loc dump", "pack",
   "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
 ] as const;
 
@@ -31,6 +31,16 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "geom glb": { usage: "geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin] [--overwrite]", examples: ["geom glb Wolf.bin -o Wolf.glb --anim Run.bin"] },
   "geom info": { usage: "geom info <FILE> [--stride N]", examples: ["geom info Wolf.bin"] },
   "geom obj": { usage: "geom obj <FILE> -o <OUT.obj> [--stride N] [--overwrite]", examples: ["geom obj Wolf.bin -o Wolf.obj"] },
+  "hex diff": { usage: "hex diff <A> <B> [--entry-a ENTRY] [--entry-b ENTRY] [--max-size N] [--limit N] [--json]", examples: ["hex diff old.bin new.bin"] },
+  "hex dump": { usage: "hex dump <FILE> [--width N] [--json]", examples: ["hex dump Model.bin --offset 0x100 --length 64"] },
+  "hex entropy": { usage: "hex entropy <FILE> [--block N] [--max-blocks N] [--json]", examples: ["hex entropy Sounds.bev --block 4096"] },
+  "hex extract": { usage: "hex extract <FILE> -o <OUTPUT> [--overwrite]", examples: ["hex extract pack.bin --offset 0x40 --length 256 -o part.bin"] },
+  "hex find": { usage: "hex find <FILE> <PATTERN> [--text ENCODING] [--limit N] [--json]", examples: ["hex find Model.bin \"DE AD ?? EF\"", "hex find Model.bin Wolf --text utf16le"] },
+  "hex histogram": { usage: "hex histogram <FILE> [--top N] [--json]", examples: ["hex histogram Model.bin --top 8"] },
+  "hex inspect": { usage: "hex inspect <FILE> [--at OFFSET] [--json]", examples: ["hex inspect Model.bin --at 0x10"] },
+  "hex sigs": { usage: "hex sigs <FILE> [--limit N] [--json]", examples: ["hex sigs Blob.bin"] },
+  "hex strings": { usage: "hex strings <FILE> [--min N] [--utf16] [--limit N] [--json]", examples: ["hex strings Model.bin --min 6 --utf16"] },
+  "hex sum": { usage: "hex sum <FILE> [--json]", examples: ["hex sum Model.bin"] },
   info: { usage: "info <PAK> [--json]", examples: ["info T.pak", "info T.pak --json"] },
   list: { usage: "list <PAK> [--filter PATTERN] [--long] [--sort name|size] [--json]", examples: ["list T.pak --long", "list T.pak --filter *.txt --sort size"] },
   "loc dump": { usage: "loc dump <FILE> [--entry ENTRY] [--format csv|tsv|json] [-o FILE] [--overwrite] [--bom]", examples: ["loc dump Strings.bin --format csv -o strings.csv"] },

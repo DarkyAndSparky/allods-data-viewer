@@ -9,6 +9,7 @@ Documents are English. Frozen history and a few translations are exceptions, lis
 | [CHANGELOG.md](CHANGELOG.md) | the only history of versions, with what was and was not verified | history |
 | [adr/README.md](adr/README.md) | decision log (the ADR files are in the same folder) | decisions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | crates, stack, core rules | design |
+| [SPRINT-HEX.md](SPRINT-HEX.md) | the HEX / checksums / byte-tools mini-sprint: stages and status | plan |
 | [HEX-VIEWER.md](HEX-VIEWER.md) | read-only Binary Workbench: paging, byte search, bounded reads, and heuristic structure analysis | reference |
 | [CLI.md](CLI.md) | the `adv` command line: every command, input, output, flags, exit codes | reference |
 | [guide/](guide/) | [install.md](guide/install.md) (install and build), [interface.md](guide/interface.md) (the window), [verify-a-build.md](guide/verify-a-build.md) (checks on your machine), [samples.md](guide/samples.md) (which samples are needed) | how-to |

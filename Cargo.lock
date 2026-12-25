@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "adv-cli"
-version = "0.1.132"
+version = "0.1.134"
 dependencies = [
  "adv-core",
  "adv-session",
@@ -23,14 +23,16 @@ dependencies = [
 
 [[package]]
 name = "adv-core"
-version = "0.1.132"
+version = "0.1.134"
 dependencies = [
  "flate2",
  "lzma-rust2",
+ "md-5",
  "proptest",
  "rusty_mp3",
  "serde_json",
  "sevenz-rust2",
+ "sha2",
  "symphonia-bundle-mp3",
  "symphonia-core",
  "tempfile",
@@ -40,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "adv-desktop"
-version = "0.1.132"
+version = "0.1.134"
 dependencies = [
  "adv-cli",
  "adv-core",
@@ -53,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "adv-session"
-version = "0.1.132"
+version = "0.1.134"
 dependencies = [
  "adv-core",
  "flate2",
@@ -1860,6 +1862,16 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest",
 ]
 
 [[package]]

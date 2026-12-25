@@ -140,6 +140,54 @@ T.pak!Bin/pack.rus.loc  1       UI/Button.Ok.txt        OK
 ```
 By default the query is looked for in the texts; with `--keys` in the keys. The same word can match one and not the other.
 
+## Bytes
+
+`adv hex` works on the bytes of any loose file or `.pak` entry and never writes to its input. Every command takes
+`<FILE> [--entry ENTRY] [--offset N] [--length N] [--max-size N]`: with `--entry` the decoded bytes of that entry of a pak,
+otherwise the file; `--offset` and `--length` cut a window (decimal or `0x` hexadecimal; the rest of the data when `--length` is
+absent, an offset past the end gives an empty window). A loose file is read only in the window; a window over `--max-size`
+(default 256 MiB) is refused with the fix. Offsets are always absolute. `--json` (where listed) prints one document with `"schema": 1`.
+The analysis is the same code as the Hex workspace of the desktop app (`adv_core::hexlab`); entropy, signatures and strings are
+hints, not a parse (see [HEX-VIEWER.md](HEX-VIEWER.md)).
+
+### `adv hex dump <FILE> [--width N] [--json]`
+A classic hex dump: offset, bytes in groups of eight, `|text|`. Without `--length` the window is 256 bytes. `--width` 1 to 64 (16).
+**Exit:** 0.
+
+### `adv hex find <FILE> <PATTERN> [--text ENCODING] [--limit N] [--json]`
+Finds a byte pattern: hex digits with or without spaces, `??` for any byte (`DE AD ?? EF`); with `--text ascii|utf8|utf16le|utf16be` the pattern
+is a text and is searched in that encoding. Patterns are at most 256 bytes after encoding; overlapping matches are all reported. **Output:**
+`0xOFFSET  decimal  bytes  |text|` per match and `N match(es)`; `--limit` (100) stops early and says so. **Exit:** 0, 1 when nothing matched.
+
+### `adv hex strings <FILE> [--min N] [--utf16] [--limit N] [--json]`
+Printable ASCII strings of at least `--min` characters (4); with `--utf16` also UTF-16LE/BE strings (the little-endian reading wins when
+both fit the same text). Output: offset, encoding, text. **Exit:** 0.
+
+### `adv hex entropy <FILE> [--block N] [--max-blocks N] [--json]`
+Shannon entropy of the window (bits per byte, 0 to 8, with a one-phrase hint) and of every block (default 4096 bytes; the block grows
+when more than `--max-blocks` (256) would be needed, so the whole window is covered). Text output draws a bar per block. **Exit:** 0.
+
+### `adv hex histogram <FILE> [--top N] [--json]`
+The byte classes (null, whitespace, printable, control, high) with counts and shares, and the `--top` (16) most common byte values. **Exit:** 0.
+
+### `adv hex sigs <FILE> [--limit N] [--json]`
+Names the signature at the start (PNG, DDS, ZIP, FSB, RIFF, zlib, BOMs and others) and lists the signatures of four or more bytes found
+inside the window, in offset order (`--limit` 200). A signature proves nothing about the rest of the data. **Exit:** 0.
+
+### `adv hex inspect <FILE> [--at OFFSET] [--json]`
+The data inspector: u8, i8, u16, i16, u32, i32, u64, i64, f32 and f64 starting at `--at` (the window start when absent), little- and big-endian.
+A value that does not fit before the end of the window is `-`. An `--at` outside the window is an error. **Exit:** 0.
+
+### `adv hex sum <FILE> [--json]`
+CRC-32 (the checksum of `.pak` entries and ZIP), Adler-32 (the end of a zlib stream), MD5 and SHA-256 of the window. A loose file is read in pieces, so a whole pack or client file of any size can be checked against a published sum (`adv hex sum Data.pak`); `--max-size` applies only to archive entries. **Exit:** 0.
+
+### `adv hex extract <FILE> -o <OUTPUT> [--overwrite]`
+Writes the window to a new file: cuts a byte range out of a file or a pak entry. An existing output is refused without `--overwrite`. **Exit:** 0.
+
+### `adv hex diff <A> <B> [--entry-a ENTRY] [--entry-b ENTRY] [--max-size N] [--limit N] [--json]`
+Compares two inputs byte by byte and lists the runs that differ (offset, length, the first eight bytes of each side); a difference in length is a
+final run. `--limit` (100) stops early and says so. **Exit:** 0 when equal, 1 when they differ.
+
 ## Localization
 
 ### `adv loc dump <FILE> [--entry ENTRY] [--format csv|tsv|json] [-o FILE] [--overwrite] [--bom]`

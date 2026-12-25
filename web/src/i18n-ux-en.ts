@@ -22,4 +22,5 @@ export const uxEn = {
   diffNext: "Next difference (F3)",
   diffPosition: "Difference {{n}} of {{total}}",
   diffNoDifference: "No differences.",
+  keyHex: "Switch between the preview and the HEX view",
 };

@@ -15,6 +15,9 @@ use adv_core::texture::{Dxt, Level, decode_dxt, level_dims, read_levels, write_d
 use adv_core::xdb::TextureDesc;
 use adv_core::{Entry, Layer, Limits, PakArchive};
 use clap::{Parser, Subcommand};
+
+mod hex;
+pub use hex::HexCommand;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -176,6 +179,12 @@ pub enum Command {
     Tex {
         #[command(subcommand)]
         command: TexCommand,
+    },
+    /// Byte-level tools for any file or archive entry: dump, find, strings, entropy, signatures,
+    /// the data inspector, checksums, cut a range out and compare two inputs.
+    Hex {
+        #[command(subcommand)]
+        command: HexCommand,
     },
     /// Work with `.loc` localization files.
     Loc {
@@ -2940,6 +2949,7 @@ missing samples:",
             say!(out, "Verified: {ok}, problems: {bad}");
             Ok(u8::from(bad > 0))
         }
+        Command::Hex { command } => hex::run_hex(command, out),
         Command::Loc {
             command:
                 LocCommand::Dump {

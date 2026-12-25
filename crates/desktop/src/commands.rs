@@ -128,6 +128,120 @@ pub struct VideoInfoDto {
     pub frame_bytes: usize,
 }
 
+/// The heuristic overview of the start of a resource (computed by `adv_core::hexlab`).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexAnalysisDto {
+    /// Bytes analysed.
+    pub sample_bytes: usize,
+    /// Size of the whole resource.
+    pub total_size: u64,
+    /// Header signature name.
+    pub signature: String,
+    /// Shannon entropy in bits per byte.
+    pub entropy: f64,
+    /// Share of printable bytes, percent.
+    pub printable_percent: f64,
+    /// Share of zero bytes, percent.
+    pub zero_percent: f64,
+    /// Bytes per class: zero, whitespace, printable, control, high.
+    pub classes: [u64; 5],
+    /// Entropy of each 1 KiB block.
+    pub blocks: Vec<f64>,
+    /// Printable strings.
+    pub strings: Vec<HexStringDto>,
+    /// Known signatures found after the first byte.
+    pub markers: Vec<HexMarkerDto>,
+    /// The first 64 bytes as 32-bit words.
+    pub header_words: Vec<HexWordDto>,
+    /// The most frequent byte values: (value, count).
+    pub common: Vec<(u8, u64)>,
+}
+
+/// A printable string of an analysis.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexStringDto {
+    /// Offset in the resource.
+    pub offset: usize,
+    /// ASCII, UTF-16LE or UTF-16BE.
+    pub encoding: String,
+    /// The text.
+    pub text: String,
+}
+
+/// A signature found inside a sample.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexMarkerDto {
+    /// Offset in the resource.
+    pub offset: usize,
+    /// Signature name.
+    pub name: String,
+}
+
+/// One 32-bit header word.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexWordDto {
+    /// Offset in the resource.
+    pub offset: usize,
+    /// The bytes as `AA BB CC DD`.
+    pub hex: String,
+    /// Little-endian value.
+    pub u32_le: u32,
+    /// Big-endian value.
+    pub u32_be: u32,
+    /// The bytes as text.
+    pub ascii: String,
+}
+
+impl From<adv_core::hexlab::Analysis> for HexAnalysisDto {
+    fn from(a: adv_core::hexlab::Analysis) -> Self {
+        Self {
+            sample_bytes: a.sample_bytes,
+            total_size: a.total_size,
+            signature: a.signature,
+            entropy: a.entropy,
+            printable_percent: a.printable_percent,
+            zero_percent: a.zero_percent,
+            classes: [
+                a.classes.null,
+                a.classes.whitespace,
+                a.classes.printable,
+                a.classes.control,
+                a.classes.high,
+            ],
+            blocks: a.blocks,
+            strings: a
+                .strings
+                .into_iter()
+                .map(|f| HexStringDto {
+                    offset: f.offset,
+                    encoding: f.encoding.to_string(),
+                    text: f.text,
+                })
+                .collect(),
+            markers: a
+                .markers
+                .into_iter()
+                .map(|m| HexMarkerDto {
+                    offset: m.offset,
+                    name: m.name.to_string(),
+                })
+                .collect(),
+            header_words: a
+                .header_words
+                .into_iter()
+                .map(|w| HexWordDto {
+                    offset: w.offset,
+                    hex: w.hex,
+                    u32_le: w.u32_le,
+                    u32_be: w.u32_be,
+                    ascii: w.ascii,
+                })
+                .collect(),
+            common: a.common,
+        }
+    }
+}
+
 /// A bounded raw byte window for the Hex Viewer.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct BinaryWindowDto {
@@ -803,6 +917,22 @@ async fn read_binary_window(
     .await
 }
 
+/// The heuristic overview of the start of a resource; the analysis is `adv_core::hexlab::analyze`.
+#[tauri::command]
+async fn hex_analysis(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<HexAnalysisDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        s.analyze_binary(&path)
+            .map(HexAnalysisDto::from)
+            .map_err(AppError::from)
+    })
+    .await
+}
+
 /// Searches a binary resource by an exact/masked byte pattern. A zero mask byte is a wildcard.
 #[tauri::command]
 async fn search_binary(
@@ -1462,6 +1592,7 @@ pub fn run() {
             preview,
             read_binary_window,
             search_binary,
+            hex_analysis,
             get_image,
             get_mesh,
             get_clips,

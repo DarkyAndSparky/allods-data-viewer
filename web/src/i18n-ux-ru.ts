@@ -22,4 +22,5 @@ export const uxRu = {
   diffNext: "Следующее различие (F3)",
   diffPosition: "Различие {{n}} из {{total}}",
   diffNoDifference: "Различий нет.",
+  keyHex: "Переключить просмотр и HEX",
 };

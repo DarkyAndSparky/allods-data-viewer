@@ -80,6 +80,25 @@ export interface BinaryWindow {
   bytes: number[];
 }
 
+/** The heuristic overview of the start of a resource, computed in Rust (`adv_core::hexlab::analyze`). */
+export interface HexAnalysis {
+  sample_bytes: number;
+  total_size: number;
+  signature: string;
+  entropy: number;
+  printable_percent: number;
+  zero_percent: number;
+  /** Bytes per class: zero, whitespace, printable, control, high. */
+  classes: [number, number, number, number, number];
+  /** Entropy of each 1 KiB block, in bits per byte. */
+  blocks: number[];
+  strings: { offset: number; encoding: string; text: string }[];
+  markers: { offset: number; name: string }[];
+  header_words: { offset: number; hex: string; u32_le: number; u32_be: number; ascii: string }[];
+  /** The most frequent byte values as [value, count]. */
+  common: [number, number][];
+}
+
 /** One bounded page from a binary pattern search. */
 export interface BinarySearchResult {
   matches: number[];
@@ -305,6 +324,7 @@ export function makeApi(invoke: Invoke) {
       invoke<Preview>("preview", { path, textureIndex: textureIndex ?? null }),
     readBinaryWindow: (path: string, offset = 0, length = 4096) =>
       invoke<BinaryWindow>("read_binary_window", { path, offset, length }),
+    hexAnalysis: (path: string) => invoke<HexAnalysis>("hex_analysis", { path }),
     searchBinary: (path: string, pattern: number[], mask: number[], offset = 0, limit = 100) =>
       invoke<BinarySearchResult>("search_binary", { path, pattern, mask, offset, limit }),
     image: (path: string, textureIndex?: number) =>

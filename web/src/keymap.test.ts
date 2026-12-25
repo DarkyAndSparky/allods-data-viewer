@@ -85,3 +85,10 @@ describe("the keyboard help follows the settings", () => {
     expect(rows.some((r) => r.startsWith("Ctrl+P"))).toBe(false);
   });
 });
+
+describe("the HEX key", () => {
+  it("is an action with the default H, which is not used while typing", () => {
+    expect(ACTIONS.find((a) => a.id === "hex")?.defaults).toEqual(["H"]);
+    expect(worksWhileTyping("H")).toBe(false);
+  });
+});

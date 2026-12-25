@@ -5,6 +5,21 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.134
+
+- Changed (HEX, Analysis tab): the analysis (signature, entropy, byte classes, entropy per KiB, strings, markers inside the sample, header words, frequent bytes) is now computed only in Rust (`adv_core::hexlab::analyze`, `Session::analyze_binary`, Tauri command `hex_analysis`); the interface only draws the result. The TypeScript copy of the analysis was removed. The interface still computes, for drawing, the colour class of a byte and the inspector values of the selected bytes.
+- Added (plan): [SPRINT-HEX.md](SPRINT-HEX.md), the mini-sprint of nine stages (checksums in the interface and the manifest, marks, templates, regular expressions and carving, byte bitmap, HEX compare, editing a copy, folder compare by checksums).
+- Not verified: the `hex_analysis` command in `adv-desktop` (it cannot be built in the development environment; the code it calls has tests).
+
+## 0.1.133
+
+- Added (CLI): `adv hex` works on bytes of a loose file or an archive entry (`--entry`, `--offset`, `--length`): `dump`, `find` (hex with `??` wildcards or text in ASCII/UTF-8/UTF-16), `strings`, `entropy`, `histogram`, `sigs`, `inspect`, `sum` (CRC-32, Adler-32, MD5, SHA-256; a loose file is streamed in 1 MiB pieces, so whole packs and client files of any size can be checked), `extract`, `diff`. `--json` output has `"schema": 1`. The analysis lives in `adv-core` (`hexlab`), documented in docs/CLI.md and listed in the console help.
+- Changed (HEX workspace): rebuilt. One toolbar row (page navigation, page size, offset, bytes per row 8/16/24/32, colours, copy as hex/text/C array/dump, reload); the offset column sits next to the bytes; bytes are coloured by class (zero, whitespace, printable, control, high); mouse and keyboard selection of a range (Shift+arrows, Ctrl+A, Ctrl+C); side tabs Inspector (little- and big-endian side by side), Search and Analysis (byte classes, entropy per KiB with jump, signatures, strings). Rows are still drawn only while visible; one read is at most 64 KiB; the Analysis tab reads its 64 KiB only when opened.
+- Changed (preview switch): "Preview | HEX" instead of the single HEX button. If the workspace cannot start or a read fails, the error is shown in the pane with a Retry button instead of an empty area.
+- Added (keys): the action "Switch between the preview and the HEX view", default `H`, remappable in the settings.
+- Added (dependencies): `sha2` 0.11.3 (published 2026-11-30) and `md-5` 0.11.0 (published 2026-03-27), both MIT OR Apache-2.0, used only by `adv hex sum`.
+- Not verified: the desktop build (`adv-desktop`) and the look in the real window; the HEX button report on 0.1.132 could not be reproduced here.
+
 ## 0.1.132
 
 - Added (keys): the keys of 14 actions (search, path box, open folder, quick open, Two clients, previous/next file, reload, play, mute, interface bigger/smaller/normal, help) can be changed in the settings ("Keyboard shortcuts"): Set (press the new keys), Add (up to three per action), Default, Reset all keys. A key that is reserved (arrows, Esc, F11, Alt+arrows, Enter, Tab, Backspace) or used by another action is refused with a message naming the action. The choice is kept in `adv.keys`.

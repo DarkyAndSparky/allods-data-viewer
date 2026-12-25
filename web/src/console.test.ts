@@ -31,7 +31,7 @@ describe("the command list", () => {
     const names = new Set<string>();
     for (const m of doc.matchAll(/^#{2,3} `adv ([a-z-]+(?: [a-z-]+)?)/gm)) {
       const words = (m[1] ?? "").split(" ");
-      const two = ["audio", "db", "loc", "tex", "geom"].includes(words[0] ?? "");
+      const two = ["audio", "db", "loc", "tex", "geom", "hex"].includes(words[0] ?? "");
       names.add(two ? words.join(" ") : (words[0] ?? ""));
     }
     for (const n of names) expect(ADV_COMMANDS as readonly string[], n).toContain(n);

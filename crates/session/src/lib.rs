@@ -991,6 +991,18 @@ impl Session {
         }
     }
 
+    /// The heuristic overview (signature, entropy, byte classes, strings, markers) of the first
+    /// [`BINARY_PREVIEW_SAMPLE_BYTES`] of a resource. The analysis itself lives in
+    /// [`adv_core::hexlab::analyze`]; the interface only shows its result.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Session::read_window`].
+    pub fn analyze_binary(&self, vpath: &str) -> Result<adv_core::hexlab::Analysis, SessionError> {
+        let w = self.read_window(vpath, 0, BINARY_PREVIEW_SAMPLE_BYTES)?;
+        Ok(adv_core::hexlab::analyze(&w.bytes, w.total_size))
+    }
+
     /// Searches decoded bytes without loading a loose filesystem resource into memory.
     /// `mask` uses 0xff for an exact byte and 0x00 for a wildcard byte.
     ///
@@ -2613,6 +2625,19 @@ mod tests {
         assert_eq!(end.offset, 64);
         assert_eq!(end.total_size, 64);
         assert!(end.bytes.is_empty());
+    }
+
+    #[test]
+    fn binary_analysis_covers_the_start_of_a_loose_file() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut bytes = b"DDS texture header".to_vec();
+        bytes.resize(200_000, 0);
+        std::fs::write(dir.path().join("t.bin"), &bytes).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let a = session.analyze_binary("t.bin").expect("analysis");
+        assert_eq!(a.signature, "DDS texture");
+        assert_eq!(a.total_size, 200_000);
+        assert_eq!(a.sample_bytes, BINARY_PREVIEW_SAMPLE_BYTES);
     }
 
     #[test]

@@ -199,6 +199,12 @@ function runAction(id: ActionId, ui: ShortcutUi, focus: (selector: string) => vo
     case "zoomIn": return done(), stepZoom(1), true;
     case "zoomOut": return done(), stepZoom(-1), true;
     case "zoomReset": return done(), stepZoom(0), true;
+    case "hex": {
+      const toggle = document.querySelector<HTMLButtonElement>(".preview-hex-toggle");
+      if (!toggle) return false;
+      toggle.click();
+      return done();
+    }
     case "play": return togglePlay(ui) ? done() : false;
     case "mute": return toggleMute(ui) ? done() : false;
     case "prevFile":

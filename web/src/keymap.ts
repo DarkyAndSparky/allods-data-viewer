@@ -4,7 +4,7 @@ import { save, saved } from "./state";
 /** The actions whose keys can be changed in the settings. */
 export type ActionId =
   | "help" | "search" | "path" | "openFolder" | "quickOpen" | "paneB" | "prevFile" | "nextFile"
-  | "reload" | "play" | "mute" | "zoomIn" | "zoomOut" | "zoomReset";
+  | "reload" | "hex" | "play" | "mute" | "zoomIn" | "zoomOut" | "zoomReset";
 
 /** One remappable action: what it does (i18n key) and the keys it has out of the box. */
 export interface Action {
@@ -23,6 +23,7 @@ export const ACTIONS: Action[] = [
   { id: "prevFile", label: "keyPrevFile", defaults: ["["] },
   { id: "nextFile", label: "keyNextFile", defaults: ["]"] },
   { id: "reload", label: "keyReload", defaults: ["F5"] },
+  { id: "hex", label: "keyHex", defaults: ["H"] },
   { id: "play", label: "keyPlay", defaults: ["Space"] },
   { id: "mute", label: "keyMute", defaults: ["M"] },
   { id: "zoomIn", label: "keyZoomIn", defaults: ["Ctrl+=", "Ctrl++"] },

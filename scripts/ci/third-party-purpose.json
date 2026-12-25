@@ -7,6 +7,14 @@
     "ru": "Чтение архивов .7z",
     "en": "Reading .7z archives"
   },
+  "rust:sha2": {
+    "ru": "SHA-256 для adv hex sum",
+    "en": "SHA-256 for adv hex sum"
+  },
+  "rust:md-5": {
+    "ru": "MD5 для adv hex sum (отпечаток для сравнения файлов)",
+    "en": "MD5 for adv hex sum (a fingerprint for comparing files)"
+  },
   "rust:flate2": {
     "ru": "Распаковка zlib/deflate: паки, .bsb, текстуры",
     "en": "zlib/deflate decompression: packs, .bsb, textures"
