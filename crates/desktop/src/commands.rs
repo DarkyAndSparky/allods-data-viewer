@@ -993,6 +993,36 @@ fn hex_templates() -> Vec<HexTemplateInfoDto> {
         .collect()
 }
 
+/// A built-in template that fits a resource.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexSuggestionDto {
+    pub name: String,
+    pub title: String,
+    pub why: String,
+}
+
+/// The built-in templates whose rules fit a resource, best first.
+#[tauri::command]
+async fn hex_template_suggest(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Vec<HexSuggestionDto>, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        Ok(s.hex_template_suggest(&path)
+            .map_err(AppError::from)?
+            .into_iter()
+            .map(|x| HexSuggestionDto {
+                name: x.name,
+                title: x.title,
+                why: x.why,
+            })
+            .collect())
+    })
+    .await
+}
+
 /// Lays a JSON data template over the first bytes of a resource (see `adv_session::hextemplate`).
 #[tauri::command]
 async fn hex_template(
@@ -1088,6 +1118,52 @@ async fn search_binary(
             scanned_bytes: result.scanned_bytes,
             complete: result.complete,
             total_size: result.total_size,
+        })
+    })
+    .await
+}
+
+/// One page of the differing byte runs of a resource on two clients.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexDiffDto {
+    /// `[offset, length]` of each run.
+    pub runs: Vec<(u64, u64)>,
+    pub next_offset: u64,
+    pub complete: bool,
+    pub a_size: u64,
+    pub b_size: u64,
+}
+
+/// Compares `path` on this pane's client with `other_path` on `other_side` (default `"b"`), byte by
+/// byte, in Rust (see `adv_session::compare::hex_diff`).
+#[tauri::command]
+async fn hex_diff(
+    state: State<'_, AppState>,
+    path: String,
+    other_path: String,
+    offset: u64,
+    limit: Option<usize>,
+    side: Option<String>,
+    other_side: Option<String>,
+) -> Result<HexDiffDto, AppError> {
+    let a = state.session(side.as_deref())?;
+    let b = state.session(Some(other_side.as_deref().unwrap_or("b")))?;
+    blocking(move || {
+        let d = adv_session::compare::hex_diff(
+            &a,
+            &b,
+            &path,
+            &other_path,
+            offset,
+            limit.unwrap_or(2000),
+        )
+        .map_err(AppError::from)?;
+        Ok(HexDiffDto {
+            runs: d.runs,
+            next_offset: d.next_offset,
+            complete: d.complete,
+            a_size: d.a_size,
+            b_size: d.b_size,
         })
     })
     .await
@@ -1763,10 +1839,12 @@ pub fn run() {
             read_binary_window,
             search_binary,
             search_regex,
+            hex_diff,
             hex_analysis,
             hex_sums,
             hex_template,
             hex_templates,
+            hex_template_suggest,
             get_image,
             get_mesh,
             get_clips,

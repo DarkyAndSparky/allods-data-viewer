@@ -1,5 +1,7 @@
 {
   "name": "Profiles/game.version header (ver4, ver5)",
+  "doc": "game-version.md",
+  "match": {"names": ["game.version"], "priority": 30},
   "endian": "little",
   "fields": [
     { "name": "rest_size_unknown", "type": "u32" },

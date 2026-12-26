@@ -186,8 +186,9 @@ pub enum HexCommand {
         /// The template file (JSON).
         #[arg(short, long, conflicts_with = "builtin")]
         template: Option<PathBuf>,
-        /// A built-in template for a documented format: `blobs`, `geometry`, `texture`,
-        /// `game-version`, `example`.
+        /// A built-in template for a documented format (`blobs`, `geometry`, `texture`,
+        /// `game-version`, `example`, ...). With neither `-t` nor `--builtin` the built-in rules
+        /// pick the template that fits the bytes.
         #[arg(short, long)]
         builtin: Option<String>,
         /// Print one JSON document.
@@ -758,24 +759,6 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
             builtin,
             json,
         } => {
-            let text = match (&template, &builtin) {
-                (Some(path), _) => {
-                    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
-                }
-                (None, Some(name)) => adv_session::hextemplate::builtin(name)
-                    .ok_or_else(|| {
-                        let names: Vec<&str> = adv_session::hextemplate::BUILTIN
-                            .iter()
-                            .map(|b| b.0)
-                            .collect();
-                        format!(
-                            "no built-in template {name:?}; the names are {}",
-                            names.join(", ")
-                        )
-                    })?
-                    .to_owned(),
-                (None, None) => return Err("give a template: -t FILE or --builtin NAME".to_owned()),
-            };
             let mut w = load(&source, None)?;
             // A zlib stream (most game resources) is laid out after inflating, as in the viewer.
             let mut inflated = false;
@@ -787,6 +770,45 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
                 w.bytes = data;
                 inflated = true;
             }
+            let names = || -> String {
+                let all: Vec<&str> = adv_session::hextemplate::BUILTIN
+                    .iter()
+                    .map(|b| b.0)
+                    .collect();
+                all.join(", ")
+            };
+            let text = match (&template, &builtin) {
+                (Some(path), _) => {
+                    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
+                }
+                (None, Some(name)) => adv_session::hextemplate::builtin(name)
+                    .ok_or_else(|| {
+                        format!("no built-in template {name:?}; the names are {}", names())
+                    })?
+                    .to_owned(),
+                (None, None) => {
+                    // no template named: the one the built-in rules pick for these bytes
+                    let file_name = source
+                        .file
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("");
+                    let found = adv_session::hextemplate::suggest(&w.bytes, inflated, file_name);
+                    let Some(best) = found.first() else {
+                        return Err(format!(
+                            "no built-in template fits; give -t FILE or --builtin NAME ({})",
+                            names()
+                        ));
+                    };
+                    if !json {
+                        writeln!(out, "# template {}: {}", best.name, best.why)
+                            .map_err(|e| e.to_string())?;
+                    }
+                    adv_session::hextemplate::builtin(&best.name)
+                        .unwrap_or_default()
+                        .to_owned()
+                }
+            };
             let l = adv_session::hextemplate::apply(&text, &w.bytes)?;
             let shift = |o: u64| o + w.base;
             if json {

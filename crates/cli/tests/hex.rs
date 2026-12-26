@@ -260,7 +260,14 @@ fn template_names_the_fields_of_a_file() {
                 .any(|f| f["path"] == "mips[1].pixels" && f["len"] == 16)
         );
         assert!(adv(&["hex", "template", d, "--builtin", "nope"]).0.is_err());
-        assert!(adv(&["hex", "template", d]).0.is_err());
+        // `d` is plain data no rule fits; the texture picks itself by its bytes
+        let msg = adv(&["hex", "template", d])
+            .0
+            .expect_err("no template fits");
+        assert!(msg.contains("no built-in template fits"), "{msg}");
+        let auto = ok(&["hex", "template", tex.to_str().expect("utf8")]);
+        assert!(auto.contains("# template texture"), "{auto}");
+        assert!(auto.contains("mips[1].pixels"), "{auto}");
     }
     // a broken template is an error, not an exit code
     std::fs::write(&tpl, "{").expect("write");

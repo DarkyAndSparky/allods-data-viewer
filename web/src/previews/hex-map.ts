@@ -45,6 +45,26 @@ export function mapPanel(env: MapEnv): HTMLElement {
       }
     })
     .catch(() => undefined);
+  // Templates whose rules (magic bytes, file name, exact fit) match this file, found in Rust.
+  const suggested = h("div", { class: "hx-search-bar" });
+  suggested.hidden = true;
+  Promise.all([Promise.resolve().then(() => env.api.hexTemplates()), Promise.resolve().then(() => env.api.hexTemplateSuggest(env.path))])
+    .then(([all, fits]) => {
+      if (fits.length === 0) return;
+      suggested.append(h("span", { class: "muted", text: `${tr("hexMapSuggested")}:` }));
+      for (const f of fits) {
+        const text = all.find((x) => x.name === f.name)?.text;
+        if (text === undefined) continue;
+        const b = h("button", { class: "btn", text: f.name, attrs: { type: "button", title: `${f.title} \u2014 ${f.why}` } });
+        b.addEventListener("click", () => {
+          box.value = text;
+          apply.click();
+        });
+        suggested.append(b);
+      }
+      suggested.hidden = suggested.childElementCount < 2;
+    })
+    .catch(() => undefined);
   library.addEventListener("change", () => {
     const t = builtins.find((x) => x.name === library.value);
     if (t) box.value = t.text;
@@ -106,5 +126,5 @@ export function mapPanel(env: MapEnv): HTMLElement {
     render();
   });
   render();
-  return h("div", { class: "hx-marks" }, box, h("div", { class: "hx-search-bar" }, apply, library, clear), status, list);
+  return h("div", { class: "hx-marks" }, suggested, box, h("div", { class: "hx-search-bar" }, apply, library, clear), status, list);
 }

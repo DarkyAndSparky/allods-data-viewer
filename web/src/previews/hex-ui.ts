@@ -148,7 +148,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
       redraw();
     },
   });
-  const bitmap = bitmapPanel({ tr });
+  const bitmap = bitmapPanel({ tr, host: document.body });
   const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap, bitmap: bitmap.el };
   const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap", bitmap: "hexTabBitmap" };
   const tabs = h("div", { class: "hx-tabs", attrs: { role: "tablist" } });

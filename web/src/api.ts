@@ -132,6 +132,13 @@ export interface HexTemplate {
 }
 
 /** A built-in template for a documented format. */
+/** A built-in template whose rules fit a resource. */
+export interface HexSuggestion {
+  name: string;
+  title: string;
+  why: string;
+}
+
 export interface HexTemplateInfo {
   name: string;
   text: string;
@@ -154,6 +161,15 @@ export interface RegexSearchResult {
   next_offset: number;
   complete: boolean;
   total_size: number;
+}
+
+/** One page of the differing byte runs of a resource on two clients (`[offset, length]` each). */
+export interface HexDiffResult {
+  runs: [number, number][];
+  next_offset: number;
+  complete: boolean;
+  a_size: number;
+  b_size: number;
 }
 
 export interface LocItem {
@@ -374,11 +390,14 @@ export function makeApi(invoke: Invoke) {
     hexSums: (path: string, offset?: number, length?: number) =>
       invoke<HexSums>("hex_sums", { path, offset: offset ?? null, length: length ?? null }),
     hexTemplates: () => invoke<HexTemplateInfo[]>("hex_templates"),
+    hexTemplateSuggest: (path: string) => invoke<HexSuggestion[]>("hex_template_suggest", { path }),
     hexTemplate: (path: string, template: string) => invoke<HexTemplate>("hex_template", { path, template }),
     searchBinary: (path: string, pattern: number[], mask: number[], offset = 0, limit = 100) =>
       invoke<BinarySearchResult>("search_binary", { path, pattern, mask, offset, limit }),
     searchRegex: (path: string, pattern: string, ignoreCase: boolean, offset = 0, limit = 100) =>
       invoke<RegexSearchResult>("search_regex", { path, pattern, ignoreCase, offset, limit }),
+    hexDiff: (path: string, otherPath: string, offset = 0, limit = 2000, otherSide: string | null = null) =>
+      invoke<HexDiffResult>("hex_diff", { path, otherPath, offset, limit, otherSide }),
     image: (path: string, textureIndex?: number) =>
       invoke<ArrayBuffer>("get_image", { path, textureIndex: textureIndex ?? null }),
     mesh: (path: string) => invoke<ArrayBuffer>("get_mesh", { path }),

@@ -1125,16 +1125,35 @@ impl Session {
         vpath: &str,
         template: &str,
     ) -> Result<hextemplate::Layout, SessionError> {
+        let (data, inflated) = self.template_data(vpath)?;
+        let mut layout = hextemplate::apply(template, &data).map_err(SessionError::Failed)?;
+        layout.inflated = inflated;
+        Ok(layout)
+    }
+
+    /// The built-in templates whose rules fit a resource (see [`hextemplate::suggest`]), best first.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Session::read_window`].
+    pub fn hex_template_suggest(
+        &self,
+        vpath: &str,
+    ) -> Result<Vec<hextemplate::Suggestion>, SessionError> {
+        let (data, inflated) = self.template_data(vpath)?;
+        let name = vpath.rsplit(['/', '\\']).next().unwrap_or(vpath);
+        Ok(hextemplate::suggest(&data, inflated, name))
+    }
+
+    /// The bytes a template is laid over: a zlib stream (most game resources) is inflated, and
+    /// the flag says so; anything else is its first [`HEX_TEMPLATE_BYTES`].
+    fn template_data(&self, vpath: &str) -> Result<(Vec<u8>, bool), SessionError> {
         let w = self.read_window(vpath, 0, HEX_TEMPLATE_BYTES)?;
-        // A zlib stream (most game resources) is laid out after inflating; the offsets are then
-        // those of the inflated data, which `Layout::inflated` says.
         let zlib = w.bytes.first() == Some(&0x78) && w.total_size <= 16 * 1024 * 1024;
         if zlib && let Ok(data) = adv_core::geometry::inflate(&self.read(vpath)?, &self.limits) {
-            let mut layout = hextemplate::apply(template, &data).map_err(SessionError::Failed)?;
-            layout.inflated = true;
-            return Ok(layout);
+            return Ok((data, true));
         }
-        hextemplate::apply(template, &w.bytes).map_err(SessionError::Failed)
+        Ok((w.bytes, false))
     }
 
     /// The heuristic overview (signature, entropy, byte classes, strings, markers) of the first

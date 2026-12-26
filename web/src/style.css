@@ -1511,7 +1511,36 @@ mark.textfind-hit.current { background: var(--gold); color: var(--bg); }
 .hx-marks textarea { width: 100%; min-height: 4rem; font-family: var(--font-mono); }
 .cmp-sums-bar { padding: 0.3rem 0.6rem; display: grid; gap: 0.3rem; }
 .cmp-sums .hx-sums-row { grid-template-columns: 5.5rem 1fr 1fr; }
-.hx-bitmap { display: grid; gap: 0.5rem; padding: 0.5rem; }
-.hx-bitmap input[type="number"] { width: 5.5rem; }
-.hx-bitmap-scroll { overflow: auto; max-height: 60vh; }
+.hx-bitmap { display: grid; gap: 0.5rem; min-width: 0; }
+.hx-fields { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.hx-fld { display: grid; gap: 0.15rem; min-width: 0; max-width: 100%; }
+.hx-fld > span { font-size: 0.75rem; color: var(--muted); }
+.hx-fld select, .hx-fld input { max-width: 100%; box-sizing: border-box; }
+.hx-bitmap input[type="number"] { width: 6rem; }
+.hx-bitmap-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.hx-bitmap-scroll { overflow: auto; max-height: 40vh; border-radius: 6px; }
+.hx-bitmap.big .hx-bitmap-scroll { max-height: calc(70vh / var(--zoom, 1)); }
+dialog.bitmap-big { width: calc(94vw / var(--zoom, 1)); max-width: none; max-height: calc(92vh / var(--zoom, 1)); overflow: hidden; text-align: left; display: flex; flex-direction: column; gap: 0.5rem; }
+dialog.bitmap-big:not([open]) { display: none; }
+.bitmap-big-head { display: flex; justify-content: space-between; align-items: center; }
 .hx-bitmap-canvas { image-rendering: pixelated; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 / 12px 12px; }
+
+/* Scrollbars stay inside the rounded corners: no arrow buttons, a margin at both ends. */
+dialog::-webkit-scrollbar, .hx-pane::-webkit-scrollbar, .hx-grid::-webkit-scrollbar, .hx-bitmap-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+dialog::-webkit-scrollbar-track, .hx-pane::-webkit-scrollbar-track, .hx-grid::-webkit-scrollbar-track, .hx-bitmap-scroll::-webkit-scrollbar-track { background: transparent; margin: 12px; }
+dialog::-webkit-scrollbar-thumb, .hx-pane::-webkit-scrollbar-thumb, .hx-grid::-webkit-scrollbar-thumb, .hx-bitmap-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+dialog::-webkit-scrollbar-button, .hx-pane::-webkit-scrollbar-button, .hx-grid::-webkit-scrollbar-button, .hx-bitmap-scroll::-webkit-scrollbar-button { display: none; }
+dialog::-webkit-scrollbar-corner, .hx-pane::-webkit-scrollbar-corner, .hx-grid::-webkit-scrollbar-corner { background: transparent; }
+/* The side panes never scroll sideways: their controls shrink to the panel. */
+.hx-pane { overflow-x: hidden; }
+.hx-pane select, .hx-pane textarea, .hx-pane input[type="text"] { max-width: 100%; box-sizing: border-box; }
+.hx-pane textarea { width: 100%; min-height: 7rem; }
+.hx-pane .btn { max-width: 100%; white-space: normal; }
+.hx-marks, .hx-sums, .hx-bitmap { min-width: 0; }
+.hx-marks > *, .hx-sums > * { min-width: 0; }
+.hx-search-bar select { min-width: 0; flex: 1 1 8rem; }
+.hx-mark-text { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.hx-compare { display: grid; gap: 0.4rem; min-width: 0; margin-top: 0.5rem; }
+.hx-compare-grids { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; }
+.hx-compare-grids > div { display: grid; gap: 0.25rem; min-width: 0; }
+.hx-compare .hx-grid { height: 45vh; min-height: 10rem; }

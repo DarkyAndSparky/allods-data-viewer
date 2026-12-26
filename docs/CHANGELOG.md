@@ -5,6 +5,12 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.141
+
+- Layout (from the 0.1.140 test report): the Bitmap tab puts each control name above its control so nothing is cut at the panel width, has an "Expand" button that opens a big window (zoom 1x/2x/4x/8x or fit to the window), and the picture's scroll area is shorter. Scroll bars of dialogs, the side panels and the byte grid have no arrow buttons and keep a margin from the rounded corners. The Map tab and the other side panels no longer scroll sideways (selects, text areas and buttons shrink to the panel).
+- Templates: every `crates/session/templates/*.json` is registered by `build.rs`; no list to edit. A template may carry `"doc"` (its page in `docs/formats`) and `"match"` rules: `names`, `magic` (+`offset`), `inflated`, `fit` (the template covers the data exactly) and `check` (field value ranges). `hextemplate::suggest` returns the templates that fit a resource; the Map tab shows them as buttons ("Fits this file"), and `adv hex template` without `-t` and `--builtin` uses the best one. The test `built_in_templates_cover_the_format_docs` fails when a page in `docs/formats` has neither a template nor a line in `templates/_coverage.json`.
+- HEX compare: the compare window of "Two clients" shows two binary files side by side in the HEX grid with the differing bytes coloured, and first/previous/next difference buttons. The differing runs are found in Rust (`adv_session::compare::hex_diff`, command `hex_diff`): reads in 64 KiB windows, up to 16 MiB per call, runs merged across windows, the length difference counted as a last run.
+
 ## 0.1.140
 
 - HEX workbench: "Bitmap" tab draws the bytes of the page on screen as a picture (grayscale, RGB, BGR, RGBA, BGRA; width up to 4096 px, bytes to skip, zoom 1x/2x/4x, at most 4 Mi pixels). It follows page changes; nothing is read beyond the page already loaded.

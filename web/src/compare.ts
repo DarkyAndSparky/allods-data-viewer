@@ -8,6 +8,7 @@ export type CmpUi = Pick<Ui, "host" | "tr" | "lang" | "rootLabel" | "blobUrl" | 
 import { tf } from "./i18n";
 import { baseName } from "./paths";
 import { renderHexDiffPanel, type BinarySide } from "./hex-diff";
+import { hexComparePanel } from "./previews/hex-compare";
 import { sumsBar } from "./compare-sums";
 
 /** The file marked as the left side: its content is kept, so it survives opening another client folder. */
@@ -184,7 +185,7 @@ export async function load(api: Api | null, path: string): Promise<Side> {
 let box: HTMLDialogElement | null = null;
 
 /** Compares text by lines, pictures visually, and other resource kinds by a bounded raw byte window. */
-export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { api: Api; label: string }): Promise<void> {
+export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { api: Api; label: string; side?: string }): Promise<void> {
   const a = left.name;
   box?.remove();
   const body = h("div", { class: "compare-body" }, h("p", { class: "muted", text: ui.tr("loading") }));
@@ -217,6 +218,10 @@ export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { 
       const diff = h("div", { class: "cmp-hex-diff" });
       renderHexDiffPanel(diff, x, y, (key, values) => tf(ui.lang, key, values));
       body.replaceChildren(diff);
+      // the whole resource side by side, compared in Rust, when both clients are known
+      if (left.api && left.path && right?.side) {
+        diff.append(hexComparePanel({ left: { api: left.api, path: left.path }, right: { api: right.api, path: b, side: right.side }, tr: (k) => ui.tr(k) }));
+      }
     } else body.replaceChildren(h("p", { text: ui.tr("compareUnsupported") }));
   } catch (e) {
     body.replaceChildren(h("p", { class: "muted", text: String((e as { detail?: unknown }).detail ?? e) }));

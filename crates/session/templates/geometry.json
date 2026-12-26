@@ -1,5 +1,7 @@
 {
   "name": "Geometry (inflated X.(Geometry).bin): vertices, triangles, skeleton",
+  "doc": "geometry-bin.md",
+  "match": {"inflated": true, "fit": true, "priority": 20},
   "endian": "little",
   "fields": [
     { "name": "vertex_blob_id", "type": "u32" },

@@ -430,9 +430,9 @@ export function clientsPane(ui: Ui): HTMLElement {
     if (pa === "") return showNotice(ui.notice, ui.tr("paneBNoA"), ui.tr("close"));
     if (pb === "" || !apiB) return showNotice(ui.notice, ui.tr("paneBNoB"), ui.tr("close"));
     load(apiA, pa).then((side) => {
-      const m: Marked = { name: baseName(pa), source: where.a.root, side };
+      const m: Marked = { name: baseName(pa), source: where.a.root, side, path: pa, api: apiA };
       markForCompare(m);
-      return showCompare(ui, m, pb, { api: apiB, label: where.b.root });
+      return showCompare(ui, m, pb, { api: apiB, label: where.b.root, side: TAB_SIDES[1] });
     }, fail);
   });
   const tools = clientTools(ui, apiA, {

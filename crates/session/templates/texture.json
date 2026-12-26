@@ -1,5 +1,7 @@
 {
   "name": "Texture (inflated X.(Texture).bin): mip chunks, smallest first",
+  "doc": "texture-bin.md",
+  "match": {"inflated": true, "fit": true, "priority": 20, "check": {"mips[0].mip_level": [0, 15]}},
   "endian": "little",
   "fields": [
     { "name": "mips", "type": "array", "count": "rest",

@@ -410,6 +410,90 @@ pub fn content_diff(
     Ok(out)
 }
 
+/// How many bytes one [`hex_diff`] call compares at most.
+pub const HEX_DIFF_SCAN_BYTES: u64 = 16 * 1024 * 1024;
+const HEX_DIFF_CHUNK: usize = 64 * 1024;
+
+/// The differing byte runs of one resource on two clients, one bounded page of them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HexDiff {
+    /// `(offset, length)` of each run, in order; a run that reaches the end of the shorter file
+    /// includes the bytes only the longer one has.
+    pub runs: Vec<(u64, u64)>,
+    /// Where the next call continues.
+    pub next_offset: u64,
+    /// True when everything from the asked offset to the end has been compared.
+    pub complete: bool,
+    /// Size of the resource on the first client.
+    pub a_size: u64,
+    /// Size of the resource on the second client.
+    pub b_size: u64,
+}
+
+/// Compares `path_a` on client `a` with `path_b` on client `b` from `from`, collecting at most
+/// `limit` runs of differing bytes and scanning at most [`HEX_DIFF_SCAN_BYTES`]. Runs are merged
+/// across read windows; a run that straddles the end of one call is split there.
+///
+/// # Errors
+///
+/// Fails when a path cannot be read on its side.
+pub fn hex_diff(
+    a: &Session,
+    b: &Session,
+    path_a: &str,
+    path_b: &str,
+    from: u64,
+    limit: usize,
+) -> Result<HexDiff, SessionError> {
+    let a_size = a.read_window(path_a, 0, 0)?.total_size;
+    let b_size = b.read_window(path_b, 0, 0)?.total_size;
+    let common = a_size.min(b_size);
+    let end = common.min(from.saturating_add(HEX_DIFF_SCAN_BYTES));
+    let mut out = HexDiff {
+        a_size,
+        b_size,
+        ..HexDiff::default()
+    };
+    let mut pos = from.min(common);
+    let push = |runs: &mut Vec<(u64, u64)>, start: u64, len: u64| match runs.last_mut() {
+        Some(last) if last.0 + last.1 == start => last.1 += len,
+        _ => runs.push((start, len)),
+    };
+    while pos < end {
+        let want =
+            usize::try_from((end - pos).min(HEX_DIFF_CHUNK as u64)).unwrap_or(HEX_DIFF_CHUNK);
+        let (wa, wb) = (
+            a.read_window(path_a, pos, want)?,
+            b.read_window(path_b, pos, want)?,
+        );
+        let n = wa.bytes.len().min(wb.bytes.len());
+        if n == 0 {
+            break;
+        }
+        for r in adv_core::hexlab::diff_ranges(&wa.bytes[..n], &wb.bytes[..n], usize::MAX) {
+            push(&mut out.runs, pos + r.offset as u64, r.len as u64);
+        }
+        pos += n as u64;
+        if out.runs.len() > limit {
+            out.runs.truncate(limit);
+            let (o, l) = out.runs[limit - 1];
+            out.next_offset = o + l;
+            return Ok(out);
+        }
+    }
+    out.next_offset = pos;
+    if pos >= common {
+        let longest = a_size.max(b_size);
+        let joins = out.runs.last().is_some_and(|r| r.0 + r.1 == common);
+        if longest > common && (out.runs.len() < limit || joins) {
+            push(&mut out.runs, common.max(from), longest - common.max(from));
+        }
+        out.next_offset = longest;
+        out.complete = true;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,5 +702,38 @@ mod tests {
         let d = s.digest("").expect("digest");
         assert!(d.contains_key("P.pak/d/one.txt") && d.contains_key("l.txt"));
         assert!(s.digest("nope").is_err());
+    }
+    #[test]
+    fn hex_diff_finds_runs_across_windows_and_the_length_tail() {
+        let mut x = vec![7u8; 150_000];
+        let mut y = x.clone();
+        y[10] = 0;
+        y[65_535] = 1; // the last byte of one window ...
+        y[65_536] = 1; // ... and the first of the next: one run
+        y[140_000] = 9;
+        y.extend_from_slice(&[1, 2, 3]);
+        x[149_999] = 8;
+        y[149_999] = 9;
+        let a = client(&[], &[("f.bin", &x)]);
+        let b = client(&[], &[("f.bin", &y)]);
+        let (sa, sb) = (
+            Session::open(a.path()).expect("a"),
+            Session::open(b.path()).expect("b"),
+        );
+        let d = hex_diff(&sa, &sb, "f.bin", "f.bin", 0, 100).expect("diff");
+        assert_eq!(
+            d.runs,
+            vec![(10, 1), (65_535, 2), (140_000, 1), (149_999, 4)]
+        );
+        assert!(d.complete);
+        assert_eq!((d.a_size, d.b_size), (150_000, 150_003));
+        let first = hex_diff(&sa, &sb, "f.bin", "f.bin", 0, 2).expect("diff");
+        assert_eq!(first.runs, vec![(10, 1), (65_535, 2)]);
+        assert!(!first.complete);
+        let rest = hex_diff(&sa, &sb, "f.bin", "f.bin", first.next_offset, 2).expect("diff");
+        assert_eq!(rest.runs, vec![(140_000, 1), (149_999, 4)]);
+        assert!(rest.complete);
+        let same = hex_diff(&sa, &sa, "f.bin", "f.bin", 0, 5).expect("same");
+        assert!(same.runs.is_empty() && same.complete);
     }
 }

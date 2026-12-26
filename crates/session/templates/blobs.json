@@ -1,5 +1,7 @@
 {
   "name": "Blob list (inflated Geometry, SkeletalAnimation and map terrainDump files)",
+  "doc": "geometry-bin.md",
+  "match": {"inflated": true, "fit": true, "priority": 10},
   "endian": "little",
   "fields": [
     { "name": "blobs", "type": "array", "count": "rest",

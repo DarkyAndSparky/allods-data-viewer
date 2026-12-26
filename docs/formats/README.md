@@ -50,7 +50,7 @@ of the notes (they belong in [../CHANGELOG.md](../CHANGELOG.md)).
 | NDb record layouts from PDB symbols (1.x editor) | draft (field lists only; serialization unknown) | [ndb-pdb-layouts.md](ndb-pdb-layouts.md) |
 | `Version/DataPacksInfo.bin` pak and file list | draft | [data-packs-info.md](data-packs-info.md) |
 | Client versions knowledge base (per-build DB/sound/hi-res/coverage map) | per-build inventory of all known builds | [client-versions.md](client-versions.md) |
-| Data templates for the viewer's Map tab and `adv hex template --builtin` | `blobs`, `geometry`, `texture`, `game-version` follow the layouts of [geometry-bin.md](geometry-bin.md), [texture-bin.md](texture-bin.md) and [game-version.md](game-version.md); they only name bytes, nothing new is claimed | `crates/session/templates/*.json` |
+| Data templates for the viewer's Map tab and `adv hex template --builtin` | `blobs`, `geometry`, `texture`, `game-version` follow the layouts of [geometry-bin.md](geometry-bin.md), [texture-bin.md](texture-bin.md) and [game-version.md](game-version.md); they only name bytes, nothing new is claimed | `crates/session/templates/*.json` (each file registers itself in `build.rs`; its `"match"` rules make the viewer and `adv hex template` suggest it; its `"doc"` names the format page; `_coverage.json` lists the pages without a template yet, and a test fails when a new page has neither) |
 | Pictures (`.ico`, `.dds`, JPEG/GIF/BMP size) | verified on one icon and one DDS | [pictures.md](pictures.md) |
 | SVG sanitization | verified in core; browser rendering separate | [svg.md](svg.md) |
 | Materials (model to texture binding) | draft for 7.0 (element ranges and `diffuseTexture` verified on two models); 18.0 not read | [model-binding.md](model-binding.md) |

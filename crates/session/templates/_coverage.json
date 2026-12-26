@@ -1,0 +1,30 @@
+{
+  "_comment": "Every docs/formats/*.md has a template (its \"doc\" field) or a line here; the test built_in_templates_cover_the_format_docs fails otherwise.",
+  "no_template": {
+    "archives.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"archives.md\", then delete this line",
+    "bin-db.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"bin-db.md\", then delete this line",
+    "client-versions.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"client-versions.md\", then delete this line",
+    "collision-mesh.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"collision-mesh.md\", then delete this line",
+    "common-material.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"common-material.md\", then delete this line",
+    "data-packs-info.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"data-packs-info.md\", then delete this line",
+    "fev1.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"fev1.md\", then delete this line",
+    "fsb4.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"fsb4.md\", then delete this line",
+    "loc.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"loc.md\", then delete this line",
+    "map-chunk.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"map-chunk.md\", then delete this line",
+    "media.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"media.md\", then delete this line",
+    "model-binding.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"model-binding.md\", then delete this line",
+    "mp3-export.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"mp3-export.md\", then delete this line",
+    "ndb-pdb-layouts.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"ndb-pdb-layouts.md\", then delete this line",
+    "pack-bin-object-image.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"pack-bin-object-image.md\", then delete this line",
+    "pack-fixes.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"pack-fixes.md\", then delete this line",
+    "pak.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"pak.md\", then delete this line",
+    "pictures.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"pictures.md\", then delete this line",
+    "server-version.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"server-version.md\", then delete this line",
+    "skeletal-animation.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"skeletal-animation.md\", then delete this line",
+    "sound-binding.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"sound-binding.md\", then delete this line",
+    "svg.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"svg.md\", then delete this line",
+    "texture-heuristics.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"texture-heuristics.md\", then delete this line",
+    "texture-list-tdb2.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"texture-list-tdb2.md\", then delete this line",
+    "vorbis-fsb.md": "no template yet: add one as crates/session/templates/NAME.json with \"doc\": \"vorbis-fsb.md\", then delete this line"
+  }
+}
