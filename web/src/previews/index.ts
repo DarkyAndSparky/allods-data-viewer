@@ -15,6 +15,7 @@ import { copyPng } from "../snapshot-copy";
 import { showNotice } from "../notice";
 import { locViewer } from "./loc";
 import { imagePane } from "./image";
+import { wirePanZoom } from "./panzoom";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { mountHexViewer } from "./hex";
@@ -198,8 +199,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       crumbs(ui, path, false),
       h("div", { class: "view-split" }, viewBody, info, handle),
     );
-    // Binary resources have no richer built-in preview, so HEX is their default full-size view.
-    if (p.kind === "binary") void setHexMode(true);
+    // Preview is always the default view; HEX opens only on request.
   } catch (e) {
     if (seq === ui.previewSeq) {
       ui.view.replaceChildren();
@@ -296,9 +296,24 @@ function svgView(ui: Ui, path: string, svg: string, source: string, removed: num
     attrs: { src: ui.blobUrl(new TextEncoder().encode(svg).buffer, "image/svg+xml"), alt: baseName(path) },
   });
   const original = textBlock((k) => ui.tr(k), source);
+  // The picture sits in a zoomable frame (Ctrl + wheel, drag); 0 means "fit to the window".
+  const wrap = h("div", { class: "picture-wrap svg-wrap" }, img);
+  let zoom = 0;
+  const applyZoom = (): void => {
+    img.classList.toggle("fit", zoom === 0);
+    img.style.width = zoom === 0 ? "" : `${((img.naturalWidth || 800) * zoom) / 100}px`;
+  };
+  wirePanZoom(wrap, img, () => zoom, (z) => {
+    zoom = z;
+    applyZoom();
+  });
+  applyZoom();
   const show = (picture: boolean): void => {
-    img.hidden = !picture;
+    wrap.hidden = !picture;
     original.hidden = picture;
+    // Move the view to what was asked for: the picture, or the start of the source text.
+    const target = picture ? wrap : original;
+    target.scrollIntoView?.({ block: "nearest" });
   };
   img.addEventListener("error", () => {
     note.textContent = ui.tr("svgBroken");
@@ -314,7 +329,7 @@ function svgView(ui: Ui, path: string, svg: string, source: string, removed: num
     removed > 0
       ? h("p", { class: "muted", text: tf(ui.lang, "svgCleaned", { n: removed, names: names.join(", ") }) })
       : h("p", { class: "muted", text: ui.tr("svgClean") });
-  return h("div", {}, h("div", { class: "toolbar" }, pictureBtn, sourceBtn), cleaned, note, img, original);
+  return h("div", {}, h("div", { class: "toolbar" }, pictureBtn, sourceBtn), cleaned, note, wrap, original);
 }
 
 /** The 3D pane: the stage, the viewer switches, and the texture/clip controls. */

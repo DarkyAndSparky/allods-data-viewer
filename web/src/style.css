@@ -1494,3 +1494,20 @@ dialog.help { width: min(46rem, calc(92vw / var(--zoom, 1))); max-height: calc(9
 .textfind-step { padding: 0.1rem 0.5rem; }
 mark.textfind-hit { background: #7a6a1c; color: inherit; border-radius: 2px; }
 mark.textfind-hit.current { background: var(--gold); color: var(--bg); }
+/* `hidden` must win over the display rules of pictures, text blocks and their frames. */
+.picture[hidden], .picture-wrap[hidden], .textfind-wrap[hidden], .svg-wrap[hidden] { display: none !important; }
+.svg-wrap { min-height: 240px; max-height: 70vh; }
+.hx-b.mk, .hx-t.mk { box-shadow: inset 0 -2px 0 var(--accent, #5aa9e6); background: color-mix(in srgb, var(--accent, #5aa9e6) 22%, transparent); }
+.hx-tabs { flex-wrap: wrap; }
+.hx-tab { flex: 1 1 4.2rem; }
+.hx-sums, .hx-marks { display: grid; gap: 0.5rem; padding: 0.5rem; }
+.hx-sums-row { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 0.4rem; align-items: center; }
+.hx-sums-row code { overflow-wrap: anywhere; font-family: var(--font-mono); }
+.hx-sums-row.match code { color: var(--ok, #6c6); }
+.hx-sums-verdict.ok { color: var(--ok, #6c6); }
+.hx-sums-verdict.bad { color: var(--danger, #e66); }
+.hx-mark { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem; align-items: center; }
+.hx-mark-text { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-marks textarea { width: 100%; min-height: 4rem; font-family: var(--font-mono); }
+.cmp-sums-bar { padding: 0.3rem 0.6rem; display: grid; gap: 0.3rem; }
+.cmp-sums .hx-sums-row { grid-template-columns: 5.5rem 1fr 1fr; }

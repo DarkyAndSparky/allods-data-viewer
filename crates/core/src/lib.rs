@@ -27,6 +27,7 @@ pub mod gamever;
 pub mod geom70;
 pub mod geometry;
 pub mod hexlab;
+pub mod hexstruct;
 pub mod limits;
 pub mod loc;
 pub mod material;

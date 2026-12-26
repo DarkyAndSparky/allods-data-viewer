@@ -213,6 +213,7 @@ export function analysisPanel(env: PanelEnv): { el: HTMLElement; load(): void } 
       h("section", {}, h("h4", { text: tr("hexClassesTitle") }), bar, legend),
       h("section", {}, h("h4", { text: tr("hexEntropyMap") }), map),
       list("hexExtractedStrings", a.strings.map((s) => [`${hexOf(s.offset)}  ${s.encoding}  ${s.text}`, s.offset]), "hexNoStrings"),
+      list("hexStructure", a.structure.map((m) => [`${hexOf(m.offset)}  +${m.len.toLocaleString()}  ${m.label}`, m.offset]), "hexNoStructure"),
       list("hexEmbeddedMarkers", a.markers.map((m) => [`${hexOf(m.offset)}  ${m.name}`, m.offset]), "hexNoMarkers"),
       h("section", {}, h("h4", { text: tr("hexHeaderWords") }), h("div", { class: "hx-words" }, ...a.header_words.map((w) => h("div", { text: `${hexOf(w.offset)}  ${w.hex}  LE ${w.u32_le.toLocaleString()}  BE ${w.u32_be.toLocaleString()}  ${w.ascii}` })))),
       h("section", {}, h("h4", { text: tr("hexCommonBytes") }), h("p", { class: "hx-words", text: a.common.map(([byte, count]) => `${formatHexByte(byte)}: ${count}`).join(" · ") })),

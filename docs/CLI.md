@@ -181,6 +181,9 @@ A value that does not fit before the end of the window is `-`. An `--at` outside
 ### `adv hex sum <FILE> [--compare OTHER] [--json]`
 CRC-32 (the checksum of `.pak` entries and ZIP), Adler-32 (the end of a zlib stream), MD5 and SHA-256 of the window. A loose file is read in pieces, so a whole pack or client file of any size can be checked against a published sum (`adv hex sum Data.pak`); `--max-size` applies only to archive entries. `--compare OTHER` hashes a second loose file with the same `--offset`/`--length` and prints both values with `same`/`DIFF`. **Exit:** 0; with `--compare` 1 when any value differs.
 
+### `adv hex template <FILE> -t <TEMPLATE.json> [--json]`
+Lays a JSON data template over the window and prints every field: offset, size, type, dotted name and value. The template is a list of named fields: `{"name": "Header", "endian": "little", "fields": [{"name": "magic", "type": "string", "len": 4}, {"name": "count", "type": "u16"}, {"name": "items", "type": "array", "count": "count", "fields": [{"name": "id", "type": "u8"}]}]}`. Types: `u8 u16 u32 u64 i8 i16 i32 i64 f32 f64`, `bytes` and `string` (with `len`), `array` (with `count` and `fields` for a record or `of` for one scalar type), `struct` (with `fields`). `len`, `count` and `offset` are a number or the name of an earlier integer field; `offset` moves the read position (relative to the window start); `endian` is `little` (default) or `big`. At most 4000 fields and 8 levels are produced. The viewer's "Map" tab uses the same code. **Exit:** 0; 1 when the data ended before the template did (the fields before that are printed); an invalid template is an error.
+
 ### `adv hex extract <FILE> -o <OUTPUT> [--overwrite]`
 Writes the window to a new file: cuts a byte range out of a file or a pak entry. An existing output is refused without `--overwrite`. **Exit:** 0.
 

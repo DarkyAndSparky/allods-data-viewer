@@ -305,6 +305,7 @@ describe("Hex workspace", () => {
           header_words: [{ offset: 0, hex: "44 44 53 20", u32_le: 0x20534444, u32_be: 0x44445320, ascii: "DDS " }],
           common: [[0, 100], [65, 7]],
           notes: ["Viewer kind: texture", "DDS texture: 8x4, 3 mip level(s), format DXT5"],
+          structure: [{ offset: 0, len: 128, label: "DDS header" }],
         };
       },
     });

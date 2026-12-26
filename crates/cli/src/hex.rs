@@ -150,6 +150,18 @@ pub enum HexCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Lay a JSON data template (named fields, types, counted arrays) over the window and print
+    /// every field with its offset, size and value. See docs/CLI.md for the template format.
+    Template {
+        #[command(flatten)]
+        source: Source,
+        /// The template file (JSON).
+        #[arg(short, long)]
+        template: PathBuf,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
     /// Write the window to a new file (cut a byte range out of a file or an archive entry).
     Extract {
         #[command(flatten)]
@@ -672,6 +684,59 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
                 }
             }
             Ok(0)
+        }
+        HexCommand::Template {
+            source,
+            template,
+            json,
+        } => {
+            let text = std::fs::read_to_string(&template)
+                .map_err(|e| format!("{}: {e}", template.display()))?;
+            let w = load(&source, None)?;
+            let l = adv_session::hextemplate::apply(&text, &w.bytes)?;
+            let shift = |o: u64| o + w.base;
+            if json {
+                let fields: Vec<_> = l
+                    .fields
+                    .iter()
+                    .map(|f| json!({"path": f.path, "offset": shift(f.offset), "len": f.len, "type": f.type_name, "value": f.value}))
+                    .collect();
+                print_json(
+                    out,
+                    &json!({"schema": 1, "name": l.name, "fields": fields, "truncated": l.truncated, "error": l.error}),
+                )?;
+            } else {
+                for f in &l.fields {
+                    writeln!(
+                        out,
+                        "{:08X}  {:>6}  {:<7} {:<28} {}",
+                        shift(f.offset),
+                        f.len,
+                        f.type_name,
+                        f.path,
+                        f.value
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                if l.truncated {
+                    writeln!(
+                        out,
+                        "(stopped at {} fields)",
+                        adv_session::hextemplate::MAX_FIELDS
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+            match l.error {
+                Some(e) => {
+                    // in JSON the document above already carries the reason in "error"
+                    if !json {
+                        writeln!(out, "template stopped: {e}").map_err(|e| e.to_string())?;
+                    }
+                    Ok(1)
+                }
+                None => Ok(0),
+            }
         }
         HexCommand::Sum {
             source,

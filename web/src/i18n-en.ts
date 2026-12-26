@@ -189,6 +189,7 @@ export const en = {
   consoleCut: "… the rest is not shown (the report is too long)",
   toolConsoleEmpty: "Run a command; its report appears here.",
   toolDoctorPath: "Folder with the game data",
+  toolDoctorManifest: "Checksum manifest to check the folder against (optional, reads every file)",
   about: "About",
   statusVersion: "App {{version}}",
   statusGame: "Game data: {{version}}",

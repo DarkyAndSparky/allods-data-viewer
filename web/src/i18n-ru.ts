@@ -189,6 +189,7 @@ export const ru = {
   consoleCut: "… остальное не показано (отчёт слишком длинный)",
   toolConsoleEmpty: "Запустите команду — отчёт появится здесь.",
   toolDoctorPath: "Папка с данными игры",
+  toolDoctorManifest: "Манифест сумм для сверки папки (необязательно, читает все файлы)",
   about: "О программе",
   statusVersion: "Программа {{version}}",
   statusGame: "Данные игры: {{version}}",

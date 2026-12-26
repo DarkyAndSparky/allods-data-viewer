@@ -3,12 +3,15 @@ import { h } from "../dom";
 import type { Key } from "../i18n";
 import { save, saved } from "../state";
 import { analysisPanel, inspectorPanel, searchPanel } from "./hex-panels";
+import { mapPanel } from "./hex-map";
+import { marksPanel } from "./hex-marks";
+import { sumsPanel } from "./hex-sums";
 import { copyText, formatOffset, parseHexOffset, type CopyFormat } from "./hex-core";
 import { makeGrid, type Range } from "./hex-grid";
 
 const PAGE_SIZES = [4096, 16384, 65536];
 const WIDTHS = [8, 16, 24, 32];
-const TABS = ["inspector", "search", "analysis"] as const;
+const TABS = ["inspector", "search", "analysis", "sums", "marks", "map"] as const;
 type Tab = (typeof TABS)[number];
 
 const pick = <T extends number>(raw: string | null, allowed: readonly T[], fallback: T): T => {
@@ -116,8 +119,36 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
   const inspector = inspectorPanel(tr);
   const search = searchPanel({ path, api, tr, jump });
   const analysis = analysisPanel({ path, api, tr, jump });
-  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el };
-  const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis" };
+  const absSelection = (): { offset: number; length: number } | null => {
+    const r = grid.selection();
+    return r ? { offset: page.offset + r.from, length: r.to - r.from + 1 } : null;
+  };
+  const sums = sumsPanel({ path, api, tr, selection: absSelection, page: () => ({ offset: page.offset, length: bytes.length }) });
+  let markRanges: { offset: number; length: number }[] = [];
+  let mapRanges: { offset: number; length: number }[] = [];
+  const redraw = (): void => grid.setRanges([...markRanges, ...mapRanges]);
+  const marks = marksPanel({
+    path,
+    tr,
+    selection: absSelection,
+    jump,
+    changed: (list) => {
+      markRanges = list;
+      redraw();
+    },
+  });
+  const dataMap = mapPanel({
+    path,
+    api,
+    tr,
+    jump,
+    changed: (ranges) => {
+      mapRanges = ranges;
+      redraw();
+    },
+  });
+  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap };
+  const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap" };
   const tabs = h("div", { class: "hx-tabs", attrs: { role: "tablist" } });
   const tabButtons = new Map<Tab, HTMLButtonElement>();
   const showTab = (tab: Tab): void => {
@@ -134,7 +165,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     tabButtons.set(t, b);
     tabs.append(b);
   }
-  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el));
+  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks, dataMap));
 
   const onSelect = (r: Range | null): void => {
     selInfo.textContent = r ? `0x${formatOffset(page.offset + r.from)} – 0x${formatOffset(page.offset + r.to)} · ${r.to - r.from + 1} B` : "";

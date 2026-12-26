@@ -193,8 +193,10 @@ pub const MAX_ARCHIVE_BINARY_SEARCH_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_CACHED_BINARY_ENTRY_BYTES: usize = 64 * 1024 * 1024;
 /// Unknown resources above this size open in the Hex Workbench instead of being fully parsed.
 pub const MAX_AUTOMATIC_UNKNOWN_PREVIEW_BYTES: u64 = 8 * 1024 * 1024;
+/// How much of a resource a data template is laid over.
+pub const HEX_TEMPLATE_BYTES: usize = 4 * 1024 * 1024;
 /// The bounded sample used to classify a large unknown resource before opening it.
-pub const BINARY_PREVIEW_SAMPLE_BYTES: usize = 64 * 1024;
+const BINARY_PREVIEW_SAMPLE_BYTES: usize = 64 * 1024;
 
 /// A bounded byte range from a loose file or an archive entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -991,6 +993,76 @@ impl Session {
         }
     }
 
+    /// CRC-32, Adler-32, MD5 and SHA-256 of a resource, or of `length` bytes from `offset` (the rest
+    /// of the data when `length` is `None`). A loose file is read in pieces, so a whole pack of any
+    /// size can be checked; an archive entry is decoded first (within the cached-entry limit).
+    ///
+    /// # Errors
+    ///
+    /// Fails for a missing path, a directory, a damaged archive or a read error.
+    pub fn hex_sums(
+        &self,
+        vpath: &str,
+        offset: u64,
+        length: Option<u64>,
+    ) -> Result<adv_core::hexlab::DigestSet, SessionError> {
+        let mut digests = adv_core::hexlab::Digests::new();
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                let fail = |e: std::io::Error| SessionError::Failed(format!("{vpath}: {e}"));
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                let mut file = File::open(&path).map_err(fail)?;
+                let total = file.metadata().map_err(fail)?.len();
+                let start = offset.min(total);
+                let mut left = length.map_or(total - start, |l| l.min(total - start));
+                file.seek(SeekFrom::Start(start)).map_err(fail)?;
+                let mut buf = vec![0u8; 1 << 20];
+                while left > 0 {
+                    let want = usize::try_from(left.min(buf.len() as u64)).unwrap_or(buf.len());
+                    let n = file.read(&mut buf[..want]).map_err(fail)?;
+                    if n == 0 {
+                        break;
+                    }
+                    digests.update(&buf[..n]);
+                    left -= n as u64;
+                }
+            }
+            Target::Pak { file, inner } => {
+                let data = self.read_pak_binary_cached(
+                    &file,
+                    &inner,
+                    vpath,
+                    Some(MAX_CACHED_BINARY_ENTRY_BYTES as u64),
+                )?;
+                let start = usize::try_from(offset)
+                    .unwrap_or(usize::MAX)
+                    .min(data.len());
+                let end = length
+                    .and_then(|l| usize::try_from(l).ok())
+                    .map_or(data.len(), |l| start.saturating_add(l).min(data.len()));
+                digests.update(&data[start..end]);
+            }
+        }
+        Ok(digests.finish())
+    }
+
+    /// Lays a data template (see [`hextemplate`]) over the first [`HEX_TEMPLATE_BYTES`] of a
+    /// resource.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Session::read_window`], and a bad template text.
+    pub fn hex_template(
+        &self,
+        vpath: &str,
+        template: &str,
+    ) -> Result<hextemplate::Layout, SessionError> {
+        let w = self.read_window(vpath, 0, HEX_TEMPLATE_BYTES)?;
+        hextemplate::apply(template, &w.bytes).map_err(SessionError::Failed)
+    }
+
     /// The heuristic overview (signature, entropy, byte classes, strings, markers) of the first
     /// [`BINARY_PREVIEW_SAMPLE_BYTES`] of a resource. The analysis itself lives in
     /// [`adv_core::hexlab::analyze`]; the interface only shows its result.
@@ -1002,7 +1074,46 @@ impl Session {
         let w = self.read_window(vpath, 0, BINARY_PREVIEW_SAMPLE_BYTES)?;
         let mut analysis = adv_core::hexlab::analyze(&w.bytes, w.total_size);
         analysis.notes = self.structure_notes(vpath, &w);
+        self.add_inflated_structure(vpath, &w, &mut analysis);
         Ok(analysis)
+    }
+
+    /// A resource stored as zlib (or already inflated) that is an Allods geometry or texture
+    /// container: the blocks of the inflated data are listed, marked as such, because their
+    /// offsets are not offsets of the stored bytes.
+    fn add_inflated_structure(
+        &self,
+        vpath: &str,
+        w: &BinaryWindow,
+        analysis: &mut adv_core::hexlab::Analysis,
+    ) {
+        const MAX_PARSED: u64 = 16 * 1024 * 1024;
+        let compressed = w.bytes.first() == Some(&0x78);
+        if !analysis
+            .structure
+            .iter()
+            .all(|m| m.label.starts_with("zlib") || m.label.starts_with("Deflate"))
+        {
+            return;
+        }
+        if w.total_size > MAX_PARSED {
+            return;
+        }
+        let Ok(raw) = self.read(vpath) else {
+            return;
+        };
+        let Ok(data) = adv_core::geometry::inflate(&raw, &self.limits) else {
+            return;
+        };
+        let inner = adv_core::hexstruct::allods_markers(&data);
+        if inner.is_empty() {
+            return;
+        }
+        let prefix = if compressed { "Inflated" } else { "Chunks" };
+        analysis.structure.extend(inner.into_iter().map(|mut m| {
+            m.label = format!("{prefix}: {}", m.label);
+            m
+        }));
     }
 
     /// What the viewer's own parsers make of a resource: its kind and, for models, textures,
@@ -1995,6 +2106,11 @@ impl Session {
         if classify(name, &[]) != FileKind::Other {
             return Ok(None);
         }
+        // The two `Version.pak` files have their own text preview, whatever their size.
+        let lower = name.to_ascii_lowercase();
+        if lower == "gamecenterinfo.bin" || lower == "datapacksinfo.bin" {
+            return Ok(None);
+        }
 
         let window = match self.resolve(vpath)? {
             Target::Fs(path) => {
@@ -2031,6 +2147,11 @@ impl Session {
             }
         };
 
+        // Small resources go through the full preview (texture/model/text parsers, the Version
+        // files); only a large unknown resource is answered from the bounded sample.
+        if window.total_size <= MAX_AUTOMATIC_UNKNOWN_PREVIEW_BYTES {
+            return Ok(None);
+        }
         // The name did not identify a type; check only the bounded header for common signatures.
         if classify(name, &window.bytes) != FileKind::Other {
             return Ok(None);
@@ -2692,6 +2813,7 @@ impl Session {
 
 pub mod compare;
 pub mod doctor;
+pub mod hextemplate;
 pub mod manifest;
 pub mod tools;
 
@@ -2777,6 +2899,30 @@ mod tests {
         let text = session.analyze_binary("n.txt").expect("analysis");
         assert_eq!(text.signature, "Plain text");
         assert_eq!(text.notes, ["Viewer kind: text"]);
+    }
+
+    #[test]
+    fn hex_sums_of_a_loose_file_and_a_window() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("a.bin"), b"xxabcxx").expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let whole = session.hex_sums("a.bin", 0, None).expect("sums");
+        assert_eq!(whole.len, 7);
+        let part = session.hex_sums("a.bin", 2, Some(3)).expect("sums");
+        assert_eq!(part.len, 3);
+        assert_eq!(
+            part.sha256,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(part.md5, "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(
+            session
+                .hex_sums("a.bin", 99, None)
+                .expect("past the end")
+                .len,
+            0
+        );
+        assert!(session.hex_sums("missing.bin", 0, None).is_err());
     }
 
     #[test]
@@ -3030,6 +3176,58 @@ mod tests {
             .expect("tail window");
         assert_eq!(tail.bytes, vec![0xA5; 16]);
         assert_eq!(tail.total_size, (20 * 1024 * 1024) as u64);
+    }
+
+    #[test]
+    fn stored_and_inflated_texture_containers_list_their_chunks() {
+        use std::io::Write as _;
+        let mut raw = Vec::new();
+        for (id, n) in [(0u32, 16u32), (1, 4)] {
+            raw.extend(id.to_le_bytes());
+            raw.extend(n.to_le_bytes());
+            raw.extend(vec![7u8; n as usize]);
+        }
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        z.write_all(&raw).expect("deflate");
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("stored.bin"), z.finish().expect("zlib")).expect("write");
+        std::fs::write(dir.path().join("plain.bin"), &raw).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        for (name, prefix) in [("stored.bin", "Inflated"), ("plain.bin", "Chunks")] {
+            let a = session.analyze_binary(name).expect("analysis");
+            let want = format!("{prefix}: Mip 1 data (4 bytes)");
+            assert!(
+                a.structure.iter().any(|m| m.label == want),
+                "{name}: {:?}",
+                a.structure
+            );
+        }
+    }
+
+    #[test]
+    fn version_pak_files_keep_their_text_preview_whatever_their_size() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(
+            dir.path().join("GameCenterInfo.bin"),
+            b"Version = 8.0.01.41\n",
+        )
+        .expect("write");
+        let big = vec![b'x'; (MAX_AUTOMATIC_UNKNOWN_PREVIEW_BYTES + 1) as usize];
+        std::fs::write(dir.path().join("DataPacksInfo.bin"), &big).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        assert!(matches!(
+            session
+                .preview("GameCenterInfo.bin", Options::default())
+                .expect("preview"),
+            Preview::Text { .. }
+        ));
+        // Too large for the quick unknown-binary answer, but never routed there by name.
+        assert!(
+            session
+                .large_unknown_binary_preview("DataPacksInfo.bin")
+                .expect("probe")
+                .is_none()
+        );
     }
 
     #[test]

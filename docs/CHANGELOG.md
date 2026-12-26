@@ -5,6 +5,30 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.138
+
+- HEX data templates (sprint stage 4): a JSON template of named fields (`u8`..`u64`, `i8`..`i64`, `f32`, `f64`, `bytes`, `string`, counted `array`, `struct`, lengths, counts and offsets taken from earlier fields, little or big endian) is laid over the start of a resource by `adv_session::hextemplate` (limits: 4000 fields, 8 levels, first 4 MiB).
+- HEX: new "Map" tab: paste or edit a template (an example is one button away), Apply lists the fields with offset, size and value, a click jumps to the field, the fields are drawn in the grid together with the marks; the template text is remembered per file. Tauri command `hex_template`.
+- CLI: `adv hex template <FILE> -t TEMPLATE.json [--json]` (the same code; exit 1 when the data ends before the template does).
+
+## 0.1.137
+
+- Fixed (0.1.136): the desktop build failed because `HexRangeDto` lacked `Debug` and `PartialEq`.
+- HEX analysis, "Structure": for a resource stored as zlib, or already inflated, that is an Allods geometry (vertex, index and skeleton blocks) or a texture container (mip chunks), the blocks of the inflated data are listed with the prefix "Inflated:" or "Chunks:". Their offsets are inside the inflated data, not the stored bytes. `adv_core::hexstruct::allods_markers`.
+- HEX: new "Sums" tab: MD5, SHA-256, CRC-32 and Adler-32 of the whole file, the selection or the page (a loose file is streamed), a copy button per sum and a field for a published sum that says which sum it matches.
+- Compare window: a "Checksums of both files" button shows the four sums of both files and whether they are byte for byte the same.
+- Tools, diagnostics: an optional checksum manifest field (the same check as `adv doctor --manifest`).
+- HEX "Marks" tab (sprint stage 3): name and comment on the selected byte range, shown in the grid, listed per file, kept in the interface storage on this computer, exported and imported as JSON text.
+- New `docs/BACKLOG.md` keeps the ideas that are not in a sprint.
+
+## 0.1.136
+
+- Fixed (0.1.131 regression): small `.bin` resources inside paks (textures, models, `GameCenterInfo.bin`, `DataPacksInfo.bin`) opened as "Binary file" because the quick answer for large unknown files also caught them. It now applies only above 8 MiB, and never to the two `Version.pak` files.
+- Every file opens in Preview first, binary ones included; HEX opens only on request.
+- SVG: Source and Picture really switch between the picture and the source text (a CSS rule kept the hidden picture visible), and Ctrl + wheel zooms and drags the picture.
+- HEX analysis: new "Structure" list read from the header (PE headers and sections, ICO/CUR directory and images, PNG and RIFF chunks, BMP, DDS, zlib), each entry jumps to its offset. New module `adv_core::hexstruct`.
+- Backend for checksums of a window (`Session::hex_sums`, Tauri command `hex_sums`); the panel itself follows.
+
 ## 0.1.135
 
 - Fixed (CI): clippy `chunks_exact_to_as_chunks` in `hexlab` (newer Rust); the header words use `as_chunks`.

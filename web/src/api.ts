@@ -99,6 +99,34 @@ export interface HexAnalysis {
   common: [number, number][];
   /** What the viewer's own parsers found (kind, model/texture/bank facts). */
   notes: string[];
+  /** Named byte ranges of a known container format (PE sections, ICO images, chunks). */
+  structure: { offset: number; len: number; label: string }[];
+}
+
+/** Checksums of a resource or of a range of it (hex digits in upper case for the 32-bit ones). */
+export interface HexSums {
+  bytes: number;
+  crc32: string;
+  adler32: string;
+  md5: string;
+  sha256: string;
+}
+
+/** One field of a data template laid over a resource. */
+export interface HexField {
+  path: string;
+  offset: number;
+  len: number;
+  type_name: string;
+  value: string;
+}
+
+/** A data template laid over the start of a resource; `error` explains an early stop. */
+export interface HexTemplate {
+  name: string;
+  fields: HexField[];
+  truncated: boolean;
+  error: string | null;
 }
 
 /** One bounded page from a binary pattern search. */
@@ -274,7 +302,7 @@ export function makeApi(invoke: Invoke) {
     saveScreenshot: (dest: string, data: Uint8Array) => invoke<void>("save_screenshot", { dest, data: Array.from(data) }),
     fileKinds: (paths: string[]) => invoke<[string, Kind][]>("file_kinds", { paths }),
     gameVersion: () => invoke<GameVersion | null>("game_version"),
-    doctor: (path: string) => invoke<DoctorCheck[]>("doctor", { path }),
+    doctor: (path: string, manifest?: string) => invoke<DoctorCheck[]>("doctor", { path, manifest: manifest?.trim() ? manifest.trim() : null }),
   /** Unpacks a whole .pak with the manifest; progress arrives as `tool-progress` events. */
   toolExtractAll: (path: string, output: string) =>
     invoke<ToolReport>("tool_extract_all", { path, output }),
@@ -327,6 +355,9 @@ export function makeApi(invoke: Invoke) {
     readBinaryWindow: (path: string, offset = 0, length = 4096) =>
       invoke<BinaryWindow>("read_binary_window", { path, offset, length }),
     hexAnalysis: (path: string) => invoke<HexAnalysis>("hex_analysis", { path }),
+    hexSums: (path: string, offset?: number, length?: number) =>
+      invoke<HexSums>("hex_sums", { path, offset: offset ?? null, length: length ?? null }),
+    hexTemplate: (path: string, template: string) => invoke<HexTemplate>("hex_template", { path, template }),
     searchBinary: (path: string, pattern: number[], mask: number[], offset = 0, limit = 100) =>
       invoke<BinarySearchResult>("search_binary", { path, pattern, mask, offset, limit }),
     image: (path: string, textureIndex?: number) =>

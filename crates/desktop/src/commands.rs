@@ -157,6 +157,16 @@ pub struct HexAnalysisDto {
     pub common: Vec<(u8, u64)>,
     /// What the viewer's own parsers found in the resource.
     pub notes: Vec<String>,
+    /// Named byte ranges of a known container format.
+    pub structure: Vec<HexRangeDto>,
+}
+
+/// A named byte range of the resource.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexRangeDto {
+    pub offset: u64,
+    pub len: u64,
+    pub label: String,
 }
 
 /// A printable string of an analysis.
@@ -241,8 +251,32 @@ impl From<adv_core::hexlab::Analysis> for HexAnalysisDto {
                 .collect(),
             common: a.common,
             notes: a.notes,
+            structure: a
+                .structure
+                .into_iter()
+                .map(|m| HexRangeDto {
+                    offset: m.offset,
+                    len: m.len,
+                    label: m.label,
+                })
+                .collect(),
         }
     }
+}
+
+/// Checksums of a resource or of a window of it (computed by `adv_core::hexlab::Digests`).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct HexSumsDto {
+    /// Number of bytes hashed.
+    pub bytes: u64,
+    /// CRC-32 as 8 upper-case hex digits.
+    pub crc32: String,
+    /// Adler-32 as 8 upper-case hex digits.
+    pub adler32: String,
+    /// MD5, lower-case hex.
+    pub md5: String,
+    /// SHA-256, lower-case hex.
+    pub sha256: String,
 }
 
 /// A bounded raw byte window for the Hex Viewer.
@@ -920,6 +954,81 @@ async fn read_binary_window(
     .await
 }
 
+/// One field of a data template laid over a resource.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexFieldDto {
+    pub path: String,
+    pub offset: u64,
+    pub len: u64,
+    pub type_name: String,
+    pub value: String,
+}
+
+/// A data template laid over the start of a resource.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexTemplateDto {
+    pub name: String,
+    pub fields: Vec<HexFieldDto>,
+    pub truncated: bool,
+    pub error: Option<String>,
+}
+
+/// Lays a JSON data template over the first bytes of a resource (see `adv_session::hextemplate`).
+#[tauri::command]
+async fn hex_template(
+    state: State<'_, AppState>,
+    path: String,
+    template: String,
+    side: Option<String>,
+) -> Result<HexTemplateDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let l = s.hex_template(&path, &template).map_err(AppError::from)?;
+        Ok(HexTemplateDto {
+            name: l.name,
+            fields: l
+                .fields
+                .into_iter()
+                .map(|f| HexFieldDto {
+                    path: f.path,
+                    offset: f.offset,
+                    len: f.len,
+                    type_name: f.type_name,
+                    value: f.value,
+                })
+                .collect(),
+            truncated: l.truncated,
+            error: l.error,
+        })
+    })
+    .await
+}
+
+/// Checksums of a resource, or of `length` bytes from `offset`; a loose file is streamed.
+#[tauri::command]
+async fn hex_sums(
+    state: State<'_, AppState>,
+    path: String,
+    offset: Option<u64>,
+    length: Option<u64>,
+    side: Option<String>,
+) -> Result<HexSumsDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let d = s
+            .hex_sums(&path, offset.unwrap_or(0), length)
+            .map_err(AppError::from)?;
+        Ok(HexSumsDto {
+            bytes: d.len,
+            crc32: format!("{:08X}", d.crc32),
+            adler32: format!("{:08X}", d.adler32),
+            md5: d.md5,
+            sha256: d.sha256,
+        })
+    })
+    .await
+}
+
 /// The heuristic overview of the start of a resource; the analysis is `adv_core::hexlab::analyze`.
 #[tauri::command]
 async fn hex_analysis(
@@ -1181,9 +1290,10 @@ pub struct DoctorCheck {
 
 /// Runs the doctor checks on a folder (the same function `adv doctor` calls).
 #[tauri::command]
-async fn doctor(path: String) -> Result<Vec<DoctorCheck>, AppError> {
+async fn doctor(path: String, manifest: Option<String>) -> Result<Vec<DoctorCheck>, AppError> {
     blocking(move || {
-        let checks = adv_session::doctor::run(&PathBuf::from(&path));
+        let manifest = manifest.filter(|m| !m.trim().is_empty()).map(PathBuf::from);
+        let checks = adv_session::doctor::run_with(&PathBuf::from(&path), manifest.as_deref());
         Ok(checks
             .into_iter()
             .map(|c| DoctorCheck {
@@ -1596,6 +1706,8 @@ pub fn run() {
             read_binary_window,
             search_binary,
             hex_analysis,
+            hex_sums,
+            hex_template,
             get_image,
             get_mesh,
             get_clips,

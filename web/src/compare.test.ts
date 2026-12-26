@@ -125,6 +125,9 @@ describe("marking keeps the content", () => {
       name: "m.bin",
       source: "x",
       side: { kind: "binary", bytes: [1, 2, 3, 4], size: 4 },
+      // kept so the compare window can checksum the left file later
+      path: "d/m.bin",
+      api: ui.api,
     });
   });
 });

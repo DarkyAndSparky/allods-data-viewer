@@ -1055,6 +1055,8 @@ pub struct Analysis {
     /// Lines about the structure of the resource, filled in by the caller that can parse it
     /// (the session adds what the viewer's own parsers found: model, texture, sound bank ...).
     pub notes: Vec<String>,
+    /// Named byte ranges of a known container format (PE sections, ICO images, chunks ...).
+    pub structure: Vec<crate::hexstruct::StructMarker>,
 }
 
 /// Analyses a sample; `total_size` is the size of the whole resource.
@@ -1113,6 +1115,7 @@ pub fn analyze(sample: &[u8], total_size: u64) -> Analysis {
         header_words,
         common,
         notes: Vec::new(),
+        structure: crate::hexstruct::markers(sample),
     }
 }
 

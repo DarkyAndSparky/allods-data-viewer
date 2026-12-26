@@ -8,6 +8,7 @@ export type CmpUi = Pick<Ui, "host" | "tr" | "lang" | "rootLabel" | "blobUrl" | 
 import { tf } from "./i18n";
 import { baseName } from "./paths";
 import { renderHexDiffPanel, type BinarySide } from "./hex-diff";
+import { sumsBar } from "./compare-sums";
 
 /** The file marked as the left side: its content is kept, so it survives opening another client folder. */
 export interface Marked {
@@ -15,6 +16,9 @@ export interface Marked {
   name: string;
   source: string;
   side: Side;
+  /** Where the file was read from, for its checksums. */
+  path?: string;
+  api?: Api | null;
 }
 let marked: Marked | null = null;
 export const markedForCompare = (): Marked | null => marked;
@@ -26,7 +30,7 @@ export function markForCompare(m: Marked | null): void {
 export async function captureMark(ui: CmpUi, path: string): Promise<Marked | null> {
   const side = await load(ui.api, path);
   if (side.kind === "none") return null;
-  marked = { name: baseName(path), source: ui.rootLabel, side };
+  marked = { name: baseName(path), source: ui.rootLabel, side, path, api: ui.api };
   return marked;
 }
 
@@ -187,7 +191,13 @@ export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { 
   const close = h("button", { class: "btn", text: "\u2715", attrs: { type: "button", title: ui.tr("close"), "aria-label": ui.tr("close") } });
   const who = (key: "compareSideA" | "compareSideB", name: string, source: string): HTMLElement => h("div", { class: "cmp-who", text: tf(ui.lang, key, { n: name, s: source }), attrs: { title: `${name} (${source})` } });
   const head = h("div", { class: "cmp-head" }, h("div", { class: "cmp-names" }, h("strong", { text: ui.tr("compareHead") }), who("compareSideA", left.name, left.source), who("compareSideB", baseName(b), right?.label ?? ui.rootLabel)), close);
-  const dialog = h("dialog", { class: "compare" }, head, body);
+  const rightApi = right?.api ?? ui.api;
+  const sums = sumsBar(
+    (k) => ui.tr(k),
+    left.api && left.path ? { api: left.api, path: left.path, name: left.name } : null,
+    rightApi ? { api: rightApi, path: b, name: baseName(b) } : null,
+  );
+  const dialog = h("dialog", { class: "compare" }, head, sums, body);
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => dialog.remove());
   dialog.addEventListener("keydown", (e) => {

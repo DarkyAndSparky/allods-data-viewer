@@ -4,7 +4,7 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex find", "hex histogram", "hex inspect", "hex sigs", "hex strings", "hex sum", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex find", "hex histogram", "hex inspect", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
 ] as const;
 
@@ -38,6 +38,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "hex find": { usage: "hex find <FILE> <PATTERN> [--text ENCODING] [--limit N] [--json]", examples: ["hex find Model.bin \"DE AD ?? EF\"", "hex find Model.bin Wolf --text utf16le"] },
   "hex histogram": { usage: "hex histogram <FILE> [--top N] [--json]", examples: ["hex histogram Model.bin --top 8"] },
   "hex inspect": { usage: "hex inspect <FILE> [--at OFFSET] [--json]", examples: ["hex inspect Model.bin --at 0x10"] },
+  "hex template": { usage: "hex template <FILE> -t <TEMPLATE.json> [--json]", examples: ["hex template Blob.bin -t header.json"] },
   "hex sigs": { usage: "hex sigs <FILE> [--limit N] [--json]", examples: ["hex sigs Blob.bin"] },
   "hex strings": { usage: "hex strings <FILE> [--min N] [--utf16] [--limit N] [--json]", examples: ["hex strings Model.bin --min 6 --utf16"] },
   "hex sum": { usage: "hex sum <FILE> [--compare OTHER] [--json]", examples: ["hex sum Data.pak", "hex sum Data.pak --compare Backup/Data.pak"] },

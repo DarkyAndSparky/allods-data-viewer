@@ -155,6 +155,36 @@ fn strings_entropy_histogram_and_sigs() {
 }
 
 #[test]
+fn template_names_the_fields_of_a_file() {
+    let dir = tempfile::tempdir().expect("dir");
+    let data = dir.path().join("t.bin");
+    std::fs::write(&data, [b'A', b'D', b'V', b'!', 2, 0, 7, 9]).expect("write");
+    let tpl = dir.path().join("t.json");
+    std::fs::write(
+        &tpl,
+        r#"{ "name": "T", "fields": [ { "name": "magic", "type": "string", "len": 4 },
+            { "name": "n", "type": "u16" },
+            { "name": "v", "type": "array", "count": "n", "of": { "type": "u8" } } ] }"#,
+    )
+    .expect("write");
+    let (d, t) = (data.to_str().expect("utf8"), tpl.to_str().expect("utf8"));
+    let json: serde_json::Value =
+        serde_json::from_str(&ok(&["hex", "template", d, "-t", t, "--json"])).expect("json");
+    assert_eq!(json["name"], "T");
+    let f = json["fields"].as_array().expect("fields");
+    assert!(f.iter().any(|x| x["path"] == "v[1]" && x["offset"] == 7));
+    assert!(ok(&["hex", "template", d, "-t", t]).contains("magic"));
+    // a template that runs past the end still prints the fields before it, and exits 1
+    std::fs::write(&data, [b'A', b'D', b'V', b'!', 9, 0, 7]).expect("write");
+    let (code, out, err) = adv(&["hex", "template", d, "-t", t]);
+    assert_eq!(code, Ok(1), "{err}");
+    assert!(out.contains("magic") && out.contains("needs"), "{out}{err}");
+    // a broken template is an error, not an exit code
+    std::fs::write(&tpl, "{").expect("write");
+    assert!(adv(&["hex", "template", d, "-t", t]).0.is_err());
+}
+
+#[test]
 fn inspect_sum_and_extract() {
     let dir = tempfile::tempdir().expect("dir");
     let f = sample(dir.path());

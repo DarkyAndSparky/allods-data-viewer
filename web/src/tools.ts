@@ -64,6 +64,10 @@ function doctorPanel(ui: Ui): HTMLElement {
     attrs: { type: "text", placeholder: ui.tr("toolDoctorPath"), "aria-label": ui.tr("toolDoctorPath"), spellcheck: "false" },
   });
   input.value = saved("path") ?? "";
+  const manifest = h("input", {
+    class: "path",
+    attrs: { type: "text", placeholder: ui.tr("toolDoctorManifest"), "aria-label": ui.tr("toolDoctorManifest"), spellcheck: "false" },
+  });
   const run = h("button", { class: "btn", text: ui.tr("toolDoctorRun"), attrs: { type: "button" } });
   run.disabled = !ui.api;
   const report = h("div", { class: "doctor-report" });
@@ -72,7 +76,7 @@ function doctorPanel(ui: Ui): HTMLElement {
     save("path", input.value);
     report.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
     ui.api
-      .doctor(input.value.trim())
+      .doctor(input.value.trim(), manifest.value)
       .then((checks) => {
         report.replaceChildren(
           ...checks.map((c) =>
@@ -95,6 +99,7 @@ function doctorPanel(ui: Ui): HTMLElement {
     { class: "parts", attrs: { open: "" } },
     h("summary", {}, h("span", { text: ui.tr("toolDoctor") }), h("span", { class: "tool-badge safe", text: ui.tr("toolBadgeSafe") })),
     h("div", { class: "tool-row" }, withBrowse(input, "either", ui.dialogs, (k) => ui.tr(k)), run),
+    h("div", { class: "tool-row" }, manifest),
     report,
   );
 }
