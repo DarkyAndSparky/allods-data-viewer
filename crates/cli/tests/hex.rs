@@ -155,6 +155,56 @@ fn strings_entropy_histogram_and_sigs() {
 }
 
 #[test]
+fn regex_find_and_carve() {
+    let dir = tempfile::tempdir().expect("dir");
+    let mut data = b"..ID=042..id=7..".to_vec();
+    let start = data.len();
+    data.extend(b"\x89PNG\r\n\x1a\n");
+    for (kind, n) in [(b"IHDR", 13usize), (b"IEND", 0)] {
+        data.extend((n as u32).to_be_bytes());
+        data.extend(kind);
+        data.extend(vec![0u8; n + 4]);
+    }
+    data.extend(b"tail");
+    let file = dir.path().join("blob.bin");
+    std::fs::write(&file, &data).expect("write");
+    let f = file.to_str().expect("utf8");
+
+    let json: serde_json::Value =
+        serde_json::from_str(&ok(&["hex", "find", f, r"ID=\d+", "--regex", "--json"]))
+            .expect("json");
+    assert_eq!(json["matches"][0]["offset"], 2);
+    assert_eq!(json["matches"][0]["len"], 6);
+    assert_eq!(json["matches"].as_array().expect("list").len(), 1);
+    let both = ok(&["hex", "find", f, "id=", "--regex", "-i"]);
+    assert!(both.contains("2 match(es)"), "{both}");
+    assert!(adv(&["hex", "find", f, "(", "--regex"]).0.is_err());
+    assert_eq!(adv(&["hex", "find", f, "nomatch", "--regex"]).0, Ok(1));
+
+    let list = ok(&["hex", "carve", f]);
+    assert!(
+        list.contains("PNG image") && list.contains("nothing written"),
+        "{list}"
+    );
+    let out = dir.path().join("pieces");
+    let o = out.to_str().expect("utf8");
+    ok(&["hex", "carve", f, "-o", o]);
+    let piece = out.join(format!("0001_{start:08X}.png"));
+    let bytes = std::fs::read(&piece).expect("piece");
+    assert!(bytes.starts_with(b"\x89PNG"));
+    assert_eq!(&bytes[..], &data[start..data.len() - 4]);
+    // a second run refuses to replace, --overwrite allows it
+    assert!(adv(&["hex", "carve", f, "-o", o]).0.is_err());
+    ok(&["hex", "carve", f, "-o", o, "--overwrite"]);
+    let missing = dir.path().join("missing.bin");
+    assert!(
+        adv(&["hex", "carve", missing.to_str().expect("utf8")])
+            .0
+            .is_err()
+    );
+}
+
+#[test]
 fn template_names_the_fields_of_a_file() {
     let dir = tempfile::tempdir().expect("dir");
     let data = dir.path().join("t.bin");
@@ -179,6 +229,39 @@ fn template_names_the_fields_of_a_file() {
     let (code, out, err) = adv(&["hex", "template", d, "-t", t]);
     assert_eq!(code, Ok(1), "{err}");
     assert!(out.contains("magic") && out.contains("needs"), "{out}{err}");
+    // a built-in template over a zlib texture resource: laid out after inflating
+    {
+        use std::io::Write as _;
+        let mut raw = Vec::new();
+        for (mip, n) in [(1i32, 4u32), (0, 16)] {
+            raw.extend(mip.to_le_bytes());
+            raw.extend(n.to_le_bytes());
+            raw.extend(vec![7u8; n as usize]);
+        }
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        z.write_all(&raw).expect("deflate");
+        let tex = dir.path().join("x.(Texture).bin");
+        std::fs::write(&tex, z.finish().expect("zlib")).expect("write");
+        let json: serde_json::Value = serde_json::from_str(&ok(&[
+            "hex",
+            "template",
+            tex.to_str().expect("utf8"),
+            "--builtin",
+            "texture",
+            "--json",
+        ]))
+        .expect("json");
+        assert_eq!(json["inflated"], true);
+        assert!(
+            json["fields"]
+                .as_array()
+                .expect("fields")
+                .iter()
+                .any(|f| f["path"] == "mips[1].pixels" && f["len"] == 16)
+        );
+        assert!(adv(&["hex", "template", d, "--builtin", "nope"]).0.is_err());
+        assert!(adv(&["hex", "template", d]).0.is_err());
+    }
     // a broken template is an error, not an exit code
     std::fs::write(&tpl, "{").expect("write");
     assert!(adv(&["hex", "template", d, "-t", t]).0.is_err());

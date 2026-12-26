@@ -73,6 +73,15 @@
       "en": "MD5 for adv hex sum (a fingerprint for comparing files)"
     },
     {
+      "name": "regex",
+      "version": "1.13.2",
+      "license": "MIT OR Apache-2.0",
+      "url": "https://github.com/rust-lang/regex",
+      "kind": "rust",
+      "ru": "Регулярные выражения по байтам для adv hex find --regex и поиска в HEX",
+      "en": "Byte-mode regular expressions for adv hex find --regex and the HEX search"
+    },
+    {
       "name": "rusty_mp3",
       "version": "1.7.1",
       "license": "Apache-2.0",

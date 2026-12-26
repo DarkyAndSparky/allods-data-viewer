@@ -126,7 +126,15 @@ export interface HexTemplate {
   name: string;
   fields: HexField[];
   truncated: boolean;
+  /** True when the offsets are those of the inflated data of a zlib resource. */
+  inflated: boolean;
   error: string | null;
+}
+
+/** A built-in template for a documented format. */
+export interface HexTemplateInfo {
+  name: string;
+  text: string;
 }
 
 /** One bounded page from a binary pattern search. */
@@ -136,6 +144,14 @@ export interface BinarySearchResult {
   next_offset: number;
   /** Candidate start positions examined in this page. */
   scanned_bytes: number;
+  complete: boolean;
+  total_size: number;
+}
+
+/** One page of matches from a regular-expression search (`[offset, length]` each). */
+export interface RegexSearchResult {
+  matches: [number, number][];
+  next_offset: number;
   complete: boolean;
   total_size: number;
 }
@@ -357,9 +373,12 @@ export function makeApi(invoke: Invoke) {
     hexAnalysis: (path: string) => invoke<HexAnalysis>("hex_analysis", { path }),
     hexSums: (path: string, offset?: number, length?: number) =>
       invoke<HexSums>("hex_sums", { path, offset: offset ?? null, length: length ?? null }),
+    hexTemplates: () => invoke<HexTemplateInfo[]>("hex_templates"),
     hexTemplate: (path: string, template: string) => invoke<HexTemplate>("hex_template", { path, template }),
     searchBinary: (path: string, pattern: number[], mask: number[], offset = 0, limit = 100) =>
       invoke<BinarySearchResult>("search_binary", { path, pattern, mask, offset, limit }),
+    searchRegex: (path: string, pattern: string, ignoreCase: boolean, offset = 0, limit = 100) =>
+      invoke<RegexSearchResult>("search_regex", { path, pattern, ignoreCase, offset, limit }),
     image: (path: string, textureIndex?: number) =>
       invoke<ArrayBuffer>("get_image", { path, textureIndex: textureIndex ?? null }),
     mesh: (path: string) => invoke<ArrayBuffer>("get_mesh", { path }),

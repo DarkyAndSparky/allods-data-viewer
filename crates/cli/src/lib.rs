@@ -17,6 +17,7 @@ use adv_core::{Entry, Layer, Limits, PakArchive};
 use clap::{Parser, Subcommand};
 
 mod hex;
+mod hex_carve;
 mod manifest;
 pub use hex::HexCommand;
 pub use manifest::ManifestCommand;

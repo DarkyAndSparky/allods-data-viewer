@@ -1,0 +1,12 @@
+{
+  "name": "Profiles/game.version header (ver4, ver5)",
+  "endian": "little",
+  "fields": [
+    { "name": "rest_size_unknown", "type": "u32" },
+    { "name": "tag", "type": "string", "len": 4 },
+    { "name": "version_length", "type": "u32" },
+    { "name": "version", "type": "string", "len": "version_length" },
+    { "name": "zlib_size_unknown", "type": "u32" },
+    { "name": "manifest_zlib", "type": "bytes", "len": 16 }
+  ]
+}

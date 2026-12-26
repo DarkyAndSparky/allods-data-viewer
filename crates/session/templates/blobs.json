@@ -1,0 +1,12 @@
+{
+  "name": "Blob list (inflated Geometry, SkeletalAnimation and map terrainDump files)",
+  "endian": "little",
+  "fields": [
+    { "name": "blobs", "type": "array", "count": "rest",
+      "fields": [
+        { "name": "id", "type": "u32" },
+        { "name": "size", "type": "u32" },
+        { "name": "data", "type": "bytes", "len": "size" }
+      ] }
+  ]
+}

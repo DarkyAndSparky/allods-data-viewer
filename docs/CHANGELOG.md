@@ -5,6 +5,18 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.140
+
+- HEX workbench: "Bitmap" tab draws the bytes of the page on screen as a picture (grayscale, RGB, BGR, RGBA, BGRA; width up to 4096 px, bytes to skip, zoom 1x/2x/4x, at most 4 Mi pixels). It follows page changes; nothing is read beyond the page already loaded.
+
+## 0.1.139
+
+- Fixed (0.1.138 CI, Windows): every `adv` command, even `--version`, died with a stack overflow of the main thread (1 MiB on Windows) in the debug test build. The binary now runs the command line on a worker thread with a 32 MiB stack.
+- HEX search: "Regular expression (bytes)" mode with an ignore-case switch (`regex` 1.13.2, byte mode, linear time, compiled size capped at 1 MiB); a page examines up to 64 MiB in 1 MiB steps, matches are listed with their length. Tauri command `search_regex`.
+- CLI: `adv hex find --regex [-i]`; new `adv hex carve` cuts files found by signature out of a window (PNG, ZIP, RIFF by their own length, JPEG at the first `FFD9`, others up to the next signature or `--piece-max`), lists without `-o`, writes `NNNN_OFFSET.ext` with `-o DIR`. `adv_core::hexsearch`.
+- Data templates: built-in templates for documented formats (`blobs`, `geometry`, `texture`, `game-version`, `example`; `crates/session/templates`), a "Templates of known formats" list in the Map tab and `adv hex template --builtin NAME`. A zlib resource is laid out after inflating (the Map tab then draws nothing in the grid, because the offsets are inside the inflated data). Template language: `"count": "rest"` and `"peek": true`.
+- `regex` is a new direct dependency of `adv-core` and `adv-session` (it was already in the lock file through Tauri).
+
 ## 0.1.138
 
 - HEX data templates (sprint stage 4): a JSON template of named fields (`u8`..`u64`, `i8`..`i64`, `f32`, `f64`, `bytes`, `string`, counted `array`, `struct`, lengths, counts and offsets taken from earlier fields, little or big endian) is laid over the start of a resource by `adv_session::hextemplate` (limits: 4000 fields, 8 levels, first 4 MiB).

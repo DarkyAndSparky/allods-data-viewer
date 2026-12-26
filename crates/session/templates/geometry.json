@@ -1,0 +1,17 @@
+{
+  "name": "Geometry (inflated X.(Geometry).bin): vertices, triangles, skeleton",
+  "endian": "little",
+  "fields": [
+    { "name": "vertex_blob_id", "type": "u32" },
+    { "name": "vertex_bytes", "type": "u32" },
+    { "name": "vertices", "type": "bytes", "len": "vertex_bytes" },
+    { "name": "index_blob_id", "type": "u32" },
+    { "name": "index_bytes", "type": "u32" },
+    { "name": "indices_u16", "type": "bytes", "len": "index_bytes" },
+    { "name": "skeleton_blob_id", "type": "u32" },
+    { "name": "skeleton_bytes", "type": "u32" },
+    { "name": "skeleton_tables", "type": "array", "count": 4, "peek": true,
+      "fields": [ { "name": "offset_from_this_pair", "type": "u32" }, { "name": "count", "type": "u32" } ] },
+    { "name": "skeleton", "type": "bytes", "len": "skeleton_bytes" }
+  ]
+}

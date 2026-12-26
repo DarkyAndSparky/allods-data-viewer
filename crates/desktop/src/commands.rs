@@ -970,7 +970,27 @@ pub struct HexTemplateDto {
     pub name: String,
     pub fields: Vec<HexFieldDto>,
     pub truncated: bool,
+    pub inflated: bool,
     pub error: Option<String>,
+}
+
+/// A built-in data template.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct HexTemplateInfoDto {
+    pub name: String,
+    pub text: String,
+}
+
+/// The built-in data templates for formats described in `docs/formats`.
+#[tauri::command]
+fn hex_templates() -> Vec<HexTemplateInfoDto> {
+    adv_session::hextemplate::BUILTIN
+        .iter()
+        .map(|(name, text)| HexTemplateInfoDto {
+            name: (*name).to_owned(),
+            text: (*text).to_owned(),
+        })
+        .collect()
 }
 
 /// Lays a JSON data template over the first bytes of a resource (see `adv_session::hextemplate`).
@@ -998,6 +1018,7 @@ async fn hex_template(
                 })
                 .collect(),
             truncated: l.truncated,
+            inflated: l.inflated,
             error: l.error,
         })
     })
@@ -1067,6 +1088,42 @@ async fn search_binary(
             scanned_bytes: result.scanned_bytes,
             complete: result.complete,
             total_size: result.total_size,
+        })
+    })
+    .await
+}
+
+/// One bounded page from a regular-expression search.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct RegexSearchDto {
+    /// `[offset, length]` of each match.
+    pub matches: Vec<(u64, u64)>,
+    pub next_offset: u64,
+    pub complete: bool,
+    pub total_size: u64,
+}
+
+/// Searches a binary resource with a byte-mode regular expression (see `adv_core::hexsearch`).
+#[tauri::command]
+async fn search_regex(
+    state: State<'_, AppState>,
+    path: String,
+    pattern: String,
+    ignore_case: bool,
+    offset: u64,
+    limit: Option<usize>,
+    side: Option<String>,
+) -> Result<RegexSearchDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let r = s
+            .search_regex(&path, &pattern, ignore_case, offset, limit.unwrap_or(100))
+            .map_err(AppError::from)?;
+        Ok(RegexSearchDto {
+            matches: r.matches,
+            next_offset: r.next_offset,
+            complete: r.complete,
+            total_size: r.total_size,
         })
     })
     .await
@@ -1705,9 +1762,11 @@ pub fn run() {
             preview,
             read_binary_window,
             search_binary,
+            search_regex,
             hex_analysis,
             hex_sums,
             hex_template,
+            hex_templates,
             get_image,
             get_mesh,
             get_clips,

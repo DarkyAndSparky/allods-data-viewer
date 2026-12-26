@@ -1,0 +1,11 @@
+{
+  "name": "Example header",
+  "endian": "little",
+  "fields": [
+    { "name": "magic", "type": "string", "len": 4 },
+    { "name": "version", "type": "u32" },
+    { "name": "count", "type": "u16" },
+    { "name": "items", "type": "array", "count": "count",
+      "fields": [ { "name": "id", "type": "u16" }, { "name": "size", "type": "u32" } ] }
+  ]
+}

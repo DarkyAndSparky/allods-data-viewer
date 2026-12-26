@@ -1511,3 +1511,7 @@ mark.textfind-hit.current { background: var(--gold); color: var(--bg); }
 .hx-marks textarea { width: 100%; min-height: 4rem; font-family: var(--font-mono); }
 .cmp-sums-bar { padding: 0.3rem 0.6rem; display: grid; gap: 0.3rem; }
 .cmp-sums .hx-sums-row { grid-template-columns: 5.5rem 1fr 1fr; }
+.hx-bitmap { display: grid; gap: 0.5rem; padding: 0.5rem; }
+.hx-bitmap input[type="number"] { width: 5.5rem; }
+.hx-bitmap-scroll { overflow: auto; max-height: 60vh; }
+.hx-bitmap-canvas { image-rendering: pixelated; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 / 12px 12px; }

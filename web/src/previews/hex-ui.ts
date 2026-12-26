@@ -5,13 +5,14 @@ import { save, saved } from "../state";
 import { analysisPanel, inspectorPanel, searchPanel } from "./hex-panels";
 import { mapPanel } from "./hex-map";
 import { marksPanel } from "./hex-marks";
+import { bitmapPanel } from "./hex-bitmap";
 import { sumsPanel } from "./hex-sums";
 import { copyText, formatOffset, parseHexOffset, type CopyFormat } from "./hex-core";
 import { makeGrid, type Range } from "./hex-grid";
 
 const PAGE_SIZES = [4096, 16384, 65536];
 const WIDTHS = [8, 16, 24, 32];
-const TABS = ["inspector", "search", "analysis", "sums", "marks", "map"] as const;
+const TABS = ["inspector", "search", "analysis", "sums", "marks", "map", "bitmap"] as const;
 type Tab = (typeof TABS)[number];
 
 const pick = <T extends number>(raw: string | null, allowed: readonly T[], fallback: T): T => {
@@ -147,8 +148,9 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
       redraw();
     },
   });
-  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap };
-  const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap" };
+  const bitmap = bitmapPanel({ tr });
+  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap, bitmap: bitmap.el };
+  const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap", bitmap: "hexTabBitmap" };
   const tabs = h("div", { class: "hx-tabs", attrs: { role: "tablist" } });
   const tabButtons = new Map<Tab, HTMLButtonElement>();
   const showTab = (tab: Tab): void => {
@@ -158,6 +160,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     }
     save("hex.tab", tab);
     if (tab === "analysis") analysis.load();
+    if (tab === "bitmap") bitmap.update(bytes);
   };
   for (const t of TABS) {
     const b = h("button", { class: "btn hx-tab", text: tr(labels[t]), attrs: { type: "button", role: "tab" } });
@@ -165,7 +168,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     tabButtons.set(t, b);
     tabs.append(b);
   }
-  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks, dataMap));
+  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks, dataMap, bitmap.el));
 
   const onSelect = (r: Range | null): void => {
     selInfo.textContent = r ? `0x${formatOffset(page.offset + r.from)} – 0x${formatOffset(page.offset + r.to)} · ${r.to - r.from + 1} B` : "";
@@ -185,6 +188,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
       page = r;
       bytes = Uint8Array.from(r.bytes);
       grid.show(r.offset, bytes);
+      bitmap.update(bytes);
       pageInput.value = String(current());
       pageInput.max = String(pages());
       pageCount.textContent = `/ ${pages()}`;

@@ -9,6 +9,9 @@
 //!     "fields": [ { "name": "id", "type": "u16" }, { "name": "size", "type": "u16" } ] } ] }
 //! ```
 //!
+//! `count` may also be `"rest"`: the record repeats until the data ends. A field with `"peek": true`
+//! is read but does not move the position (a table that overlaps the bytes that follow it).
+//!
 //! Types: `u8 u16 u32 u64 i8 i16 i32 i64 f32 f64`, `bytes` and `string` (with `len`), `array`
 //! (with `count` and either `fields` for a record or `of` for one scalar type) and `struct`
 //! (with `fields`). `len`, `count` and `offset` are a number or the name of an earlier integer
@@ -16,6 +19,24 @@
 
 use serde_json::Value;
 use std::collections::HashMap;
+
+/// Templates for formats described in `docs/formats`: `(name, JSON text)`.
+pub const BUILTIN: &[(&str, &str)] = &[
+    ("example", include_str!("../templates/example.json")),
+    ("blobs", include_str!("../templates/blobs.json")),
+    ("geometry", include_str!("../templates/geometry.json")),
+    ("texture", include_str!("../templates/texture.json")),
+    (
+        "game-version",
+        include_str!("../templates/game-version.json"),
+    ),
+];
+
+/// The text of a built-in template.
+#[must_use]
+pub fn builtin(name: &str) -> Option<&'static str> {
+    BUILTIN.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
+}
 
 /// The most fields one run lists.
 pub const MAX_FIELDS: usize = 4000;
@@ -48,6 +69,9 @@ pub struct Layout {
     pub fields: Vec<Field>,
     /// True when the field limit was reached.
     pub truncated: bool,
+    /// True when the data is the inflated content of a zlib stream, so the offsets are not those
+    /// of the stored bytes.
+    pub inflated: bool,
     /// Why the run stopped early (data ended, a bad reference); the fields before it are valid.
     pub error: Option<String>,
 }
@@ -145,6 +169,15 @@ fn add(run: &mut Run, f: Field) -> Step {
 }
 
 fn field(run: &mut Run, spec: &Value, prefix: &str, pos: &mut u64, depth: usize) -> Step {
+    let start = *pos;
+    let result = field_at(run, spec, prefix, pos, depth);
+    if spec.get("peek").and_then(Value::as_bool) == Some(true) && result.is_ok() {
+        *pos = start;
+    }
+    result
+}
+
+fn field_at(run: &mut Run, spec: &Value, prefix: &str, pos: &mut u64, depth: usize) -> Step {
     let name = spec.get("name").and_then(Value::as_str).unwrap_or("");
     let kind = spec
         .get("type")
@@ -177,8 +210,18 @@ fn field(run: &mut Run, spec: &Value, prefix: &str, pos: &mut u64, depth: usize)
             record(run, inner, &path, pos, depth + 1)
         }
         "array" => {
-            let count = number_or_ref(run, spec.get("count"), "count")?
-                .ok_or("template: an array needs \"count\"")?;
+            let to_end = spec.get("count").and_then(Value::as_str) == Some("rest");
+            let count = if to_end {
+                u64::MAX
+            } else {
+                number_or_ref(run, spec.get("count"), "count")?
+                    .ok_or("template: an array needs \"count\"")?
+            };
+            let label = if to_end {
+                "until the end".to_owned()
+            } else {
+                format!("{count} items")
+            };
             add(
                 run,
                 Field {
@@ -186,10 +229,13 @@ fn field(run: &mut Run, spec: &Value, prefix: &str, pos: &mut u64, depth: usize)
                     offset: *pos,
                     len: 0,
                     type_name: "array".into(),
-                    value: format!("{count} items"),
+                    value: label,
                 },
             )?;
             for i in 0..count {
+                if to_end && *pos >= run.data.len() as u64 {
+                    break;
+                }
                 let item = format!("{path}[{i}]");
                 if let Some(inner) = spec.get("fields").and_then(Value::as_array) {
                     add(
@@ -355,6 +401,83 @@ mod tests {
         assert_eq!(by("items[1].id").offset, 9);
         assert_eq!(by("items[0].w").value, "-2");
         assert_eq!(by("items[1].w").value, "5");
+    }
+
+    #[test]
+    fn rest_repeats_to_the_end_and_peek_does_not_move() {
+        let t = r#"{ "fields": [
+            { "name": "look", "type": "u16", "peek": true },
+            { "name": "all", "type": "array", "count": "rest", "fields": [ { "name": "n", "type": "u8" } ] } ] }"#;
+        let l = apply(t, &[1, 2, 3]).expect("template");
+        assert_eq!(l.error, None);
+        assert_eq!(
+            l.fields.iter().find(|f| f.path == "look").map(|f| f.offset),
+            Some(0)
+        );
+        assert_eq!(l.fields.iter().filter(|f| f.type_name == "u8").count(), 3);
+        assert_eq!(
+            l.fields
+                .iter()
+                .find(|f| f.path == "all[0].n")
+                .map(|f| f.offset),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn built_in_templates_read_the_documented_layouts() {
+        // blob list of a geometry file: vertices, indices, skeleton
+        let mut g = Vec::new();
+        for (id, body) in [
+            (0u32, vec![0u8; 40]),
+            (1, vec![0u8; 12]),
+            (2, vec![0u8; 36]),
+        ] {
+            g.extend(id.to_le_bytes());
+            g.extend((body.len() as u32).to_le_bytes());
+            g.extend(body);
+        }
+        let l = apply(builtin("blobs").expect("blobs"), &g).expect("blobs");
+        assert_eq!(l.error, None);
+        assert_eq!(
+            l.fields
+                .iter()
+                .filter(|f| f.path.ends_with(".data"))
+                .count(),
+            3
+        );
+        let l = apply(builtin("geometry").expect("geometry"), &g).expect("geometry");
+        assert_eq!(l.error, None);
+        let by = |p: &str| {
+            l.fields
+                .iter()
+                .find(|f| f.path == p)
+                .unwrap_or_else(|| panic!("{p}"))
+        };
+        assert_eq!((by("vertices").offset, by("vertices").len), (8, 40));
+        assert_eq!(by("skeleton_tables[3].count").offset, 104);
+        assert_eq!(by("skeleton").offset, 76);
+        assert_eq!(by("skeleton").len, 36);
+        // texture chunks, smallest level first
+        let mut t = Vec::new();
+        for (mip, n) in [(1i32, 4u32), (0, 16)] {
+            t.extend(mip.to_le_bytes());
+            t.extend(n.to_le_bytes());
+            t.extend(vec![0u8; n as usize]);
+        }
+        let l = apply(builtin("texture").expect("texture"), &t).expect("texture");
+        assert_eq!(l.error, None);
+        assert_eq!(
+            l.fields
+                .iter()
+                .filter(|f| f.path.ends_with(".pixels"))
+                .count(),
+            2
+        );
+        // the others at least parse
+        for (name, text) in BUILTIN {
+            assert!(apply(text, &[0u8; 64]).is_ok(), "{name}");
+        }
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { toAppError, type Api, type HexField } from "../api";
+import { toAppError, type Api, type HexField, type HexTemplateInfo } from "../api";
 import { h } from "../dom";
 import type { Key } from "../i18n";
 import { save, saved } from "../state";
@@ -17,20 +17,6 @@ export interface MapEnv {
 const PAGE = 100;
 const KEY = (path: string): string => `hex.template:${path}`;
 
-/** A small template that shows the format; it is a starting point to edit, not a format of the game. */
-export const EXAMPLE_TEMPLATE = `{
-  "name": "Example header",
-  "endian": "little",
-  "fields": [
-    { "name": "magic", "type": "string", "len": 4 },
-    { "name": "version", "type": "u32" },
-    { "name": "count", "type": "u16" },
-    { "name": "items", "type": "array", "count": "count",
-      "fields": [ { "name": "id", "type": "u16" }, { "name": "size", "type": "u32" } ] }
-  ]
-}
-`;
-
 /** The byte ranges a field list covers (records and array headers have no bytes of their own). */
 export function fieldRanges(fields: HexField[]): { offset: number; length: number }[] {
   return fields.filter((f) => f.len > 0).slice(0, 2000).map((f) => ({ offset: f.offset, length: f.len }));
@@ -42,7 +28,28 @@ export function mapPanel(env: MapEnv): HTMLElement {
   const box = h("textarea", { attrs: { "aria-label": tr("hexMapTemplate"), spellcheck: "false", placeholder: tr("hexMapTemplate") } });
   box.value = saved(KEY(env.path)) ?? "";
   const apply = h("button", { class: "btn", text: tr("hexMapApply"), attrs: { type: "button" } });
-  const example = h("button", { class: "btn", text: tr("hexMapExample"), attrs: { type: "button" } });
+  // Templates for the formats of docs/formats, kept in Rust; the list is optional decoration.
+  const library = h("select", { attrs: { "aria-label": tr("hexMapLibrary") } });
+  let builtins: HexTemplateInfo[] = [];
+  const first = h("option", { text: tr("hexMapLibrary") });
+  first.value = "";
+  library.append(first);
+  Promise.resolve()
+    .then(() => env.api.hexTemplates())
+    .then((list) => {
+      builtins = list;
+      for (const t of list) {
+        const o = h("option", { text: t.name });
+        o.value = t.name;
+        library.append(o);
+      }
+    })
+    .catch(() => undefined);
+  library.addEventListener("change", () => {
+    const t = builtins.find((x) => x.name === library.value);
+    if (t) box.value = t.text;
+    library.value = "";
+  });
   const clear = h("button", { class: "btn", text: tr("hexMapClear"), attrs: { type: "button" } });
   const status = h("p", { class: "muted" });
   const list = h("div", {});
@@ -81,17 +88,15 @@ export function mapPanel(env: MapEnv): HTMLElement {
         if (mine !== ticket) return;
         fields = r.fields;
         shown = PAGE;
-        status.textContent = `${r.name ? `${r.name}: ` : ""}${r.fields.length} ${tr("hexMapFields")}${r.truncated ? ` (${tr("hexMapTruncated")})` : ""}${r.error ? ` \u2014 ${r.error}` : ""}`;
-        env.changed(fieldRanges(fields));
+        status.textContent = `${r.name ? `${r.name}: ` : ""}${r.fields.length} ${tr("hexMapFields")}${r.truncated ? ` (${tr("hexMapTruncated")})` : ""}${r.inflated ? ` \u2014 ${tr("hexMapInflated")}` : ""}${r.error ? ` \u2014 ${r.error}` : ""}`;
+        // inflated offsets are not offsets of the bytes on screen, so nothing is drawn there
+        env.changed(r.inflated ? [] : fieldRanges(fields));
         render();
       })
       .catch((e: unknown) => {
         if (mine !== ticket) return;
         status.textContent = String(toAppError(e).detail);
       });
-  });
-  example.addEventListener("click", () => {
-    box.value = EXAMPLE_TEMPLATE;
   });
   clear.addEventListener("click", () => {
     ++ticket;
@@ -101,5 +106,5 @@ export function mapPanel(env: MapEnv): HTMLElement {
     render();
   });
   render();
-  return h("div", { class: "hx-marks" }, box, h("div", { class: "hx-search-bar" }, apply, example, clear), status, list);
+  return h("div", { class: "hx-marks" }, box, h("div", { class: "hx-search-bar" }, apply, library, clear), status, list);
 }

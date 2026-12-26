@@ -67,7 +67,35 @@ pub enum HexCommand {
         /// Search for text: `ascii`, `utf8`, `utf16le` or `utf16be`.
         #[arg(long)]
         text: Option<String>,
+        /// Treat the pattern as a regular expression over bytes (`\xFF` is a byte, `.` any byte).
+        #[arg(long, conflicts_with = "text")]
+        regex: bool,
+        /// With `--regex`: ignore ASCII case.
+        #[arg(long, short = 'i', requires = "regex")]
+        ignore_case: bool,
         /// Stop after this many matches.
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Cut every file with a known signature (PNG, JPEG, ZIP, RIFF, DDS, FSB ...) out of the
+    /// window into a folder. Without `-o` it only lists what it found.
+    Carve {
+        #[command(flatten)]
+        source: Source,
+        /// The folder to write the pieces to (created when missing); an existing piece is refused
+        /// without `--overwrite`.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Replace pieces that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Longest piece, in bytes, when its format does not state its length.
+        #[arg(long, default_value_t = 64 * 1024 * 1024, value_parser = number)]
+        piece_max: u64,
+        /// Stop after this many pieces.
         #[arg(long, default_value_t = 100)]
         limit: usize,
         /// Print one JSON document.
@@ -156,8 +184,12 @@ pub enum HexCommand {
         #[command(flatten)]
         source: Source,
         /// The template file (JSON).
+        #[arg(short, long, conflicts_with = "builtin")]
+        template: Option<PathBuf>,
+        /// A built-in template for a documented format: `blobs`, `geometry`, `texture`,
+        /// `game-version`, `example`.
         #[arg(short, long)]
-        template: PathBuf,
+        builtin: Option<String>,
         /// Print one JSON document.
         #[arg(long)]
         json: bool,
@@ -406,9 +438,23 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
             source,
             pattern,
             text,
+            regex,
+            ignore_case,
             limit,
             json,
         } => {
+            if regex {
+                let w = load(&source, None)?;
+                return super::hex_carve::find_regex(
+                    out,
+                    &w.bytes,
+                    w.base,
+                    &pattern,
+                    ignore_case,
+                    limit,
+                    json,
+                );
+            }
             let p = pattern_of(&pattern, text.as_deref())?;
             let w = load(&source, None)?;
             let hits = hexlab::find(&w.bytes, &p, 0, limit);
@@ -447,6 +493,27 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
                 .map_err(|e| e.to_string())?;
             }
             Ok(u8::from(hits.is_empty()))
+        }
+        HexCommand::Carve {
+            source,
+            output,
+            overwrite,
+            piece_max,
+            limit,
+            json,
+        } => {
+            let w = load(&source, None)?;
+            let cap = usize::try_from(piece_max).unwrap_or(usize::MAX);
+            super::hex_carve::carve(
+                out,
+                &w.bytes,
+                w.base,
+                output.as_deref(),
+                cap,
+                limit,
+                overwrite,
+                json,
+            )
         }
         HexCommand::Strings {
             source,
@@ -688,11 +755,38 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
         HexCommand::Template {
             source,
             template,
+            builtin,
             json,
         } => {
-            let text = std::fs::read_to_string(&template)
-                .map_err(|e| format!("{}: {e}", template.display()))?;
-            let w = load(&source, None)?;
+            let text = match (&template, &builtin) {
+                (Some(path), _) => {
+                    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
+                }
+                (None, Some(name)) => adv_session::hextemplate::builtin(name)
+                    .ok_or_else(|| {
+                        let names: Vec<&str> = adv_session::hextemplate::BUILTIN
+                            .iter()
+                            .map(|b| b.0)
+                            .collect();
+                        format!(
+                            "no built-in template {name:?}; the names are {}",
+                            names.join(", ")
+                        )
+                    })?
+                    .to_owned(),
+                (None, None) => return Err("give a template: -t FILE or --builtin NAME".to_owned()),
+            };
+            let mut w = load(&source, None)?;
+            // A zlib stream (most game resources) is laid out after inflating, as in the viewer.
+            let mut inflated = false;
+            if w.bytes.first() == Some(&0x78)
+                && w.base == 0
+                && let Ok(data) =
+                    adv_core::geometry::inflate(&w.bytes, &adv_core::Limits::default())
+            {
+                w.bytes = data;
+                inflated = true;
+            }
             let l = adv_session::hextemplate::apply(&text, &w.bytes)?;
             let shift = |o: u64| o + w.base;
             if json {
@@ -703,7 +797,7 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
                     .collect();
                 print_json(
                     out,
-                    &json!({"schema": 1, "name": l.name, "fields": fields, "truncated": l.truncated, "error": l.error}),
+                    &json!({"schema": 1, "name": l.name, "inflated": inflated, "fields": fields, "truncated": l.truncated, "error": l.error}),
                 )?;
             } else {
                 for f in &l.fields {

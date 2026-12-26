@@ -4,7 +4,25 @@
 
 use std::process::ExitCode;
 
+/// The command line has many subcommands; building it in a debug build needs more than the 1 MiB
+/// that Windows gives the main thread (the 0.1.138 CI run overflowed it, even for `--version`).
+const STACK_BYTES: usize = 32 * 1024 * 1024;
+
 fn main() -> ExitCode {
+    match std::thread::Builder::new()
+        .name("adv".into())
+        .stack_size(STACK_BYTES)
+        .spawn(real_main)
+    {
+        Ok(worker) => worker.join().unwrap_or(ExitCode::from(101)),
+        Err(e) => {
+            eprintln!("error: cannot start the worker thread: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn real_main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         println!(

@@ -7,6 +7,10 @@
     "ru": "Чтение архивов .7z",
     "en": "Reading .7z archives"
   },
+  "rust:regex": {
+    "ru": "Регулярные выражения по байтам для adv hex find --regex и поиска в HEX",
+    "en": "Byte-mode regular expressions for adv hex find --regex and the HEX search"
+  },
   "rust:sha2": {
     "ru": "SHA-256 для adv hex sum",
     "en": "SHA-256 for adv hex sum"

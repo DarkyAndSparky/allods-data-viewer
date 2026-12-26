@@ -1,0 +1,12 @@
+{
+  "name": "Texture (inflated X.(Texture).bin): mip chunks, smallest first",
+  "endian": "little",
+  "fields": [
+    { "name": "mips", "type": "array", "count": "rest",
+      "fields": [
+        { "name": "mip_level", "type": "i32" },
+        { "name": "size", "type": "i32" },
+        { "name": "pixels", "type": "bytes", "len": "size" }
+      ] }
+  ]
+}

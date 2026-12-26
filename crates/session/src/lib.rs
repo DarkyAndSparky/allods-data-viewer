@@ -209,6 +209,72 @@ pub struct BinaryWindow {
     pub bytes: Vec<u8>,
 }
 
+/// One page of matches from a regular-expression search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegexSearchResult {
+    /// `(offset, length)` of each match, in ascending order.
+    pub matches: Vec<(u64, u64)>,
+    /// First offset not examined; use as the next request's start offset.
+    pub next_offset: u64,
+    /// True when the end of the resource has been reached.
+    pub complete: bool,
+    /// Total decoded resource size.
+    pub total_size: u64,
+}
+
+/// The most bytes one regular-expression page examines.
+pub const REGEX_PAGE_BYTES: u64 = 64 * 1024 * 1024;
+const REGEX_STEP: usize = 1024 * 1024;
+const REGEX_LOOKAHEAD: usize = 4096;
+
+fn regex_pages(
+    re: &regex::bytes::Regex,
+    total: u64,
+    start: u64,
+    max_matches: usize,
+    read_at: &mut dyn FnMut(u64, usize) -> Result<Vec<u8>, SessionError>,
+) -> Result<RegexSearchResult, SessionError> {
+    let mut cursor = start.min(total);
+    let mut examined = 0u64;
+    let mut matches: Vec<(u64, u64)> = Vec::new();
+    while cursor < total && examined < REGEX_PAGE_BYTES {
+        let want = usize::try_from(total - cursor)
+            .unwrap_or(usize::MAX)
+            .min(REGEX_STEP + REGEX_LOOKAHEAD);
+        let buf = read_at(cursor, want)?;
+        if buf.is_empty() {
+            return Err(SessionError::Failed(
+                "the data changed while it was searched".into(),
+            ));
+        }
+        let last = cursor + buf.len() as u64 >= total;
+        let accept = if last { buf.len() } else { REGEX_STEP };
+        for (offset, len) in adv_core::hexsearch::find_regex(&buf, re, 0, usize::MAX) {
+            if offset >= accept {
+                break;
+            }
+            matches.push((cursor + offset as u64, len as u64));
+            if matches.len() >= max_matches {
+                let next = cursor + offset as u64 + 1;
+                return Ok(RegexSearchResult {
+                    matches,
+                    next_offset: next,
+                    complete: next >= total,
+                    total_size: total,
+                });
+            }
+        }
+        cursor += accept as u64;
+        examined += accept as u64;
+    }
+    Ok(RegexSearchResult {
+        matches,
+        next_offset: cursor,
+        complete: cursor >= total,
+        total_size: total,
+    })
+}
+
 /// One page of matches from a binary pattern search.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BinarySearchResult {
@@ -1060,6 +1126,14 @@ impl Session {
         template: &str,
     ) -> Result<hextemplate::Layout, SessionError> {
         let w = self.read_window(vpath, 0, HEX_TEMPLATE_BYTES)?;
+        // A zlib stream (most game resources) is laid out after inflating; the offsets are then
+        // those of the inflated data, which `Layout::inflated` says.
+        let zlib = w.bytes.first() == Some(&0x78) && w.total_size <= 16 * 1024 * 1024;
+        if zlib && let Ok(data) = adv_core::geometry::inflate(&self.read(vpath)?, &self.limits) {
+            let mut layout = hextemplate::apply(template, &data).map_err(SessionError::Failed)?;
+            layout.inflated = true;
+            return Ok(layout);
+        }
         hextemplate::apply(template, &w.bytes).map_err(SessionError::Failed)
     }
 
@@ -1376,6 +1450,65 @@ impl Session {
                     max_matches,
                     binary_search_candidate_budget(pattern.len()),
                 ))
+            }
+        }
+    }
+
+    /// Regular-expression search (byte mode, see [`adv_core::hexsearch`]) from `start_offset`.
+    /// A page examines at most [`REGEX_PAGE_BYTES`] and returns `next_offset` to continue from.
+    /// Data is read in 1 MiB steps with a 4 KiB look-ahead, so a match longer than that is cut at
+    /// the end of its step; a loose file is never loaded whole. Archive entries larger than
+    /// `MAX_ARCHIVE_BINARY_SEARCH_BYTES` are refused, as in [`Session::search_binary`].
+    ///
+    /// # Errors
+    ///
+    /// A bad or too large pattern, a missing path, a directory or a read error.
+    pub fn search_regex(
+        &self,
+        vpath: &str,
+        pattern: &str,
+        ignore_case: bool,
+        start_offset: u64,
+        max_matches: usize,
+    ) -> Result<RegexSearchResult, SessionError> {
+        let re =
+            adv_core::hexsearch::compile(pattern, ignore_case).map_err(SessionError::Failed)?;
+        let max_matches = max_matches.clamp(1, MAX_BINARY_SEARCH_HITS);
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                let fail = |e: std::io::Error| SessionError::Failed(format!("{vpath}: {e}"));
+                let mut file = File::open(&path).map_err(fail)?;
+                let total = file.metadata().map_err(fail)?.len();
+                regex_pages(&re, total, start_offset, max_matches, &mut |at, len| {
+                    file.seek(SeekFrom::Start(at)).map_err(fail)?;
+                    let mut buf = Vec::with_capacity(len);
+                    (&mut file)
+                        .take(len as u64)
+                        .read_to_end(&mut buf)
+                        .map_err(fail)?;
+                    Ok(buf)
+                })
+            }
+            Target::Pak { file, inner } => {
+                let data = self.read_pak_binary_cached(
+                    &file,
+                    &inner,
+                    vpath,
+                    Some(MAX_ARCHIVE_BINARY_SEARCH_BYTES),
+                )?;
+                regex_pages(
+                    &re,
+                    data.len() as u64,
+                    start_offset,
+                    max_matches,
+                    &mut |at, len| {
+                        let from = usize::try_from(at).unwrap_or(usize::MAX).min(data.len());
+                        Ok(data[from..data.len().min(from + len)].to_vec())
+                    },
+                )
             }
         }
     }
@@ -3176,6 +3309,66 @@ mod tests {
             .expect("tail window");
         assert_eq!(tail.bytes, vec![0xA5; 16]);
         assert_eq!(tail.total_size, (20 * 1024 * 1024) as u64);
+    }
+
+    #[test]
+    fn regex_search_pages_through_a_big_file_and_finds_matches_across_steps() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut data = vec![b'.'; 2_600_000];
+        let marks = [5usize, REGEX_STEP - 3, REGEX_STEP + 10, 2_599_990];
+        for &m in &marks {
+            data[m..m + 6].copy_from_slice(b"ID=042");
+        }
+        std::fs::write(dir.path().join("big.bin"), &data).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let mut found = Vec::new();
+        let mut from = 0;
+        loop {
+            let r = session
+                .search_regex("big.bin", r"ID=\d{3}", false, from, 1)
+                .expect("search");
+            found.extend(r.matches.iter().map(|m| m.0 as usize));
+            if r.complete {
+                break;
+            }
+            from = r.next_offset;
+        }
+        assert_eq!(found, marks);
+        let r = session
+            .search_regex("big.bin", "id=", true, 0, 10)
+            .expect("search");
+        assert_eq!(r.matches.len(), 4);
+        assert_eq!(r.matches[0], (5, 3));
+        assert!(session.search_regex("big.bin", "(", false, 0, 1).is_err());
+    }
+
+    #[test]
+    fn a_template_is_laid_over_the_inflated_data_of_a_zlib_resource() {
+        use std::io::Write as _;
+        let mut raw = Vec::new();
+        for (mip, n) in [(1i32, 4u32), (0, 16)] {
+            raw.extend(mip.to_le_bytes());
+            raw.extend(n.to_le_bytes());
+            raw.extend(vec![7u8; n as usize]);
+        }
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        z.write_all(&raw).expect("deflate");
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(dir.path().join("t.bin"), z.finish().expect("zlib")).expect("write");
+        std::fs::write(dir.path().join("plain.bin"), &raw).expect("write");
+        let session = Session::open(dir.path()).expect("open");
+        let tpl = hextemplate::builtin("texture").expect("texture template");
+        let stored = session.hex_template("t.bin", tpl).expect("layout");
+        assert!(stored.inflated && stored.error.is_none());
+        assert!(
+            stored
+                .fields
+                .iter()
+                .any(|f| f.path == "mips[1].pixels" && f.len == 16)
+        );
+        let plain = session.hex_template("plain.bin", tpl).expect("layout");
+        assert!(!plain.inflated);
+        assert_eq!(plain.fields.len(), stored.fields.len());
     }
 
     #[test]

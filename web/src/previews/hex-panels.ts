@@ -80,7 +80,7 @@ export function searchPanel(env: PanelEnv): HTMLElement {
   let running = false;
   let query = "";
   let activeMode = "hex";
-  const modes: [string, Key][] = [["hex", "hexSearchHex"], ["ascii", "hexSearchAscii"], ["utf8", "hexSearchUtf8"], ["utf16le", "hexSearchUtf16LE"], ["utf16be", "hexSearchUtf16BE"]];
+  const modes: [string, Key][] = [["hex", "hexSearchHex"], ["ascii", "hexSearchAscii"], ["utf8", "hexSearchUtf8"], ["utf16le", "hexSearchUtf16LE"], ["utf16be", "hexSearchUtf16BE"], ["regex", "hexSearchRegex"]];
   const mode = h("select", { class: "hx-search-mode", attrs: { "aria-label": tr("hexSearchTitle") } });
   for (const [value, key] of modes) {
     const o = h("option", { text: tr(key) });
@@ -88,17 +88,25 @@ export function searchPanel(env: PanelEnv): HTMLElement {
     mode.append(o);
   }
   const input = h("input", { class: "hx-search-input", attrs: { type: "text", placeholder: "DE AD ?? EF", "aria-label": tr("hexSearchPattern") } });
+  const ignoreCase = h("input", { attrs: { type: "checkbox", "aria-label": tr("hexSearchIgnoreCase"), title: tr("hexSearchIgnoreCase") } });
   const go = h("button", { class: "btn", text: tr("hexSearchGo"), attrs: { type: "button" } });
   const more = h("button", { class: "btn", text: tr("hexSearchMore"), attrs: { type: "button" } });
   more.disabled = true;
   const status = h("p", { class: "muted hx-search-status", attrs: { role: "status", "aria-live": "polite" } });
   const results = h("div", { class: "hx-hits" });
-  const stale = (): boolean => input.value !== query || mode.value !== activeMode;
+  let activeCase = false;
+  const stale = (): boolean => input.value !== query || mode.value !== activeMode || ignoreCase.checked !== activeCase;
   const disableStale = (): void => {
     if (pattern && stale()) more.disabled = true;
   };
   input.addEventListener("input", disableStale);
-  mode.addEventListener("change", disableStale);
+  mode.addEventListener("change", () => {
+    input.placeholder = mode.value === "regex" ? String.raw`ID=\d{3}|\xDE\xAD.{2}` : "DE AD ?? EF";
+    ignoreCase.hidden = mode.value !== "regex";
+    disableStale();
+  });
+  ignoreCase.hidden = true;
+  ignoreCase.addEventListener("change", disableStale);
 
   async function run(append: boolean): Promise<void> {
     if (running) return;
@@ -107,7 +115,8 @@ export function searchPanel(env: PanelEnv): HTMLElement {
       status.textContent = tr("hexSearchChanged");
       return;
     }
-    const parsed = mode.value === "hex" ? parseHexPattern(input.value) : parseEncodedTextPattern(input.value, mode.value as TextSearchEncoding);
+    const regex = mode.value === "regex";
+    const parsed = regex ? { bytes: [], mask: [] } : mode.value === "hex" ? parseHexPattern(input.value) : parseEncodedTextPattern(input.value, mode.value as TextSearchEncoding);
     if (!parsed) {
       status.textContent = tr(mode.value === "hex" ? "hexSearchInvalidHex" : "hexSearchInvalidText");
       return;
@@ -116,6 +125,7 @@ export function searchPanel(env: PanelEnv): HTMLElement {
       pattern = parsed;
       query = input.value;
       activeMode = mode.value;
+      activeCase = ignoreCase.checked;
       next = 0;
       hits = 0;
       scanned = 0;
@@ -127,15 +137,25 @@ export function searchPanel(env: PanelEnv): HTMLElement {
     go.disabled = more.disabled = true;
     status.textContent = tr("hexSearchRunning");
     try {
-      const r = await env.api.searchBinary(env.path, pattern.bytes, pattern.mask, next, PAGE_HITS);
-      const accepted = r.matches.slice(0, Math.max(0, MAX_HITS - hits));
+      let page: { found: [number, number][]; total: number };
+      if (regex) {
+        const r = await env.api.searchRegex(env.path, query, activeCase, next, PAGE_HITS);
+        scanned += Math.max(0, r.next_offset - next);
+        next = r.next_offset;
+        complete = r.complete;
+        page = { found: r.matches, total: r.total_size };
+      } else {
+        const r = await env.api.searchBinary(env.path, pattern.bytes, pattern.mask, next, PAGE_HITS);
+        scanned += r.scanned_bytes;
+        next = r.next_offset;
+        complete = r.complete;
+        page = { found: r.matches.map((o): [number, number] => [o, pattern?.bytes.length ?? 1]), total: r.total_size };
+      }
+      const accepted = page.found.slice(0, Math.max(0, MAX_HITS - hits));
       hits += accepted.length;
-      next = r.next_offset;
-      scanned += r.scanned_bytes;
-      complete = r.complete;
-      const length = pattern.bytes.length;
-      for (const offset of accepted) {
-        const b = h("button", { class: "btn hx-hit", text: hexOf(offset), attrs: { type: "button", title: `${tr("hexSearchJump")}: ${hexOf(offset)}` } });
+      const r = { total_size: page.total };
+      for (const [offset, length] of accepted) {
+        const b = h("button", { class: "btn hx-hit", text: `${hexOf(offset)}${regex ? ` +${length}` : ""}`, attrs: { type: "button", title: `${tr("hexSearchJump")}: ${hexOf(offset)}` } });
         b.addEventListener("click", () => env.jump(offset, length));
         results.append(b);
       }
@@ -158,7 +178,7 @@ export function searchPanel(env: PanelEnv): HTMLElement {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") go.click();
   });
-  return h("div", { class: "hx-search" }, h("div", { class: "hx-search-bar" }, mode, input, go, more), status, results);
+  return h("div", { class: "hx-search" }, h("div", { class: "hx-search-bar" }, mode, input, ignoreCase, go, more), status, results);
 }
 
 /** The heuristic overview of the first 64 KiB: signature, entropy map, classes, strings, markers. */
