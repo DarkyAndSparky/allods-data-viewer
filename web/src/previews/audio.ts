@@ -4,13 +4,13 @@ import { h } from "../dom";
 import { formatDuration } from "../paths";
 import { tf, type Key } from "../i18n";
 import type { Ui } from "../ctx";
-import { saveButton } from "../saveas";
+import { exportBankButton, saveButton } from "../saveas";
 import { rememberBank, rememberStream } from "../mediakeys";
 import { PAGE_SIZE, pageRows } from "../paging";
 
 /** The list of the streams of a sound bank with play and save buttons. */
 export function audioPane(ui: Ui, path: string, streams: { name: string; seconds: number | null; frequency: number | null; channels: number }[]): HTMLElement {
-  const box = h("div", {}, h("p", { text: tf(ui.lang, "audioInfo", { count: streams.length }) }));
+  const box = h("div", {}, h("p", { text: tf(ui.lang, "audioInfo", { count: streams.length }) }), h("div", { class: "toolbar" }, exportBankButton(ui, path, "wav"), exportBankButton(ui, path, "mp3"), exportBankButton(ui, path, "ogg")));
   rememberBank(path, streams.map((s, i) => s.name || tf(ui.lang, "unnamedStream", { n: i + 1 })));
   const row = ({ s, i }: { s: (typeof streams)[number]; i: number }): HTMLElement => {
     const name = s.name || tf(ui.lang, "unnamedStream", { n: i + 1 });

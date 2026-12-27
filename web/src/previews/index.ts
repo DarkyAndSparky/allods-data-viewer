@@ -6,7 +6,7 @@ import { formatBytes } from "../format";
 import { tf } from "../i18n";
 import { baseName } from "../paths";
 import type { Preview } from "../api";
-import { saveButton } from "../saveas";
+import { saveButton, workCopyButton } from "../saveas";
 import { withExtension } from "../dialogs";
 import { crumbs } from "../folder";
 import { iconBtn, setPanelKind, setPanels, panelState } from "../layout";
@@ -24,6 +24,7 @@ import { scenePanel } from "./scene";
 import { clipPicker, partsPanel, siblingTextures, type ModelUi } from "./model";
 import { KIND_KEYS } from "../search";
 import type { Ui } from "../ctx";
+import { inWorkDir } from "../workdir";
 
 /** The preview kind in the terms of the census kinds, for the info panel label. */
 function previewKind(kind: string): string {
@@ -62,6 +63,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     setPanelKind(previewKind(p.kind));
     save("adv.place", JSON.stringify({ file: path }));
     const actions = h("div", { class: "toolbar" }, saveButton(ui, "saveRaw", "filterAll", "*", "raw", path));
+    actions.append(workCopyButton(ui, path));
     if (p.kind === "image") {
       actions.append(saveButton(ui, "savePng", "filterPng", "png", "png", path, { textureIndex: p.index }));
     }
@@ -71,6 +73,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
         saveButton(ui, "saveHtml", "filterHtml", "html", "html", path),
         saveButton(ui, "saveXml", "filterXml", "xml", "xml", path),
       );
+      if (/\.loc$/i.test(path)) actions.append(saveButton(ui, "saveCsv", "filterCsv", "csv", "csv", path));
     }
     if (p.kind === "model") {
       actions.append(
@@ -144,7 +147,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
           try {
             if (!ui.api) throw new Error("backend is not available");
             const dialogs = ui.dialogs;
-            mountHexViewer(host, path, ui.api, (key) => ui.tr(key), { saveTo: dialogs ? (name) => dialogs.saveTo(name, []) : undefined });
+            mountHexViewer(host, path, ui.api, (key) => ui.tr(key), { saveTo: dialogs ? (name) => dialogs.saveTo(inWorkDir(name), []) : undefined });
           } catch (error) {
             // Never leave the pane silently unchanged: show why the workspace could not start.
             host.replaceChildren(h("div", { class: "hx-error", attrs: { role: "alert" } }, `${ui.tr("hexReadFailed")}: ${toAppError(error).detail}`));

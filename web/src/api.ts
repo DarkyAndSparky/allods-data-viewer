@@ -172,6 +172,13 @@ export interface HexDiffResult {
   b_size: number;
 }
 
+/** What the export of every stream of a sound bank did. */
+export interface BankExport {
+  folder: string;
+  written: number;
+  failed: string[];
+}
+
 /** One change of an edited copy; offsets are those of the file after the earlier changes. */
 export interface HexOp {
   kind: "replace" | "insert" | "delete";
@@ -336,7 +343,7 @@ export function makeApi(invoke: Invoke) {
     compareContent: (path: string, left = "a", right = "b", offset = 0) => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number; remaining: number }>("compare_content", { path, left, right, offset }),
     saveAs: (args: {
       path: string;
-      format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml";
+      format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml" | "csv";
       dest: string;
       textureIndex?: number;
       index?: number;
@@ -392,6 +399,8 @@ export function makeApi(invoke: Invoke) {
     }
   },
   census: () => invoke<Census>("census"),
+    copyToFolder: (path: string, dir: string) => invoke<string>("copy_to_folder", { path, dir }),
+    exportBank: (path: string, dir: string, format: "wav" | "mp3" | "ogg") => invoke<BankExport>("export_bank", { path, dir, format }),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     completeEntry: (archive: string, prefix: string) => invoke<string[]>("complete_entry", { archive, prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),

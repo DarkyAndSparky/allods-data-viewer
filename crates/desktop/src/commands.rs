@@ -1953,7 +1953,7 @@ async fn save_as(
             "mp3" => s.audio_mp3(&path, index.unwrap_or(0))?,
             "obj" => s.obj(&path)?.into_bytes(),
             "glb" => s.glb(&path)?,
-            "txt" | "html" | "xml" => s.export_text(&path, &format)?,
+            "txt" | "html" | "xml" | "csv" => s.export_text(&path, &format)?,
             other => {
                 return Err(AppError {
                     code: "wrong_kind",
@@ -1964,6 +1964,67 @@ async fn save_as(
         std::fs::write(&target, bytes).map_err(|e| AppError {
             code: "failed",
             detail: format!("{}: {e}", target.display()),
+        })
+    })
+    .await
+}
+
+/// What an export of every stream of a sound bank did.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BankExportDto {
+    pub folder: String,
+    pub written: usize,
+    pub failed: Vec<String>,
+}
+
+fn absolute_dir(dir: &str) -> Result<PathBuf, AppError> {
+    let target = PathBuf::from(dir);
+    if target.is_absolute() {
+        Ok(target)
+    } else {
+        Err(AppError {
+            code: "bad_path",
+            detail: format!("{dir}: the destination must be an absolute path"),
+        })
+    }
+}
+
+/// Copies a file as it is stored into a folder (the work folder); returns the path written.
+#[tauri::command]
+async fn copy_to_folder(
+    state: State<'_, AppState>,
+    path: String,
+    dir: String,
+    side: Option<String>,
+) -> Result<String, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let dir = absolute_dir(&dir)?;
+        let out = s.copy_out(&path, &dir).map_err(AppError::from)?;
+        Ok(out.display().to_string())
+    })
+    .await
+}
+
+/// Writes every stream of a sound bank as `wav` or `mp3` files into a new folder inside `dir`.
+#[tauri::command]
+async fn export_bank(
+    state: State<'_, AppState>,
+    path: String,
+    dir: String,
+    format: String,
+    side: Option<String>,
+) -> Result<BankExportDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let dir = absolute_dir(&dir)?;
+        let r = s
+            .export_bank(&path, &dir, &format)
+            .map_err(AppError::from)?;
+        Ok(BankExportDto {
+            folder: r.folder.display().to_string(),
+            written: r.written,
+            failed: r.failed,
         })
     })
     .await
@@ -2078,6 +2139,8 @@ pub fn run() {
             find_kind,
             game_version,
             complete_path,
+            copy_to_folder,
+            export_bank,
             complete_entry,
             doctor,
             tool_extract_all,

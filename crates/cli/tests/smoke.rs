@@ -463,6 +463,19 @@ mod audio_commands {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(err.contains("stream 1") && err.contains("Vorbis"), "{err}");
 
+        // Without -o the folder goes into the work folder (ADV_WORK_DIR, else the saved one).
+        let work = dir.path().join("work");
+        let out = adv()
+            .env_remove("ADV_VGMSTREAM")
+            .env("ADV_WORK_DIR", &work)
+            .args(["audio", "export"])
+            .arg(&file)
+            .output()
+            .expect("run");
+        assert_eq!(out.status.code(), Some(1));
+        let stem = file.file_stem().unwrap().to_string_lossy().into_owned();
+        assert!(work.join(format!("{stem}_wav")).is_dir());
+
         std::fs::write(&file, b"junk junk junk").expect("write");
         let out = adv()
             .args(["audio", "list"])

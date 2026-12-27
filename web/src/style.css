@@ -1581,3 +1581,5 @@ dialog::-webkit-scrollbar-track { margin: 10px 0; }
 .hx-colour { flex: 1 1 8rem; }
 
 .hx-carve-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+.work-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

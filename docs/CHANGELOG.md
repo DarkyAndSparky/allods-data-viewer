@@ -5,6 +5,17 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.146
+
+- Work folder (0.1.141 test report): Settings has a "Work folder" (a path, Choose, Clear; stored per user). Every "Save ... as" dialog, the HEX editor's "Save copy" and the carved pieces open in it, and the info panel got "Copy to work folder" (`Session::copy_out`, command `copy_to_folder`: the file as stored, a numbered name `Name_2.ext` when it exists, never replaced).
+- Sound banks: "Save all streams as WAV" and "... as MP3" write one file per stream into a new folder `<bank>_wav` / `<bank>_mp3` inside the work folder (or a folder you pick); the bank is parsed once; stream names are made safe for Windows and Linux, taken names get `_2`, `_3`; a stream that cannot be converted is reported while the others are still written (`Session::export_bank`, command `export_bank`).
+- `.loc` files: "Save as CSV" (`id,key,text`, quoted, with a BOM for Excel); `export_text` accepts `csv`.
+- CLI first: new `adv work [show|set|default|clear]` keeps a work folder for the command line and the console (`ADV_WORK_DIR`, else the path in `adv-work.txt` next to the program, else `adv-output` next to it). `adv audio export` and `adv tex convert-all` write there when `-o` is missing.
+- New `adv tex convert-all <FOLDER>`: every `*(Texture).bin` to PNG or DDS, sub-folders repeated, failures reported and skipped.
+- Ogg output: `adv audio export --format ogg` and the "Save all streams as OGG" button put the original Vorbis packets of FSB5 banks into an Ogg container (`oggwrite.rs`, no re-encoding). Not yet compared with another player.
+- FSB5 header template `fsb5` and the header table in `docs/formats/vorbis-fsb.md`. The other CLI pieces already existed: `adv fs cp` (copy), `adv extract --raw` (entry as stored), `adv loc dump --format csv --bom`.
+- Not done: the right info panel layout (waits for the owner; mockups in the delivery notes), buttons in the app for `convert-all` and whole-archive-folder export (`docs/BACKLOG.md` C).
+
 ## 0.1.145
 
 - HEX editor (0.1.144 backlog): a copy may now **insert and delete** bytes as well as replace them. The "Edit" tab got "Insert before selection" (appends when nothing is selected) and "Delete selection"; the table shows the edited file (a piece table, `previews/hex-pieces.ts`; the original is read in windows and never copied), new bytes are coloured, and every change is listed and can be taken back. Each change uses the offsets the earlier ones left. Rust: `hexedit::Op`, `write_ops` (replace-only lists still take the in-place path), `result_size`, `parse_delete`, `Session::save_ops`; Tauri command `hex_save_ops`; CLI `adv hex patch FILE [--set OFFSET=HEX]... [--insert OFFSET=HEX]... [--delete OFFSET:COUNT]...` (all deletes, then all inserts, then all sets). The rule "an edit never changes the size" is gone from the docs.

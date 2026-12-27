@@ -14,7 +14,6 @@
     "skeletal-animation.md": "pointer tables inside blobs; offsets depend on the file",
     "sound-binding.md": "pointer-driven database records; offsets are relative to a resolved root",
     "svg.md": "text (XML)",
-    "texture-heuristics.md": "how sizes and formats are guessed; no byte layout",
-    "vorbis-fsb.md": "the page does not tabulate the FSB5 header; add a template when it does"
+    "texture-heuristics.md": "how sizes and formats are guessed; no byte layout"
   }
 }

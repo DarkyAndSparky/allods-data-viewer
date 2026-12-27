@@ -770,6 +770,22 @@ pub struct Decoder {
 }
 
 impl Decoder {
+    /// True when the audio packet uses a long block (the mode's block flag).
+    ///
+    /// # Errors
+    /// Returns a format error for a packet that is not an audio packet.
+    pub fn packet_is_long(&self, pkt: &[u8]) -> Result<bool> {
+        let mut b = Bits::new(pkt);
+        if b.bit()? {
+            return Err(bad("not an audio packet"));
+        }
+        let mode_no = b.read(ilog(self.modes.len() as u32 - 1))? as usize;
+        self.modes
+            .get(mode_no)
+            .map(|m| m.long)
+            .ok_or_else(|| bad("bad mode number"))
+    }
+
     /// Builds a decoder from a setup packet (type 5, "vorbis", codebooks, floors, ...).
     ///
     /// # Errors

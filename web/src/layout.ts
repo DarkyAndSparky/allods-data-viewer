@@ -159,7 +159,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: TabId, setTab: (tab: TabId)
   const hideBtn = iconBtn("\u2594", ui.tr("headerHide"), "header");
   hideBtn.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { header: true }));
   const settingsBtn = iconBtn("⚙", ui.tr("settingsTitle"), "settings");
-  settingsBtn.addEventListener("click", () => showSettings(ui));
+  settingsBtn.addEventListener("click", () => showSettings({ host: ui.host, tr: ui.tr, notice: ui.notice, lang: ui.lang, relanguage: (l) => ui.relanguage(l), dialogs: ui.dialogs }));
   const keysBtn = iconBtn("⌨", ui.tr("keysHint"), "keys");
   keysBtn.addEventListener("click", () => showHelp(ui));
   const aboutBtn = iconBtn("ℹ", ui.tr("about"), "about");

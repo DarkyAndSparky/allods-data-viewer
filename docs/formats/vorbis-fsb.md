@@ -11,6 +11,24 @@ and `Voice_Kvator_Phrases_2_2_rus.bsb` (including 22 kHz and other codebook sets
 without errors, without silence and without clipping; there is no reference for them. The four channel music
 (`Music_Zone_*`) was not checked.
 
+## FSB5 header (60 bytes, little endian)
+
+Status: `verified` against the parser (`crates/core/src/fsb.rs`) and the banks listed above.
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 4 | `magic` | `FSB5` |
+| 4 | 4 | `version` | 0 or 1 (seen: 1) |
+| 8 | 4 | `stream_count` | number of streams |
+| 12 | 4 | `sample_headers_size` | bytes of the sample header table that follows the header |
+| 16 | 4 | `name_table_size` | bytes of the name table after the sample headers (0 = no names) |
+| 20 | 4 | `data_size` | bytes of audio data after the name table |
+| 24 | 4 | `mode` | codec of the bank (15 Vorbis, 12 CELT, 7 IMA ADPCM, 2 PCM16) |
+| 28 | 32 | `reserved` | zeros, a hash and a dummy; not used by the decoders here |
+| 60 | 8 | first sample header | bit field: frequency index, channel layout (bits 5 to 6), data offset (bits 7 to 33, units of 32 bytes), sample count; see above |
+
+Order after the header: sample headers, name table, audio data.
+
 ## How a stream is laid out
 
 - The audio data of a stream starts at `bank data + stream offset` (27 bits, in units of 32 bytes

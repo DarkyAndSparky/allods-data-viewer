@@ -13,7 +13,7 @@ import type { Ui } from "./ctx";
 import { actionFor, ACTIONS, bindings, comboOf, showCombo, worksWhileTyping, type ActionId } from "./keymap";
 
 /** What the keyboard help and the shortcuts need from the window. */
-export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio" | "api" | "selected" | "select" | "showFolder" | "play"> & { open(path: string): Promise<void>; lang?: Ui["lang"]; relanguage?(lang: Ui["lang"]): void };
+export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio" | "api" | "selected" | "select" | "showFolder" | "play"> & { open(path: string): Promise<void>; lang?: Ui["lang"]; dialogs?: Ui["dialogs"]; relanguage?(lang: Ui["lang"]): void };
 
 /** Keys that cannot be changed: the keys and the i18n key of what they do. */
 export const FIXED_SHORTCUTS: [string, Key][] = [
@@ -191,7 +191,7 @@ function runAction(id: ActionId, ui: ShortcutUi, focus: (selector: string) => vo
     case "help": return done(), showHelp(ui), true;
     case "settings": {
       if (!ui.relanguage || !ui.lang) return false;
-      return done(), showSettings({ host: ui.host, tr: ui.tr, notice: ui.notice, lang: ui.lang, relanguage: ui.relanguage.bind(ui) }), true;
+      return done(), showSettings({ host: ui.host, tr: ui.tr, notice: ui.notice, lang: ui.lang, relanguage: ui.relanguage.bind(ui), dialogs: ui.dialogs }), true;
     }
     case "search": {
       // Ctrl+F searches inside the text on screen; any other key bound to search (`/`) keeps its job

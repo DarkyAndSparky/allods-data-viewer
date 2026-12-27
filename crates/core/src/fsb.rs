@@ -203,6 +203,37 @@ impl Bank {
         Ok(None)
     }
 
+    /// The Vorbis stream `index` as an Ogg Vorbis file (the original packets, not re-encoded).
+    ///
+    /// # Errors
+    /// Fails unless the bank is FSB5 Vorbis with a known setup, or when the data is damaged.
+    pub fn to_ogg(&self, bank_bytes: &[u8], index: usize) -> Result<Vec<u8>> {
+        let s = self
+            .streams
+            .get(index)
+            .ok_or_else(|| Error::format("no such stream"))?;
+        if self.fsb4 || self.mode != 15 {
+            return Err(Error::unsupported(
+                "Ogg output is only for Vorbis streams of FSB5 banks",
+            ));
+        }
+        let crc = s
+            .vorbis_crc
+            .ok_or_else(|| Error::format("stream has no Vorbis setup id"))?;
+        let setup = crate::vorbis::setup_for(crc).ok_or_else(|| {
+            Error::unsupported(format!(
+                "Vorbis setup {crc:08x} is not in the built-in list"
+            ))
+        })?;
+        let data = bank_bytes
+            .get(s.data_offset..s.data_offset.saturating_add(s.data_len))
+            .ok_or_else(|| Error::format("stream data is outside the bank"))?;
+        let rate = s
+            .frequency
+            .ok_or_else(|| Error::unsupported("unknown sample rate"))?;
+        crate::oggwrite::vorbis_ogg(setup, s.channels as usize, rate, data, s.samples)
+    }
+
     /// Decodes stream `index` of this bank (`bank_bytes` is the unwrapped FSB5).
     ///
     /// # Errors

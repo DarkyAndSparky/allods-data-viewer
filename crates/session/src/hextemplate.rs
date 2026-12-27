@@ -773,6 +773,24 @@ mod tests {
                 .iter()
                 .any(|s| s.name == "fsb4")
         );
+        // FSB5
+        let mut fsb5 = b"FSB5".to_vec();
+        fsb5.extend_from_slice(&[
+            1, 0, 0, 0, 2, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 15, 0, 0, 0,
+        ]);
+        fsb5.resize(60 + 16, 0);
+        assert!(
+            suggest(&fsb5, false, "x.fsb")
+                .iter()
+                .any(|s| s.name == "fsb5")
+        );
+        let l5 = apply(builtin("fsb5").expect("template"), &fsb5).expect("layout");
+        assert!(l5.fields.iter().any(|f| f.path == "mode" && f.offset == 24));
+        assert!(
+            l5.fields
+                .iter()
+                .any(|f| f.path == "first_sample_header" && f.offset == 60)
+        );
         let l = apply(builtin("fsb4").expect("template"), &fsb).expect("layout");
         assert!(
             l.fields

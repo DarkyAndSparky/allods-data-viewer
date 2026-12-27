@@ -33,8 +33,7 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
-| A **work folder** chosen in Settings: copies of files for conversion and modification live there, so original clients and packs are never touched; "copy to the work folder" and "save the edited copy here" actions | open; "Save copy" of the HEX editor (0.1.142) asks for a path for now |
-| Per-type export instead of one raw "Save file as...": sound bank to every stream as WAV/OGG, texture to PNG/DDS, model to glb/obj, text tables to CSV, whole archive folder at once | open; today `.bsb` is saved as it is |
+| Export: GUI buttons for `adv tex convert-all` and for a whole archive folder; check the OGG output against another player | open; CLI `tex convert-all`, OGG for Vorbis banks, sound banks (WAV/MP3), models, textures and `.loc` (CSV) are done in 0.1.146 |
 | Right info panel: it holds two save buttons and is empty otherwise, yet takes a column. Move the actions into a compact row of the preview and show the panel only when it has content (convert, copy to work folder, properties) | open, decision of the owner |
 | Every control whose label may not fit gets the full text as a tooltip, or a shorter label | rule since 0.1.142; check new controls |
 

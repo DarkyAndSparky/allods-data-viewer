@@ -4,6 +4,7 @@ import { withExtension } from "./dialogs";
 import { h } from "./dom";
 import { tf, type Key } from "./i18n";
 import { baseName } from "./paths";
+import { inWorkDir, workDir } from "./workdir";
 import type { Api } from "./api";
 import type { Ui } from "./ctx";
 
@@ -13,7 +14,7 @@ export function saveButton(
   label: Key,
   filter: Key,
   ext: string,
-  format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml",
+  format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml" | "csv",
   path: string,
   extra: { textureIndex?: number; index?: number; name?: string } = {},
 ): HTMLElement {
@@ -23,7 +24,7 @@ export function saveButton(
     if (!ctx.api || !ctx.dialogs) return;
     const name = format === "raw" ? baseName(path) : withExtension(extra.name ?? baseName(path), ext);
     const filters = [{ name: ctx.tr(filter), extensions: [ext] }];
-    const dest = await ctx.dialogs.saveTo(name, filters);
+    const dest = await ctx.dialogs.saveTo(inWorkDir(name), filters);
     if (!dest) return;
     ctx.clearError();
     try {
@@ -39,7 +40,7 @@ export function saveButton(
 /** Saves one file unchanged under a name the person picks; `api` is the client the path belongs to. */
 export async function saveRaw(ctx: Ui, path: string, api: Pick<Api, "saveAs"> | null = ctx.api): Promise<void> {
   if (!api || !ctx.dialogs) return void showNotice(ctx.notice, ctx.tr("ctxSaveUnavailable"), ctx.tr("close"));
-  const dest = await ctx.dialogs.saveTo(baseName(path), [{ name: ctx.tr("filterAll"), extensions: ["*"] }]);
+  const dest = await ctx.dialogs.saveTo(inWorkDir(baseName(path)), [{ name: ctx.tr("filterAll"), extensions: ["*"] }]);
   if (!dest) return;
   ctx.clearError();
   try {
@@ -48,4 +49,44 @@ export async function saveRaw(ctx: Ui, path: string, api: Pick<Api, "saveAs"> | 
   } catch (e) {
     ctx.showError(toAppError(e));
   }
+}
+
+/** "Copy to work folder": the file as it is stored goes into the folder chosen in Settings (numbered, never replacing). */
+export function workCopyButton(ctx: Ui, path: string): HTMLElement {
+  const btn = h("button", { class: "btn", text: ctx.tr("workCopy"), attrs: { type: "button", title: ctx.tr("workCopyTip") } });
+  btn.addEventListener("click", async () => {
+    const dir = workDir();
+    if (dir === "") return showNotice(ctx.notice, ctx.tr("workNeed"), ctx.tr("close"));
+    if (!ctx.api) return;
+    ctx.clearError();
+    try {
+      const to = await ctx.api.copyToFolder(path, dir);
+      showNotice(ctx.notice, tf(ctx.lang, "workCopied", { path: to }), ctx.tr("close"));
+    } catch (e) {
+      ctx.showError(toAppError(e));
+    }
+  });
+  return btn;
+}
+
+/** "Save all streams as WAV/MP3": a new folder in the work folder (or one the person picks) with a file per stream. */
+export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | "ogg"): HTMLElement {
+  const btn = h("button", { class: "btn", text: ctx.tr(format === "wav" ? "exportAllWav" : format === "mp3" ? "exportAllMp3" : "exportAllOgg"), attrs: { type: "button", title: ctx.tr("exportAllTip") } });
+  btn.disabled = !ctx.dialogs && workDir() === "";
+  btn.addEventListener("click", async () => {
+    const dir = workDir() || (await ctx.dialogs?.pickFolder()) || "";
+    if (dir === "" || !ctx.api) return;
+    ctx.clearError();
+    btn.disabled = true;
+    try {
+      const r = await ctx.api.exportBank(path, dir, format);
+      const failed = r.failed.length > 0 ? ` ${tf(ctx.lang, "exportFailedSome", { n: r.failed.length, first: r.failed[0] ?? "" })}` : "";
+      showNotice(ctx.notice, tf(ctx.lang, "exportDone", { n: r.written, path: r.folder }) + failed, ctx.tr("close"));
+    } catch (e) {
+      ctx.showError(toAppError(e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  return btn;
 }

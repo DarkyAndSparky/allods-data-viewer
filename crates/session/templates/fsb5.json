@@ -1,0 +1,49 @@
+{
+  "name": "FSB5 sound bank: header and the first sample header",
+  "doc": "vorbis-fsb.md",
+  "match": {
+    "magic": "46 53 42 35",
+    "priority": 20
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "magic",
+      "type": "string",
+      "len": 4
+    },
+    {
+      "name": "version",
+      "type": "u32"
+    },
+    {
+      "name": "stream_count",
+      "type": "u32"
+    },
+    {
+      "name": "sample_headers_size",
+      "type": "u32"
+    },
+    {
+      "name": "name_table_size",
+      "type": "u32"
+    },
+    {
+      "name": "data_size",
+      "type": "u32"
+    },
+    {
+      "name": "mode",
+      "type": "u32"
+    },
+    {
+      "name": "reserved",
+      "type": "bytes",
+      "len": 32
+    },
+    {
+      "name": "first_sample_header",
+      "type": "u64"
+    }
+  ]
+}

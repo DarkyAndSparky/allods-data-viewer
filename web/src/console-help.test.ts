@@ -43,7 +43,7 @@ describe("Tab completion", () => {
     expect(completeLine("doc", []).line).toBe("doctor ");
     expect(completeLine("audio ", []).options).toEqual(["export", "list", "scan"]);
     expect(completeLine("audio l", []).line).toBe("audio list ");
-    expect(completeLine("adv tex c", []).line).toBe("adv tex convert ");
+    expect(completeLine("adv tex c", []).line).toBe("adv tex convert");
     expect(completeLine("ex", []).line).toBe("extract");
   });
 

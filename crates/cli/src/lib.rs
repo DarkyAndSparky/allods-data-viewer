@@ -20,12 +20,14 @@ mod fs;
 mod hex;
 mod hex_carve;
 mod manifest;
+mod work;
 pub use fs::FsCommand;
 pub use hex::HexCommand;
 pub use manifest::ManifestCommand;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+pub use work::WorkCommand;
 
 /// Inspect and extract resources from game archives.
 #[derive(Parser)]
@@ -131,6 +133,11 @@ pub enum Command {
         /// Also compare the folder with a checksum manifest (`adv manifest create`); reads every file.
         #[arg(long)]
         manifest: Option<PathBuf>,
+    },
+    /// Show or set the work folder: where results go when no `-o` is given.
+    Work {
+        #[command(subcommand)]
+        command: Option<WorkCommand>,
     },
     /// Folder commands of a shell (list, mkdir, move/rename, copy); never deletes.
     Fs {
@@ -410,6 +417,7 @@ pub enum DbCommand {
 pub enum AudioFormat {
     Wav,
     Mp3,
+    Ogg,
 }
 
 #[derive(Subcommand)]
@@ -433,9 +441,9 @@ pub enum AudioCommand {
     Export {
         /// A `.fsb` or `.bsb` file.
         file: PathBuf,
-        /// Output folder (existing target files are refused without `--overwrite`).
+        /// Output folder. Without it the folder `<bank>_wav` / `_mp3` / `_ogg` is made inside the work folder (see `adv work`).
         #[arg(short, long)]
-        output: PathBuf,
+        output: Option<PathBuf>,
         /// Replace files that already exist.
         #[arg(long)]
         overwrite: bool,
@@ -455,6 +463,24 @@ pub enum TexCommand {
     Info {
         /// Texture file, usually `Name.(Texture).bin`.
         file: PathBuf,
+    },
+    /// Convert every `*(Texture).bin` of a folder (and below) to PNG or DDS. Size and format come
+    /// from the `.xdb` next to each file; a texture that cannot be read is reported and skipped.
+    ConvertAll {
+        /// Folder to walk (for example an `extract-all` folder).
+        folder: PathBuf,
+        /// Output folder; the sub-folders of `folder` are repeated inside it. Default: `<folder name>_<format>` in the work folder.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// `png` (largest level) or `dds` (all levels).
+        #[arg(long, default_value = "png")]
+        format: String,
+        /// Cut PNG files to the used picture.
+        #[arg(long)]
+        crop: bool,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
     },
     /// Convert a texture to PNG or DDS. Width, height and format are not stored in the
     /// file, so they must be given.
@@ -2737,11 +2763,26 @@ missing samples:",
                 },
         } => {
             let bytes = unwrap_bank_file(&file)?;
+            let output = match output {
+                Some(o) => o,
+                None => {
+                    let work = work::work_dir().0;
+                    let stem = file
+                        .file_stem()
+                        .map_or_else(|| "bank".to_owned(), |s| s.to_string_lossy().into_owned());
+                    let ext = match format {
+                        AudioFormat::Mp3 => "mp3",
+                        AudioFormat::Ogg => "ogg",
+                        AudioFormat::Wav => "wav",
+                    };
+                    work.join(format!("{stem}_{ext}"))
+                }
+            };
             std::fs::create_dir_all(&output).map_err(|e| format!("{}: {e}", output.display()))?;
             let external =
                 vgmstream.or_else(|| std::env::var_os("ADV_VGMSTREAM").map(PathBuf::from));
-            if external.is_some() && format == AudioFormat::Mp3 {
-                return Err("--format mp3 works with the built-in decoder only".to_owned());
+            if external.is_some() && format != AudioFormat::Wav {
+                return Err("--format mp3 and ogg work with the built-in decoder only".to_owned());
             }
             let Some(tool) = external else {
                 let bank = parse_bank(&bytes, &Limits::default()).map_err(|e| e.to_string())?;
@@ -2758,10 +2799,10 @@ missing samples:",
                             }
                         })
                         .collect();
-                    let ext = if format == AudioFormat::Mp3 {
-                        "mp3"
-                    } else {
-                        "wav"
+                    let ext = match format {
+                        AudioFormat::Mp3 => "mp3",
+                        AudioFormat::Ogg => "ogg",
+                        AudioFormat::Wav => "wav",
                     };
                     let target = output.join(format!("{safe}_{}.{ext}", i + 1));
                     if !overwrite && target.symlink_metadata().is_ok() {
@@ -2769,13 +2810,11 @@ missing samples:",
                         skipped += 1;
                         continue;
                     }
-                    let encoded = bank.decode(&bytes, i).and_then(|pcm| {
-                        if format == AudioFormat::Mp3 {
-                            pcm.to_mp3()
-                        } else {
-                            Ok(pcm.to_wav())
-                        }
-                    });
+                    let encoded = match format {
+                        AudioFormat::Ogg => bank.to_ogg(&bytes, i),
+                        AudioFormat::Mp3 => bank.decode(&bytes, i).and_then(|p| p.to_mp3()),
+                        AudioFormat::Wav => bank.decode(&bytes, i).map(|p| p.to_wav()),
+                    };
                     match encoded {
                         Ok(data) => {
                             std::fs::write(&target, data)
@@ -2951,6 +2990,73 @@ missing samples:",
             std::fs::write(&output, bytes).map_err(|e| format!("{}: {e}", output.display()))?;
             Ok(0)
         }
+        Command::Tex {
+            command:
+                TexCommand::ConvertAll {
+                    folder,
+                    output,
+                    format,
+                    crop,
+                    overwrite,
+                },
+        } => {
+            let output = output.unwrap_or_else(|| {
+                let name = folder.file_name().map_or_else(
+                    || "textures".to_owned(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                work::work_dir().0.join(format!("{name}_{format}"))
+            });
+            let mut files = Vec::new();
+            collect_files(&folder, &mut files).map_err(|e| format!("{}: {e}", folder.display()))?;
+            files.retain(|f| {
+                let n = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                n.to_ascii_lowercase().ends_with("(texture).bin")
+            });
+            let ext = if format == "dds" { "dds" } else { "png" };
+            let (mut done, mut failed) = (0u64, 0u64);
+            for f in &files {
+                let rel = f.strip_prefix(&folder).unwrap_or(f);
+                let mut target = output.join(rel);
+                let stem = rel.file_name().and_then(|n| n.to_str()).map_or_else(
+                    || "texture".to_owned(),
+                    |n| n.trim_end_matches(".bin").to_owned(),
+                );
+                target.set_file_name(format!("{stem}.{ext}"));
+                if let Some(dir) = target.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                }
+                let one = Command::Tex {
+                    command: TexCommand::Convert {
+                        file: f.clone(),
+                        size: None,
+                        dxt: None,
+                        db: None,
+                        db_id: None,
+                        tdb: None,
+                        index: None,
+                        crop,
+                        format: format.clone(),
+                        mip: None,
+                        output: target,
+                        overwrite,
+                    },
+                };
+                match run(one, out, err) {
+                    Ok(_) => done += 1,
+                    Err(e) => {
+                        say!(err, "{}: {e}", f.display());
+                        failed += 1;
+                    }
+                }
+            }
+            say!(
+                out,
+                "Converted {done} texture(s) to {}, {failed} failed",
+                output.display()
+            );
+            Ok(u8::from(failed > 0))
+        }
         Command::Verify { path } => {
             let mut files = Vec::new();
             collect_files(&path, &mut files).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -2986,6 +3092,7 @@ missing samples:",
         }
         Command::Hex { command } => hex::run_hex(command, out),
         Command::Fs { command } => fs::run_fs(command, out),
+        Command::Work { command } => work::run_work(command, out),
         Command::Manifest { command } => manifest::run_manifest(command, out),
         Command::Loc {
             command:

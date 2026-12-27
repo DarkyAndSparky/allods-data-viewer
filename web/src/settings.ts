@@ -5,6 +5,7 @@ import { setZoom, storedZoom, ZOOMS } from "./shortcuts";
 import { PAGE_SIZE, PAGE_SIZES, setPageSize } from "./paging";
 import { save, saved } from "./state";
 import { keysSection } from "./settings-keys";
+import { workSection } from "./settings-work";
 import type { Ui } from "./ctx";
 
 /** What can be cleared: the label key and the localStorage key it forgets. */
@@ -25,7 +26,7 @@ export function forget(key: string): void {
 }
 
 /** The window of the settings: interface (language, theme, size), lists, remembered data and the full reset. */
-export function showSettings(ui: Pick<Ui, "host" | "tr" | "notice" | "lang"> & { relanguage(lang: Ui["lang"]): void }): void {
+export function showSettings(ui: Pick<Ui, "host" | "tr" | "notice" | "lang"> & { relanguage(lang: Ui["lang"]): void; dialogs?: Ui["dialogs"] }): void {
   ui.host.querySelector("dialog.settings")?.remove();
   const note = (text: string): void => showNotice(ui.notice, text, ui.tr("close"));
   const btn = (text: string, run: () => void): HTMLElement => {
@@ -96,6 +97,7 @@ export function showSettings(ui: Pick<Ui, "host" | "tr" | "notice" | "lang"> & {
     h("h2", { text: ui.tr("settingsTitle"), attrs: { id: "settings-title" } }),
     h("h3", { text: ui.tr("settingsInterface") }),
     ...interfaceRows,
+    ...workSection(ui),
     h("h3", { text: ui.tr("settingsLists") }),
     ...listRows,
     ...keysSection(ui, note),

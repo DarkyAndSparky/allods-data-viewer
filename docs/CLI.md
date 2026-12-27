@@ -215,6 +215,11 @@ Moves or renames a file or folder. When `TO` is an existing folder the item goes
 ### `adv fs cp <FROM> <TO> [--overwrite]`
 Copies a file, or a folder with everything in it (not into itself). Existing files are replaced only with `--overwrite`. **Exit:** 0; 1 on an error.
 
+## Work folder
+
+### `adv work [show | set PATH | default PATH | clear]`
+The work folder is where results go when a command has no `-o` (`audio export`, `tex convert-all`). Order: the environment variable `ADV_WORK_DIR`; the path saved by `adv work set` (alias `default`) in the file `adv-work.txt` next to the program; otherwise the folder `adv-output` next to the program. `show` (the default) prints the folder and where it comes from (`env`, `saved`, `default`); `clear` deletes only the saved path. The console of the desktop app runs the same commands, so it shares this folder. **Exit:** 0; 1 when the file cannot be written.
+
 ## Checksum manifests
 
 ### `adv manifest create <DIR> -o <FILE> [--overwrite]`
@@ -272,10 +277,10 @@ FSB4 bank flags (counted, meaning not established):
   0x00000040       198 banks
 ```
 
-### `adv audio export <FILE> -o <DIR> [--format wav|mp3] [--overwrite] [--vgmstream PATH]`
-Decodes every stream to a file in `DIR` (`<name>_<n>.wav`, or `.mp3`). Built-in decoders: Vorbis, CELT (any channel count), IMA ADPCM,
+### `adv audio export <FILE> [-o <DIR>] [--format wav|mp3|ogg] [--overwrite] [--vgmstream PATH]`
+Decodes every stream to a file in `DIR` (`<name>_<n>.wav`, or `.mp3`). Without `-o` the folder `<bank>_wav` (`_mp3`, `_ogg`) is made inside the work folder (see `adv work`). Built-in decoders: Vorbis, CELT (any channel count), IMA ADPCM,
 PCM 16 bit (see [formats/vorbis-fsb.md](formats/vorbis-fsb.md)); other codecs give an error that names the codec. `mp3` is 320 kbps
-(160 kbps up to 24 kHz). `--vgmstream` (or the environment variable `ADV_VGMSTREAM`) uses that `vgmstream-cli` instead; it is the way to
+(160 kbps up to 24 kHz). `ogg` is only for Vorbis banks (FSB5 mode 15): the original packets are put in an Ogg container without re-encoding (no loss; the output was not yet compared with another player). `--vgmstream` (or the environment variable `ADV_VGMSTREAM`) uses that `vgmstream-cli` instead; it is the way to
 decode a codec we do not have. **Output:** `Decoded N stream(s) to <DIR>` (with `, N existing kept` when files were skipped); each
 skipped or failed stream on stderr. A target file that already exists is kept unless `--overwrite`. **Exit:** 0; 1 when a stream failed
 or the external tool is missing (`cannot run ...: install vgmstream-cli and pass --vgmstream`).
@@ -331,6 +336,9 @@ the same data (events with their numbers, `soundDefs`). `--unpack PATH` also wri
 Shows the mip levels of a texture `.bin` (and its `.hi.bin` if present) and the guessed sizes. **Output:** `Levels: N`, per level
 `mip <id>: <bytes> bytes`, the guessed format and candidate sizes (`WxH, ...`), then either `From .xdb: WxH (used WxH), format, N mip(s)`
 or `No .xdb next to the file: width, height and format must be given with --size and --dxt.` **Exit:** 0, or 1.
+
+### `adv tex convert-all <FOLDER> [-o <DIR>] [--format png|dds] [--crop] [--overwrite]`
+Converts every `*(Texture).bin` found in `FOLDER` and below (for example a folder made by `extract-all`) with the size and format of the `.xdb` next to each file, and repeats the sub-folders inside `DIR` (default: `<folder name>_<format>` in the work folder). A texture that cannot be read is reported on stderr and the rest go on. **Output:** `Converted N texture(s) to DIR, M failed`. **Exit:** 0; 1 when any texture failed. Existing files are refused as in `tex convert` (and counted as failed) unless `--overwrite`.
 
 ### `adv tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--overwrite]`
 Converts a texture to PNG (one level; `--mip`, default the largest) or DDS (all levels). The `.bin` stores no size or format, so

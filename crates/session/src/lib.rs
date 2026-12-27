@@ -2531,7 +2531,8 @@ impl Session {
     }
 
     /// A text file or `.loc` as `txt` (decoded UTF-8; for `.loc` one `key<TAB>text` line per item),
-    /// `html` (a small page with the text escaped) or `xml` (the text escaped, `.loc` as items).
+    /// `html` (a small page with the text escaped), `xml` (the text escaped, `.loc` as items) or, for a
+    /// `.loc` only, `csv` (`id,key,text`, quoted, with a BOM).
     ///
     /// # Errors
     /// Fails when the file cannot be read, is a `.loc` that does not parse, or `format` is unknown.
@@ -2591,6 +2592,20 @@ impl Session {
                         xml_escape(name),
                         xml_escape(&plain())
                     );
+                }
+                out
+            }
+            "csv" => {
+                let Some(list) = &items else {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: CSV is for localization (.loc) files"
+                    )));
+                };
+                // RFC 4180 quoting; a BOM so that Excel reads the UTF-8 text
+                let quote = |t: &str| format!("\"{}\"", t.replace('"', "\"\""));
+                let mut out = String::from("\u{feff}id,key,text\r\n");
+                for (k, id, t) in list {
+                    let _ = write!(out, "{id},{},{}\r\n", quote(k), quote(t));
                 }
                 out
             }
@@ -2990,6 +3005,7 @@ impl Session {
 
 pub mod compare;
 pub mod doctor;
+pub mod exportall;
 pub mod hexedit;
 pub mod hextemplate;
 pub mod manifest;
@@ -4267,6 +4283,11 @@ mod tests {
             xml.contains("key=\"Spells/Fire.Name.txt\">Fire &lt;&amp;&gt; ball</item>"),
             "{xml}"
         );
+        assert_eq!(
+            get("p.loc", "csv"),
+            "\u{feff}id,key,text\r\n0,\"Spells/Fire.Name.txt\",\"Fire <&> ball\"\r\n"
+        );
+        assert!(s.export_text("note.txt", "csv").is_err(), "CSV is for .loc");
         assert!(s.export_text("note.txt", "pdf").is_err());
         assert!(s.export_text("missing.txt", "txt").is_err());
         std::fs::write(dir.path().join("bad.loc"), b"junk").expect("write");
