@@ -143,7 +143,8 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
           const host = h("div", { class: "fill adv-hex-workspace" });
           try {
             if (!ui.api) throw new Error("backend is not available");
-            mountHexViewer(host, path, ui.api, (key) => ui.tr(key));
+            const dialogs = ui.dialogs;
+            mountHexViewer(host, path, ui.api, (key) => ui.tr(key), { saveTo: dialogs ? (name) => dialogs.saveTo(name, []) : undefined });
           } catch (error) {
             // Never leave the pane silently unchanged: show why the workspace could not start.
             host.replaceChildren(h("div", { class: "hx-error", attrs: { role: "alert" } }, `${ui.tr("hexReadFailed")}: ${toAppError(error).detail}`));

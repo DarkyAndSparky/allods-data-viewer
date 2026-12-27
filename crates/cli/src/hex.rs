@@ -206,6 +206,29 @@ pub enum HexCommand {
         #[arg(long)]
         overwrite: bool,
     },
+    /// Write a copy of a file (or archive entry) with some bytes replaced. The original is never
+    /// changed and the size stays the same.
+    Patch {
+        /// A file, or a `.pak` with `--entry`.
+        file: PathBuf,
+        /// Entry inside the `.pak` (its decoded bytes are copied).
+        #[arg(long)]
+        entry: Option<String>,
+        /// A replacement `OFFSET=HEXBYTES`, for example `0x10=DEAD`; may be repeated and are
+        /// applied in the order given.
+        #[arg(long = "set", required = true)]
+        sets: Vec<String>,
+        /// The copy to write; the default is the original name with `_chg` before the extension,
+        /// next to the original.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Replace the copy when it exists (the original is always refused).
+        #[arg(long)]
+        overwrite: bool,
+        /// Largest archive entry to decode.
+        #[arg(long, default_value_t = MAX_SIZE, value_parser = number)]
+        max_size: u64,
+    },
     /// Compare two inputs byte by byte: the runs that differ. Exit code 1 when they differ.
     Diff {
         /// The first file, or a `.pak` with `--entry-a`.
@@ -898,6 +921,51 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
                 w.bytes.len(),
                 w.base,
                 output.display()
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(0)
+        }
+        HexCommand::Patch {
+            file,
+            entry,
+            sets,
+            output,
+            overwrite,
+            max_size,
+        } => {
+            let edits = sets
+                .iter()
+                .map(|s| adv_session::hexedit::parse_set(s))
+                .collect::<Result<Vec<_>, _>>()?;
+            let dest = output.unwrap_or_else(|| {
+                let name = file
+                    .file_name()
+                    .map(|n| adv_session::hexedit::copy_name(&n.to_string_lossy()))
+                    .unwrap_or_else(|| "copy_chg".to_owned());
+                file.with_file_name(name)
+            });
+            let saved = if entry.is_some() {
+                let data = load_whole(&file, entry.as_ref(), max_size)?;
+                adv_session::hexedit::write_copy(
+                    adv_session::hexedit::CopySource::Bytes(&data),
+                    &dest,
+                    &edits,
+                    overwrite,
+                )?
+            } else {
+                adv_session::hexedit::write_copy(
+                    adv_session::hexedit::CopySource::File(&file),
+                    &dest,
+                    &edits,
+                    overwrite,
+                )?
+            };
+            writeln!(
+                out,
+                "wrote {} ({} byte(s), {} edit(s)); the original is unchanged",
+                dest.display(),
+                saved.bytes,
+                saved.edits
             )
             .map_err(|e| e.to_string())?;
             Ok(0)

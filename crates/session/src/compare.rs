@@ -494,6 +494,80 @@ pub fn hex_diff(
     Ok(out)
 }
 
+/// How many bytes one [`sums_diff`] call hashes at most (both sides together).
+pub const SUMS_BUDGET_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+/// The packs of one loose folder compared by checksum on two clients.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SumsDiff {
+    /// Files looked at in this call (different size, or hashed on both sides).
+    pub checked: usize,
+    /// Files whose size or SHA-256 differs.
+    pub different: Vec<String>,
+    /// Files with the same size and SHA-256.
+    pub identical: Vec<String>,
+    /// Files left for the next call (continue at `offset + checked`).
+    pub remaining: usize,
+}
+
+/// Compares the `.pak` files of the folder `vpath` that both clients have, by size first and then by
+/// SHA-256 of the whole file. At most [`SUMS_BUDGET_BYTES`] are hashed per call; `offset` skips the
+/// files already done (they are taken in name order).
+///
+/// # Errors
+///
+/// Fails when the folder is missing, is inside an archive, or a file cannot be read.
+pub fn sums_diff(
+    a: &Session,
+    b: &Session,
+    vpath: &str,
+    offset: usize,
+    budget: u64,
+) -> Result<SumsDiff, SessionError> {
+    let dir = |s: &Session| match s.resolve(vpath)? {
+        Target::Fs(d) if d.is_dir() => Ok(d),
+        _ => Err(SessionError::WrongKind(vpath.to_string())),
+    };
+    let (da, db) = (dir(a)?, dir(b)?);
+    let packs = |s: &Session| -> Result<BTreeMap<String, u64>, SessionError> {
+        Ok(s.list(vpath)?
+            .into_iter()
+            .filter(|i| i.is_pak)
+            .filter_map(|i| i.size.map(|n| (i.name, n)))
+            .collect())
+    };
+    let (pa, pb) = (packs(a)?, packs(b)?);
+    let names: Vec<&String> = pa.keys().filter(|n| pb.contains_key(*n)).collect();
+    let mut out = SumsDiff::default();
+    let mut spent = 0u64;
+    for (i, name) in names.iter().enumerate().skip(offset) {
+        let (sa, sb) = (pa[*name], pb[*name]);
+        if sa == sb && spent > 0 && spent + sa * 2 > budget {
+            out.remaining = names.len() - i;
+            break;
+        }
+        out.checked += 1;
+        if sa != sb {
+            out.different.push((*name).clone());
+            continue;
+        }
+        let hash = |d: &Path| -> Result<String, SessionError> {
+            let f = std::fs::File::open(d.join(name))
+                .map_err(|e| SessionError::Failed(format!("{name}: {e}")))?;
+            adv_core::hexlab::sha256_reader(f)
+                .map(|x| x.1)
+                .map_err(|e| SessionError::Failed(format!("{name}: {e}")))
+        };
+        spent += sa * 2;
+        if hash(&da)? == hash(&db)? {
+            out.identical.push((*name).clone());
+        } else {
+            out.different.push((*name).clone());
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -735,5 +809,40 @@ mod tests {
         assert!(rest.complete);
         let same = hex_diff(&sa, &sa, "f.bin", "f.bin", 0, 5).expect("same");
         assert!(same.runs.is_empty() && same.complete);
+    }
+    #[test]
+    fn sums_diff_names_the_packs_whose_checksum_differs() {
+        let a = client(
+            &[],
+            &[
+                ("A.pak", b"same"),
+                ("B.pak", b"abcd"),
+                ("C.pak", b"x"),
+                ("only.pak", b"1"),
+                ("t.txt", b"q"),
+            ],
+        );
+        let b = client(
+            &[],
+            &[
+                ("A.pak", b"same"),
+                ("B.pak", b"abce"),
+                ("C.pak", b"xyz"),
+                ("t.txt", b"r"),
+            ],
+        );
+        let (sa, sb) = (
+            Session::open(a.path()).expect("a"),
+            Session::open(b.path()).expect("b"),
+        );
+        let d = sums_diff(&sa, &sb, "", 0, SUMS_BUDGET_BYTES).expect("sums");
+        assert_eq!(d.identical, ["A.pak"]);
+        assert_eq!(d.different, ["B.pak", "C.pak"]);
+        assert_eq!((d.checked, d.remaining), (3, 0));
+        // a small budget stops after a file; the next call continues
+        let first = sums_diff(&sa, &sb, "", 0, 1).expect("first");
+        assert_eq!((first.checked, first.remaining), (1, 2));
+        let rest = sums_diff(&sa, &sb, "", first.checked, 1).expect("rest");
+        assert_eq!(rest.checked + first.checked, 3 - rest.remaining);
     }
 }

@@ -25,6 +25,8 @@ export function audioPane(ui: Ui, path: string, streams: { name: string; seconds
     btn.addEventListener("click", () => void ui.play(path, i, name));
     const saveBtn = saveButton(ui, "saveWav", "filterWav", "wav", "wav", path, { index: i, name });
     const mp3Btn = saveButton(ui, "saveMp3", "filterMp3", "mp3", "mp3", path, { index: i, name });
+    // a button label is never cut: the full text is also the tooltip
+    for (const b of [btn, saveBtn, mp3Btn]) b.title = b.textContent ?? "";
     return h(
       "div",
       { class: "stream" },

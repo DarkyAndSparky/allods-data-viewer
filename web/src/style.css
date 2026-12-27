@@ -1058,7 +1058,7 @@ body.busy::before {
 /* Sound banks: fixed-width buttons, long names are cut and shown in full on hover */
 .stream {
   display: grid;
-  grid-template-columns: 5.5rem 8.5rem 8.5rem minmax(6rem, 1fr) 12.5rem;
+  grid-template-columns: max-content max-content max-content minmax(6rem, 1fr) max-content;
   align-items: center;
   gap: 0.75rem;
 }
@@ -1066,8 +1066,6 @@ body.busy::before {
   width: 100%;
   min-width: 0;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .stream .name {
   min-width: 0;
@@ -1525,12 +1523,15 @@ dialog.bitmap-big:not([open]) { display: none; }
 .bitmap-big-head { display: flex; justify-content: space-between; align-items: center; }
 .hx-bitmap-canvas { image-rendering: pixelated; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 / 12px 12px; }
 
-/* Scrollbars stay inside the rounded corners: no arrow buttons, a margin at both ends. */
-dialog::-webkit-scrollbar, .hx-pane::-webkit-scrollbar, .hx-grid::-webkit-scrollbar, .hx-bitmap-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
-dialog::-webkit-scrollbar-track, .hx-pane::-webkit-scrollbar-track, .hx-grid::-webkit-scrollbar-track, .hx-bitmap-scroll::-webkit-scrollbar-track { background: transparent; margin: 12px; }
-dialog::-webkit-scrollbar-thumb, .hx-pane::-webkit-scrollbar-thumb, .hx-grid::-webkit-scrollbar-thumb, .hx-bitmap-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
-dialog::-webkit-scrollbar-button, .hx-pane::-webkit-scrollbar-button, .hx-grid::-webkit-scrollbar-button, .hx-bitmap-scroll::-webkit-scrollbar-button { display: none; }
-dialog::-webkit-scrollbar-corner, .hx-pane::-webkit-scrollbar-corner, .hx-grid::-webkit-scrollbar-corner { background: transparent; }
+/* One scroll bar style everywhere: a visible track, a thumb that can be found and grabbed, no arrow
+   buttons, a track-coloured corner (no white square where two bars meet). */
+*::-webkit-scrollbar { width: 12px; height: 12px; }
+*::-webkit-scrollbar-track { background: var(--panel-2); border-radius: 6px; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 42%, var(--panel-2)); border: 2px solid var(--panel-2); border-radius: 6px; min-height: 36px; min-width: 36px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--gold); }
+*::-webkit-scrollbar-button { display: none; }
+*::-webkit-scrollbar-corner { background: var(--panel-2); }
+dialog::-webkit-scrollbar-track { margin: 10px 0; }
 /* The side panes never scroll sideways: their controls shrink to the panel. */
 .hx-pane { overflow-x: hidden; }
 .hx-pane select, .hx-pane textarea, .hx-pane input[type="text"] { max-width: 100%; box-sizing: border-box; }
@@ -1544,3 +1545,11 @@ dialog::-webkit-scrollbar-corner, .hx-pane::-webkit-scrollbar-corner, .hx-grid::
 .hx-compare-grids { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; }
 .hx-compare-grids > div { display: grid; gap: 0.25rem; min-width: 0; }
 .hx-compare .hx-grid { height: 45vh; min-height: 10rem; }
+.hx-edit-list { display: grid; gap: 0.25rem; }
+.hx-edit-row { display: flex; gap: 0.4rem; align-items: center; justify-content: space-between; min-width: 0; }
+.hx-edit-row code { overflow-wrap: anywhere; font-family: var(--font-mono); }
+.key-row { display: grid; gap: 0.3rem; padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+.key-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; min-width: 0; }
+.key-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.hx-tabs { flex-wrap: wrap; }
+.hx-tab { flex: 1 1 6.5rem; }

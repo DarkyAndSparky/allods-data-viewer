@@ -6,13 +6,14 @@ import { analysisPanel, inspectorPanel, searchPanel } from "./hex-panels";
 import { mapPanel } from "./hex-map";
 import { marksPanel } from "./hex-marks";
 import { bitmapPanel } from "./hex-bitmap";
+import { editPanel } from "./hex-edit";
 import { sumsPanel } from "./hex-sums";
 import { copyText, formatOffset, parseHexOffset, type CopyFormat } from "./hex-core";
 import { makeGrid, type Range } from "./hex-grid";
 
 const PAGE_SIZES = [4096, 16384, 65536];
 const WIDTHS = [8, 16, 24, 32];
-const TABS = ["inspector", "search", "analysis", "sums", "marks", "map", "bitmap"] as const;
+const TABS = ["inspector", "search", "analysis", "sums", "marks", "map", "bitmap", "edit"] as const;
 type Tab = (typeof TABS)[number];
 
 const pick = <T extends number>(raw: string | null, allowed: readonly T[], fallback: T): T => {
@@ -25,8 +26,9 @@ const pick = <T extends number>(raw: string | null, allowed: readonly T[], fallb
  * side panel (inspector, search, analysis). Reads are bounded pages; nothing scans the whole file
  * in the browser. A failed read is shown in the workspace itself, with a retry.
  */
-export function mountHexViewer(container: HTMLElement, path: string, api: Api, tr: (key: Key) => string): void {
+export function mountHexViewer(container: HTMLElement, path: string, api: Api, tr: (key: Key) => string, opts: { saveTo?: (defaultName: string) => Promise<string | null> } = {}): void {
   let page: BinaryWindow = { offset: 0, total_size: 0, bytes: [] };
+  let raw: Uint8Array = new Uint8Array();
   let bytes: Uint8Array = new Uint8Array();
   let pageSize = pick(saved("hex.page"), PAGE_SIZES, 16384);
   let ticket = 0;
@@ -127,7 +129,24 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
   const sums = sumsPanel({ path, api, tr, selection: absSelection, page: () => ({ offset: page.offset, length: bytes.length }) });
   let markRanges: { offset: number; length: number }[] = [];
   let mapRanges: { offset: number; length: number }[] = [];
-  const redraw = (): void => grid.setRanges([...markRanges, ...mapRanges]);
+  let editRanges: { offset: number; length: number }[] = [];
+  const redraw = (): void => grid.setRanges([...markRanges, ...mapRanges, ...editRanges]);
+  const editor = editPanel({
+    path,
+    api,
+    tr,
+    selection: absSelection,
+    size: () => page.total_size,
+    saveTo: opts.saveTo,
+    changed: () => {
+      // the page is shown again with the edits applied; the selection and scroll stay
+      bytes = editor.patch(page.offset, raw);
+      grid.update(bytes);
+      bitmap.update(bytes);
+      editRanges = editor.ranges();
+      redraw();
+    },
+  });
   const marks = marksPanel({
     path,
     tr,
@@ -149,8 +168,8 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     },
   });
   const bitmap = bitmapPanel({ tr, host: document.body });
-  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap, bitmap: bitmap.el };
-  const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap", bitmap: "hexTabBitmap" };
+  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap, bitmap: bitmap.el, edit: editor.el };
+  const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap", bitmap: "hexTabBitmap", edit: "hexTabEdit" };
   const tabs = h("div", { class: "hx-tabs", attrs: { role: "tablist" } });
   const tabButtons = new Map<Tab, HTMLButtonElement>();
   const showTab = (tab: Tab): void => {
@@ -163,12 +182,12 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     if (tab === "bitmap") bitmap.update(bytes);
   };
   for (const t of TABS) {
-    const b = h("button", { class: "btn hx-tab", text: tr(labels[t]), attrs: { type: "button", role: "tab" } });
+    const b = h("button", { class: "btn hx-tab", text: tr(labels[t]), attrs: { type: "button", role: "tab", title: tr(labels[t]) } });
     b.addEventListener("click", () => showTab(t));
     tabButtons.set(t, b);
     tabs.append(b);
   }
-  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks, dataMap, bitmap.el));
+  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks, dataMap, bitmap.el, editor.el));
 
   const onSelect = (r: Range | null): void => {
     selInfo.textContent = r ? `0x${formatOffset(page.offset + r.from)} – 0x${formatOffset(page.offset + r.to)} · ${r.to - r.from + 1} B` : "";
@@ -186,7 +205,8 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
       const r = await api.readBinaryWindow(path, offset, pageSize);
       if (mine !== ticket) return;
       page = r;
-      bytes = Uint8Array.from(r.bytes);
+      raw = Uint8Array.from(r.bytes);
+      bytes = editor.patch(r.offset, raw);
       grid.show(r.offset, bytes);
       bitmap.update(bytes);
       pageInput.value = String(current());

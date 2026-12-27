@@ -597,6 +597,40 @@ async fn compare_tree(
     .await
 }
 
+/// Compares the packs of a folder on two clients by the SHA-256 of the whole file (the size first).
+/// A call hashes a bounded amount; `remaining` says how many packs are left for the next call.
+#[tauri::command]
+async fn compare_sums(
+    state: State<'_, AppState>,
+    path: String,
+    offset: Option<usize>,
+    left: Option<String>,
+    right: Option<String>,
+) -> Result<ContentDto, AppError> {
+    let (a, b) = (
+        state.session(left.as_deref().or(Some("a")))?,
+        state.session(right.as_deref().or(Some("b")))?,
+    );
+    blocking(move || {
+        adv_session::compare::sums_diff(
+            &a,
+            &b,
+            &path,
+            offset.unwrap_or(0),
+            adv_session::compare::SUMS_BUDGET_BYTES,
+        )
+        .map(|c| ContentDto {
+            checked: c.checked,
+            different: c.different,
+            identical: c.identical,
+            skipped: 0,
+            remaining: c.remaining,
+        })
+        .map_err(AppError::from)
+    })
+    .await
+}
+
 /// The result of reading the files that differ by checksum.
 #[derive(Debug, Serialize)]
 pub struct ContentDto {
@@ -1118,6 +1152,48 @@ async fn search_binary(
             scanned_bytes: result.scanned_bytes,
             complete: result.complete,
             total_size: result.total_size,
+        })
+    })
+    .await
+}
+
+/// What a saved copy holds.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct SavedCopyDto {
+    pub bytes: u64,
+    pub edits: usize,
+}
+
+/// Writes a copy of a resource with byte replacements (`[offset, bytes]`) to `dest`, chosen in the
+/// save dialog. The original is never written; an edit never changes the size. The destination
+/// must be an absolute path; the dialog has already asked about replacing a file.
+#[tauri::command]
+async fn hex_save_copy(
+    state: State<'_, AppState>,
+    path: String,
+    edits: Vec<(u64, Vec<u8>)>,
+    dest: String,
+    side: Option<String>,
+) -> Result<SavedCopyDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let target = PathBuf::from(&dest);
+        if !target.is_absolute() {
+            return Err(AppError {
+                code: "bad_path",
+                detail: format!("{dest}: the destination must be an absolute path"),
+            });
+        }
+        let edits: Vec<adv_session::hexedit::Edit> = edits
+            .into_iter()
+            .map(|(offset, bytes)| adv_session::hexedit::Edit { offset, bytes })
+            .collect();
+        let saved = s
+            .save_copy(&path, &target, &edits, true)
+            .map_err(AppError::from)?;
+        Ok(SavedCopyDto {
+            bytes: saved.bytes,
+            edits: saved.edits,
         })
     })
     .await
@@ -1830,6 +1906,7 @@ pub fn run() {
             compare_dir,
             compare_tree,
             compare_content,
+            compare_sums,
             file_kinds,
             search,
             search_text,
@@ -1840,6 +1917,7 @@ pub fn run() {
             search_binary,
             search_regex,
             hex_diff,
+            hex_save_copy,
             hex_analysis,
             hex_sums,
             hex_template,

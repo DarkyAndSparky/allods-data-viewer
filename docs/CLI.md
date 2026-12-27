@@ -189,6 +189,9 @@ CRC-32 (the checksum of `.pak` entries and ZIP), Adler-32 (the end of a zlib str
 ### `adv hex template <FILE> [-t <TEMPLATE.json> | --builtin NAME] [--json]`
 Lays a JSON data template over the window and prints every field: offset, size, type, dotted name and value. The template is a list of named fields: `{"name": "Header", "endian": "little", "fields": [{"name": "magic", "type": "string", "len": 4}, {"name": "count", "type": "u16"}, {"name": "items", "type": "array", "count": "count", "fields": [{"name": "id", "type": "u8"}]}]}`. Types: `u8 u16 u32 u64 i8 i16 i32 i64 f32 f64`, `bytes` and `string` (with `len`), `array` (with `count` and `fields` for a record or `of` for one scalar type), `struct` (with `fields`). `len`, `count` and `offset` are a number or the name of an earlier integer field; `offset` moves the read position (relative to the window start); `endian` is `little` (default) or `big`. At most 4000 fields and 8 levels are produced. `count` may be `"rest"` (repeat until the data ends) and a field with `"peek": true` does not move the read position. `--builtin NAME` uses a template shipped with the program for a format of [docs/formats](formats/README.md): `blobs` (every inflated Geometry, SkeletalAnimation and map terrainDump file), `geometry`, `texture`, `game-version`, `example`. A file that is a zlib stream is laid out after inflating, and the output says so (offsets are then inside the inflated data). With neither `-t` nor `--builtin` the built-in templates' `"match"` rules (file name, signature, zlib content, exact fit, value ranges) choose the template for the bytes and the first output line says which (`# template texture: ...`); when none fits it is an error that lists the names. The viewer's "Map" tab uses the same code and the same list and offers the templates that fit as buttons. **Exit:** 0; 1 when the data ended before the template did (the fields before that are printed); an invalid template is an error.
 
+### `adv hex patch <FILE> --set OFFSET=HEXBYTES [--set ...] [-o <COPY>] [--entry NAME] [--overwrite]`
+Writes a **copy** of a file (or of the decoded bytes of a `.pak` entry with `--entry`) with the given bytes replaced; the original is never opened for writing. `--set 0x10=DE AD` replaces the bytes from that offset (decimal or `0x`), may be repeated and is applied in order. An edit never changes the size: one that runs past the end is an error, as are more than 100 000 edits or 16 MiB of edited bytes. Without `-o` the copy is `Name_chg.ext` next to the original (`Name_chg` without an extension); an existing copy is refused without `--overwrite`, and the original itself is always refused. The copy is written to a temporary name and renamed, so a failure leaves no half-written file. The viewer's HEX "Edit" tab uses the same code. **Exit:** 0 on success, 1 for a bad edit or destination.
+
 ### `adv hex extract <FILE> -o <OUTPUT> [--overwrite]`
 Writes the window to a new file: cuts a byte range out of a file or a pak entry. An existing output is refused without `--overwrite`. **Exit:** 0.
 
@@ -269,7 +272,7 @@ differs, or when its checksum differs and both lists store a checksum of the sam
 `ver5` two 16 byte values, which are not compared with 4 byte ones). **Exit:** 0 when both files are read, 1 on a hard error.
 Run on two real `ver4` files (1.1.02.0 against 1.1.00.41): it lists the added `bin` files.
 
-### `adv diff <A> <B> [--paths] [--limit N] [--per-archive]`
+### `adv diff <A> <B> [--paths] [--limit N] [--per-archive] [--sums [--all-files]]`
 Compares two client folders (or two `.pak` files) by the catalogues of their archives; nothing is inflated. Every `.pak` under each
 folder (up to 16 levels, links not followed) is matched by its path relative to the folder, for example `data/Packs/Client.pak`.
 `Name.pak` and its parts `Name_1.pak`, `Name_2.pak` (1 to 3 digits after the last `_`) count as one archive, because a client update
@@ -281,6 +284,8 @@ the CRC32 differs); `Archives only in A: N` (`-`) and `Archives only in B: N` (`
 `Files in changed archives: +N -N ~N`; archives that could not be read are listed with `!`. `--paths` lists the files of every
 changed archive (`+`, `-`, `~`), at most `--limit` per archive (50 by default, 0 shows all). **Exit:** 0 when both sides were read
 (differences are not an error), 1 when a folder or file cannot be read.
+
+With `--sums` the files themselves are compared instead of the archive catalogues: the files below both folders (or two single files) are matched by path, a different size is a difference at once and files of the same size are hashed with SHA-256 on both sides (whole files, streamed; the path being hashed goes to the error stream). Only `.pak` files unless `--all-files`. **Output:** `A:`, `B:`, `~ <path>  size X -> Y B` or `~ <path>  sha256 <a> != <b>` for each file that differs, `Only in A: N` (`-`), `Only in B: N` (`+`) and a last line `Compared: N file(s), same: N, different: N; hashed N MiB`. The compare window of "Two clients" has the same check as the button "Compare packs by checksum" (a bounded amount of data per click, then "check the next files"). **Exit:** 0 when both sides were read, 1 when something cannot be read.
 
 ### `adv doctor [PATH] [--manifest FILE] [--json]`
 Checks a game folder (the client root, `data`, `data/Packs` or a `.pak` — whatever the viewer opens) and prints one row per

@@ -2965,6 +2965,7 @@ impl Session {
 
 pub mod compare;
 pub mod doctor;
+pub mod hexedit;
 pub mod hextemplate;
 pub mod manifest;
 pub mod tools;

@@ -54,11 +54,15 @@ export function keysSection(ui: Pick<Ui, "tr" | "lang">, note: (text: string) =>
         return h(
           "div",
           { class: "tool-row key-row", attrs: { "data-action": a.id } },
-          h("span", { text: ui.tr(a.label) }),
-          h("kbd", { text: text(a) }),
-          btn(ui.tr("keySet"), (b) => capture(b, (c) => assign(a, c, false))),
-          add,
-          btn(ui.tr("keyDefault"), () => (resetBindings(a.id), draw())),
+          // the name and the current keys on one line, the buttons on the next
+          h("div", { class: "key-head" }, h("span", { text: ui.tr(a.label) }), h("kbd", { text: text(a) })),
+          h(
+            "div",
+            { class: "key-btns" },
+            btn(ui.tr("keySet"), (b) => capture(b, (c) => assign(a, c, false))),
+            add,
+            btn(ui.tr("keyDefault"), () => (resetBindings(a.id), draw())),
+          ),
         );
       }),
     );

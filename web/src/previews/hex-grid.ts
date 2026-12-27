@@ -18,6 +18,8 @@ export interface HexGrid {
   el: HTMLElement;
   /** Shows a page of bytes that starts at the absolute `offset`. */
   show(offset: number, bytes: Uint8Array): void;
+  /** Replaces the bytes of the page on screen; the scroll position and the selection stay. */
+  update(bytes: Uint8Array): void;
   /** Selects bytes (page indexes) and scrolls them into view. */
   select(from: number, to: number): void;
   /** Draws saved marks (absolute offsets) behind the bytes; they stay while pages change. */
@@ -163,6 +165,10 @@ export function makeGrid(label: string): HexGrid {
   drawHead();
   return {
     el,
+    update(data) {
+      bytes = data;
+      draw();
+    },
     show(offset, data) {
       base = offset;
       bytes = data;

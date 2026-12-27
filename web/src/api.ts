@@ -315,6 +315,7 @@ export function makeApi(invoke: Invoke) {
     listDir: (path: string) => invoke<Item[]>("list_dir", { path }),
     compareDir: (path: string, left = "a", right = "b") => invoke<Mark[]>("compare_dir", { path, left, right }),
     compareTree: (path: string, left = "a", right = "b") => invoke<{ entries: { path: string; kind: "added" | "removed" | "changed" }[]; truncated: boolean }>("compare_tree", { path, left, right }),
+    compareSums: (path: string, left = "a", right = "b", offset = 0) => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number; remaining: number }>("compare_sums", { path, left, right, offset }),
     compareContent: (path: string, left = "a", right = "b", offset = 0) => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number; remaining: number }>("compare_content", { path, left, right, offset }),
     saveAs: (args: {
       path: string;
@@ -390,6 +391,8 @@ export function makeApi(invoke: Invoke) {
     hexSums: (path: string, offset?: number, length?: number) =>
       invoke<HexSums>("hex_sums", { path, offset: offset ?? null, length: length ?? null }),
     hexTemplates: () => invoke<HexTemplateInfo[]>("hex_templates"),
+    hexSaveCopy: (path: string, edits: [number, number[]][], dest: string) =>
+      invoke<{ bytes: number; edits: number }>("hex_save_copy", { path, edits, dest }),
     hexTemplateSuggest: (path: string) => invoke<HexSuggestion[]>("hex_template_suggest", { path }),
     hexTemplate: (path: string, template: string) => invoke<HexTemplate>("hex_template", { path, template }),
     searchBinary: (path: string, pattern: number[], mask: number[], offset = 0, limit = 100) =>

@@ -400,3 +400,34 @@ fn a_window_over_the_size_limit_is_refused_and_a_short_window_is_fine() {
     // an offset past the end is an empty window, not an error
     assert!(ok(&["hex", "dump", f, "--offset", "999999"]).is_empty());
 }
+
+#[test]
+fn patch_writes_a_changed_copy_and_never_the_original() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let src = dir.path().join("m.bin");
+    std::fs::write(&src, [0u8; 8]).expect("write");
+    let s = src.to_str().expect("utf8");
+    let out = ok(&["hex", "patch", s, "--set", "0x2=DEAD", "--set", "7=FF"]);
+    assert!(
+        out.contains("m_chg.bin") && out.contains("2 edit(s)"),
+        "{out}"
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("m_chg.bin")).expect("copy"),
+        [0, 0, 0xDE, 0xAD, 0, 0, 0, 0xFF]
+    );
+    assert_eq!(std::fs::read(&src).expect("orig"), [0u8; 8]);
+    // an existing copy is refused, the size cannot change, the original cannot be the target
+    assert!(adv(&["hex", "patch", s, "--set", "0=01"]).0.is_err());
+    assert!(
+        adv(&["hex", "patch", s, "--set", "7=0102", "-o", "x.bin"])
+            .0
+            .is_err()
+    );
+    assert!(
+        adv(&["hex", "patch", s, "--set", "0=01", "-o", s, "--overwrite"])
+            .0
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&src).expect("orig"), [0u8; 8]);
+}

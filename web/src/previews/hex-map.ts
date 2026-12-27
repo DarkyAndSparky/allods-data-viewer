@@ -29,7 +29,7 @@ export function mapPanel(env: MapEnv): HTMLElement {
   box.value = saved(KEY(env.path)) ?? "";
   const apply = h("button", { class: "btn", text: tr("hexMapApply"), attrs: { type: "button" } });
   // Templates for the formats of docs/formats, kept in Rust; the list is optional decoration.
-  const library = h("select", { attrs: { "aria-label": tr("hexMapLibrary") } });
+  const library = h("select", { attrs: { "aria-label": tr("hexMapLibraryHint"), title: tr("hexMapLibraryHint") } });
   let builtins: HexTemplateInfo[] = [];
   const first = h("option", { text: tr("hexMapLibrary") });
   first.value = "";

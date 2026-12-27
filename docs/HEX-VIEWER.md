@@ -174,3 +174,12 @@ preservation, validation, and atomic replacement.
 ## Where the analysis runs
 
 Since 0.1.134 the Analysis tab shows the result of `adv_core::hexlab::analyze` (the same code as `adv hex` in the CLI), requested through the Tauri command `hex_analysis`. The interface does not analyse bytes itself.
+
+## Rules for HEX work
+
+- The interface never computes what `adv-core::hexlab` computes: a new analysis is written in Rust first, with a CLI command, then shown in the interface through a Tauri command.
+- Every new command is documented in [CLI.md](CLI.md) and listed in the console help.
+- Tauri commands stay thin (arguments in, DTO out); the logic lives in `adv-core`/`adv-session`, where it has tests. `adv-desktop` cannot be built in the development sandbox, so each build says what was not compiled.
+- Reads stay bounded: at most 64 KiB per request to the interface; whole-file work (sums, carve, compare, template over a large file) streams or works in bounded portions.
+- The original is never written. Editing works on a copy (`Name_chg`) and never changes the size.
+

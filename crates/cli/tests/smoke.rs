@@ -1525,3 +1525,31 @@ mod client_diff {
         assert_eq!(o.status.code(), Some(1));
     }
 }
+
+#[test]
+fn diff_sums_lists_only_the_files_that_differ() {
+    let (a, b) = (
+        tempfile::tempdir().expect("a"),
+        tempfile::tempdir().expect("b"),
+    );
+    std::fs::write(a.path().join("same.pak"), b"abcd").expect("w");
+    std::fs::write(b.path().join("same.pak"), b"abcd").expect("w");
+    std::fs::write(a.path().join("x.pak"), b"abcd").expect("w");
+    std::fs::write(b.path().join("x.pak"), b"abce").expect("w");
+    std::fs::write(a.path().join("big.pak"), b"1").expect("w");
+    std::fs::write(b.path().join("big.pak"), b"12").expect("w");
+    std::fs::write(b.path().join("new.pak"), b"n").expect("w");
+    let out = adv()
+        .args(["diff", "--sums"])
+        .arg(a.path())
+        .arg(b.path())
+        .output()
+        .expect("run");
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("~ x.pak  sha256"), "{text}");
+    assert!(text.contains("~ big.pak  size 1 -> 2 B"), "{text}");
+    assert!(!text.contains("~ same.pak"), "{text}");
+    assert!(text.contains("+ new.pak"), "{text}");
+    assert!(text.contains("same: 1, different: 2"), "{text}");
+}

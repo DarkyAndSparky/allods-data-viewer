@@ -85,6 +85,140 @@ pub fn create(root: &Path) -> Result<Vec<Entry>, String> {
     names.iter().map(|n| hash_file(root, n)).collect()
 }
 
+/// How one file of a folder compares with the same path in another folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    /// Path relative to the folder.
+    pub path: String,
+    /// Size on the first side.
+    pub size_a: u64,
+    /// Size on the second side.
+    pub size_b: u64,
+    /// `None` when the sizes differ (nothing was hashed), else the two SHA-256 values.
+    pub sums: Option<(String, String)>,
+}
+
+/// Two folders compared by checksum.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FolderSums {
+    /// Files compared on both sides.
+    pub compared: usize,
+    /// Files with the same size and the same SHA-256.
+    pub same: usize,
+    /// Files that differ.
+    pub changed: Vec<Changed>,
+    /// Paths only below the first folder.
+    pub only_a: Vec<String>,
+    /// Paths only below the second folder.
+    pub only_b: Vec<String>,
+    /// Bytes that were hashed (files of different sizes are not read).
+    pub hashed_bytes: u64,
+}
+
+/// Compares the files below `a` with those below `b` by path: a different size is a difference at
+/// once, files of the same size are hashed with SHA-256 on both sides. With `only_ext` just the
+/// files with that extension (case-insensitive, no dot) are looked at. `progress` is told the path
+/// before each pair is hashed.
+///
+/// # Errors
+///
+/// Fails when a folder or file cannot be read.
+pub fn compare_folders(
+    a: &Path,
+    b: &Path,
+    only_ext: Option<&str>,
+    progress: &mut dyn FnMut(&str),
+) -> Result<FolderSums, String> {
+    let list = |root: &Path| -> Result<Vec<String>, String> {
+        let mut v = Vec::new();
+        if root.is_file() {
+            let name = root
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            v.push(name);
+        } else {
+            walk(root, root, &mut v)?;
+        }
+        if let Some(ext) = only_ext {
+            let dot = format!(".{}", ext.to_ascii_lowercase());
+            v.retain(|p| p.to_ascii_lowercase().ends_with(&dot));
+        }
+        v.sort();
+        Ok(v)
+    };
+    let (la, lb) = (list(a)?, list(b)?);
+    let on = |root: &Path, rel: &str| -> std::path::PathBuf {
+        if root.is_file() {
+            root.to_path_buf()
+        } else {
+            root.join(rel)
+        }
+    };
+    let mut out = FolderSums::default();
+    // two single files are compared whatever they are called
+    let direct = a.is_file() && b.is_file();
+    let both: Vec<(String, String)> = if direct {
+        vec![(la[0].clone(), lb[0].clone())]
+    } else {
+        la.iter()
+            .filter(|p| lb.binary_search(p).is_ok())
+            .map(|p| (p.clone(), p.clone()))
+            .collect()
+    };
+    if !direct {
+        out.only_a = la
+            .iter()
+            .filter(|p| lb.binary_search(p).is_err())
+            .cloned()
+            .collect();
+        out.only_b = lb
+            .iter()
+            .filter(|p| la.binary_search(p).is_err())
+            .cloned()
+            .collect();
+    }
+    for (pa, pb) in both {
+        let (fa, fb) = (on(a, &pa), on(b, &pb));
+        let size = |p: &Path| {
+            std::fs::metadata(p)
+                .map(|m| m.len())
+                .map_err(|e| format!("{}: {e}", p.display()))
+        };
+        let (sa, sb) = (size(&fa)?, size(&fb)?);
+        out.compared += 1;
+        if sa != sb {
+            out.changed.push(Changed {
+                path: pa,
+                size_a: sa,
+                size_b: sb,
+                sums: None,
+            });
+            continue;
+        }
+        progress(&pa);
+        let hash = |p: &Path| -> Result<String, String> {
+            let f = File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            sha256_reader(f)
+                .map(|x| x.1)
+                .map_err(|e| format!("{}: {e}", p.display()))
+        };
+        let (ha, hb) = (hash(&fa)?, hash(&fb)?);
+        out.hashed_bytes += sa * 2;
+        if ha == hb {
+            out.same += 1;
+        } else {
+            out.changed.push(Changed {
+                path: pa,
+                size_a: sa,
+                size_b: sb,
+                sums: Some((ha, hb)),
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// The manifest as a JSON document (`schema` 1).
 #[must_use]
 pub fn to_json(entries: &[Entry]) -> String {
@@ -217,5 +351,47 @@ mod tests {
                 .expect("empty")
                 .is_empty()
         );
+    }
+    #[test]
+    fn compare_folders_hashes_only_files_of_the_same_size() {
+        let (a, b) = (
+            tempfile::tempdir().expect("a"),
+            tempfile::tempdir().expect("b"),
+        );
+        for (d, files) in [
+            (
+                &a,
+                [
+                    ("x.pak", &b"aaaa"[..]),
+                    ("y.pak", b"same"),
+                    ("z.pak", b"11"),
+                    ("n.txt", b"t"),
+                ],
+            ),
+            (
+                &b,
+                [
+                    ("x.pak", b"aaab"),
+                    ("y.pak", b"same"),
+                    ("z.pak", b"1"),
+                    ("w.pak", b"2"),
+                ],
+            ),
+        ] {
+            for (n, c) in files {
+                std::fs::write(d.path().join(n), c).expect("write");
+            }
+        }
+        let r = compare_folders(a.path(), b.path(), Some("pak"), &mut |_| {}).expect("compare");
+        assert_eq!((r.compared, r.same), (3, 1));
+        let x = r.changed.iter().find(|c| c.path == "x.pak").expect("x");
+        assert!(x.sums.is_some());
+        let z = r.changed.iter().find(|c| c.path == "z.pak").expect("z");
+        assert_eq!((z.size_a, z.size_b, z.sums.is_none()), (2, 1, true));
+        assert_eq!(r.only_b, ["w.pak"]);
+        assert!(r.only_a.is_empty(), "n.txt is not a pack: {:?}", r.only_a);
+        assert_eq!(r.hashed_bytes, 16); // x.pak and y.pak, both sides
+        let all = compare_folders(a.path(), b.path(), None, &mut |_| {}).expect("all");
+        assert_eq!(all.only_a, ["n.txt"]);
     }
 }

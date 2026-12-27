@@ -3,7 +3,7 @@ import type { Api, Mark } from "./api";
 import { TAB_SIDES, toAppError } from "./api";
 import type { Ui } from "./ctx";
 import { buildTree, renderTree, toCsv, total, type DiffEntry } from "./difftree";
-import { tf } from "./i18n";
+import { tf, type Key } from "./i18n";
 import { showNotice } from "./notice";
 import { paged } from "./paging";
 import { joinPath } from "./paths";
@@ -79,14 +79,16 @@ export function clientTools(ui: Ui, apiA: Api | null, hk: ClientHooks): { button
           ),
         ];
 
-  // The content check goes on in portions: the files read so far are kept while the next ones are asked for.
-  const content = btn("clientsContent", () => {
+  // A check that goes on in portions: the files done so far are kept while the next ones are asked for.
+  type Portion = { checked: number; different: string[]; identical: string[]; skipped: number; remaining: number };
+  const portions = (run: (api: Api, base: string, offset: number) => Promise<Portion>, summaryKey: Key, diffKey: Key, sameKey: Key) => (): void => {
     if (!apiA) return;
+    const api = apiA;
     const base = hk.dir();
     const sum = { checked: 0, skipped: 0, different: [] as string[], identical: [] as string[] };
     const step = (offset: number): void => {
       busy("clientsCounting");
-      apiA.compareContent(base, ...TAB_SIDES, offset).then((r) => {
+      run(api, base, offset).then((r) => {
         sum.checked += r.checked;
         sum.skipped += r.skipped;
         sum.different.push(...r.different);
@@ -94,15 +96,18 @@ export function clientTools(ui: Ui, apiA: Api | null, hk: ClientHooks): { button
         const next = h("button", { class: "btn", text: tf(ui.lang, "clientsContentNext", { n: r.remaining }), attrs: { type: "button" } });
         next.addEventListener("click", () => step(offset + r.checked + r.skipped));
         show(
-          h("p", { text: tf(ui.lang, "clientsContentSummary", { checked: sum.checked, diff: sum.different.length, same: sum.identical.length, skipped: sum.skipped }) }),
+          h("p", { text: tf(ui.lang, summaryKey, { checked: sum.checked, diff: sum.different.length, same: sum.identical.length, skipped: sum.skipped }) }),
           ...(r.remaining > 0 ? [next] : []),
-          ...fileList(ui.tr("clientsContentDiff"), sum.different, base),
-          ...fileList(ui.tr("clientsContentSame"), sum.identical, base),
+          ...fileList(ui.tr(diffKey), sum.different, base),
+          ...fileList(ui.tr(sameKey), sum.identical, base),
         );
       }, fail);
     };
     step(0);
-  });
+  };
+  const content = btn("clientsContent", portions((api, base, offset) => api.compareContent(base, ...TAB_SIDES, offset), "clientsContentSummary", "clientsContentDiff", "clientsContentSame"));
+  // Packs compared by the SHA-256 of the whole file (by size first), in Rust: the real "is it the same pack" check.
+  const sums = btn("clientsSums", portions((api, base, offset) => api.compareSums(base, ...TAB_SIDES, offset), "clientsSumsSummary", "clientsSumsDiff", "clientsSumsSame"));
 
   const report = btn("clientsReport", () => {
     const text = entries.length > 0 ? toCsv(entries) : hk.marks().length > 0 ? csvText(hk.marks()) : "";
@@ -126,5 +131,5 @@ export function clientTools(ui: Ui, apiA: Api | null, hk: ClientHooks): { button
     });
   });
 
-  return { buttons: [tree, content, report, save], panel };
+  return { buttons: [tree, content, sums, report, save], panel };
 }

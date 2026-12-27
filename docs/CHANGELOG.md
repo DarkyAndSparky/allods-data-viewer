@@ -5,6 +5,17 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.143
+
+- Docs: the HEX mini-sprint is finished and `docs/SPRINT-HEX.md` is removed. Its leftovers (mark colours and size keys, field colours, more templates, a carve button in the Analysis tab, insert and delete in the editor) moved to `docs/BACKLOG.md`, section D; its rules (the interface never computes what `hexlab` computes, every command in `CLI.md` and the console help, bounded reads, thin Tauri commands) moved to `docs/HEX-VIEWER.md`.
+
+## 0.1.142
+
+- HEX editing of a copy (stage 8): the "Edit" tab replaces the selected bytes with typed hexadecimal bytes, lists the changes, undoes them (the grid shows the edited bytes and marks them) and "Save copy..." writes `Name_chg.ext` where the save dialog says. The original is never opened for writing; an edit never changes the size; the copy is written under a temporary name and renamed; the original path is refused as a destination. Rust: `adv_session::hexedit` (`write_copy`, `Session::save_copy`, `parse_set`, `copy_name`), Tauri command `hex_save_copy`. CLI: `adv hex patch FILE --set OFFSET=HEX [-o COPY] [--entry NAME] [--overwrite]`.
+- Folder compare by checksums (stage 9): `adv diff --sums A B [--all-files]` (size first, then SHA-256; `adv_session::manifest::compare_folders`) and the button "Compare packs by checksum" in the compare window (`adv_session::compare::sums_diff`, command `compare_sums`, up to 4 GiB hashed per click).
+- Layout (0.1.141 test report): the hotkey rows of Settings show the action and its keys on one line and the buttons on the next; one scroll bar style everywhere (visible track and thumb, no arrow buttons, no white square where two bars meet); the HEX side tabs wrap to several rows and carry their name as a tooltip; the sound bank buttons are no longer cut ("Save WAV...", "Save MP3...") and carry a tooltip; the Map tab list is called "Templates" with the long name as its tooltip.
+- `docs/BACKLOG.md`: work folder, per-type export and the info panel (owner's notes).
+
 ## 0.1.141
 
 - Layout (from the 0.1.140 test report): the Bitmap tab puts each control name above its control so nothing is cut at the panel width, has an "Expand" button that opens a big window (zoom 1x/2x/4x/8x or fit to the window), and the picture's scroll area is shorter. Scroll bars of dialogs, the side panels and the byte grid have no arrow buttons and keep a margin from the rounded corners. The Map tab and the other side panels no longer scroll sideways (selects, text areas and buttons shrink to the panel).
@@ -56,13 +67,13 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 - Added (HEX, Analysis): "What the viewer recognised": the kind the viewer assigns and, parsed with its own readers, the facts of an Allods model (vertices, triangles, stride, skeleton block), texture (DDS size, mip levels and format, or the `.bin` container), skeletal animation (frames, fps, tracks), FMOD sound bank (streams, version, first stream) and resource database. Resources over 16 MiB are judged by name and first bytes only.
 - Added (text previews): a find field above every text (text files, `game.version`, the source of an SVG): matches are highlighted, Enter / Shift+Enter step through them, Escape clears. Ctrl+F goes to this field while a text is on screen, otherwise to the file search as before.
 - Added (CLI): `adv manifest create <DIR> -o FILE` and `adv manifest check <DIR> FILE` (size and SHA-256 of every file; exit 1 on a difference); `adv doctor --manifest FILE` adds a `manifest` check; `adv hex sum --compare OTHER` compares all checksums of two files. A loose file is always streamed.
-- Plan: SPRINT-HEX.md stage 2 is Partial (CLI and diagnostics done; the checksums panel in HEX and the checksums in the compare window follow).
+- Plan: SPRINT-HEX.md (removed in 0.1.143) stage 2 is Partial (CLI and diagnostics done; the checksums panel in HEX and the checksums in the compare window follow).
 - Not verified: `adv-desktop` (cannot be built in the development environment), the look and the Ctrl+F in the real window. Checked in Chromium: the workspace in viewer-only mode, the side tabs and the toolbar.
 
 ## 0.1.134
 
 - Changed (HEX, Analysis tab): the analysis (signature, entropy, byte classes, entropy per KiB, strings, markers inside the sample, header words, frequent bytes) is now computed only in Rust (`adv_core::hexlab::analyze`, `Session::analyze_binary`, Tauri command `hex_analysis`); the interface only draws the result. The TypeScript copy of the analysis was removed. The interface still computes, for drawing, the colour class of a byte and the inspector values of the selected bytes.
-- Added (plan): [SPRINT-HEX.md](SPRINT-HEX.md), the mini-sprint of nine stages (checksums in the interface and the manifest, marks, templates, regular expressions and carving, byte bitmap, HEX compare, editing a copy, folder compare by checksums).
+- Added (plan): SPRINT-HEX.md (removed in 0.1.143, its leftovers are in BACKLOG.md), the mini-sprint of nine stages (checksums in the interface and the manifest, marks, templates, regular expressions and carving, byte bitmap, HEX compare, editing a copy, folder compare by checksums).
 - Not verified: the `hex_analysis` command in `adv-desktop` (it cannot be built in the development environment; the code it calls has tests).
 
 ## 0.1.133

@@ -110,6 +110,14 @@ pub enum Command {
         /// `Name_2.pak` ... count as one archive, because a client update moves files into parts.
         #[arg(long)]
         per_archive: bool,
+        /// Compare the files themselves by SHA-256 instead of the catalogues of the archives: a
+        /// different size is a difference at once, files of the same size are hashed. Only `.pak`
+        /// files unless `--all-files`; the hashed files are read completely.
+        #[arg(long, conflicts_with_all = ["paths", "per_archive"])]
+        sums: bool,
+        /// With `--sums`: every file below the folders, not only the `.pak` archives.
+        #[arg(long, requires = "sums")]
+        all_files: bool,
     },
     /// Check a game folder (or a `.pak`): does it open, are the archives readable, is the game
     /// version known, is the external audio decoder available. Every problem names its fix.
@@ -2218,7 +2226,12 @@ missing samples:",
             paths,
             limit,
             per_archive,
+            sums,
+            all_files,
         } => {
+            if sums {
+                return diff_sums(&a, &b, all_files, out);
+            }
             let (la, lb) = (list_paks(&a)?, list_paks(&b)?);
             say!(out, "A: {} ({} archive(s))", a.display(), la.len());
             say!(out, "B: {} ({} archive(s))", b.display(), lb.len());
@@ -3135,6 +3148,43 @@ pub fn run_args(
 #[must_use]
 pub fn core_version() -> &'static str {
     adv_core::version()
+}
+
+/// `adv diff --sums`: two folders (or two files) compared by the checksums of their files.
+fn diff_sums(
+    a: &Path,
+    b: &Path,
+    all_files: bool,
+    out: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let ext = (!all_files && (a.is_dir() || b.is_dir())).then_some("pak");
+    let mut progress = |p: &str| eprintln!("hashing {p}");
+    let r = adv_session::manifest::compare_folders(a, b, ext, &mut progress)?;
+    say!(out, "A: {}", a.display());
+    say!(out, "B: {}", b.display());
+    for c in &r.changed {
+        match &c.sums {
+            None => say!(out, "~ {}  size {} -> {} B", c.path, c.size_a, c.size_b),
+            Some((x, y)) => say!(out, "~ {}  sha256 {x} != {y}", c.path),
+        }
+    }
+    say!(out, "Only in A: {}", r.only_a.len());
+    for p in &r.only_a {
+        say!(out, "- {p}");
+    }
+    say!(out, "Only in B: {}", r.only_b.len());
+    for p in &r.only_b {
+        say!(out, "+ {p}");
+    }
+    say!(
+        out,
+        "Compared: {} file(s), same: {}, different: {}; hashed {} MiB",
+        r.compared,
+        r.same,
+        r.changed.len(),
+        r.hashed_bytes / (1024 * 1024)
+    );
+    Ok(0)
 }
 
 #[cfg(test)]

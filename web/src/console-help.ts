@@ -4,7 +4,7 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
 ] as const;
 
@@ -35,6 +35,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "hex diff": { usage: "hex diff <A> <B> [--entry-a ENTRY] [--entry-b ENTRY] [--max-size N] [--limit N] [--json]", examples: ["hex diff old.bin new.bin"] },
   "hex dump": { usage: "hex dump <FILE> [--width N] [--json]", examples: ["hex dump Model.bin --offset 0x100 --length 64"] },
   "hex entropy": { usage: "hex entropy <FILE> [--block N] [--max-blocks N] [--json]", examples: ["hex entropy Sounds.bev --block 4096"] },
+  "hex patch": { usage: "hex patch <FILE> --set OFFSET=HEXBYTES [--set ...] [-o <COPY>] [--overwrite]", examples: ["hex patch Model.bin --set 0x10=DEADBEEF"] },
   "hex extract": { usage: "hex extract <FILE> -o <OUTPUT> [--overwrite]", examples: ["hex extract pack.bin --offset 0x40 --length 256 -o part.bin"] },
   "hex find": { usage: "hex find <FILE> <PATTERN> [--text ENCODING | --regex [-i]] [--limit N] [--json]", examples: ["hex find Model.bin \"DE AD ?? EF\"", "hex find Model.bin Wolf --text utf16le", "hex find Model.bin \"ID=\\d{3}\" --regex"] },
   "hex histogram": { usage: "hex histogram <FILE> [--top N] [--json]", examples: ["hex histogram Model.bin --top 8"] },
