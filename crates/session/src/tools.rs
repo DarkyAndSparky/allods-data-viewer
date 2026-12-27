@@ -726,4 +726,14 @@ mod tests {
         let report = verify_crc(&pak, &mut progress, &Cancel::new()).expect("run");
         assert_eq!((report.ok, report.bad), (2, 0));
     }
+    #[test]
+    fn entry_names_are_completed_from_the_archive() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        assert_eq!(crate::complete_entry(&pak, "A/"), ["a/one.txt"]);
+        assert_eq!(crate::complete_entry(&pak, ""), ["a/one.txt", "two.bin"]);
+        assert!(crate::complete_entry(&pak, "zz").is_empty());
+        assert!(crate::complete_entry(&dir.path().join("none.pak"), "").is_empty());
+    }
 }

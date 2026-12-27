@@ -172,6 +172,14 @@ export interface HexDiffResult {
   b_size: number;
 }
 
+/** One change of an edited copy; offsets are those of the file after the earlier changes. */
+export interface HexOp {
+  kind: "replace" | "insert" | "delete";
+  offset: number;
+  bytes?: number[];
+  length?: number;
+}
+
 /** A file found inside a resource by its signature. */
 export interface CarvedFile {
   offset: number;
@@ -385,6 +393,7 @@ export function makeApi(invoke: Invoke) {
   },
   census: () => invoke<Census>("census"),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
+    completeEntry: (archive: string, prefix: string) => invoke<string[]>("complete_entry", { archive, prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),
     search: (query: string, scope?: string, limit?: number) => invoke<string[]>("search", { query, scope: scope ?? null, limit: limit ?? null }),
     locPage: (path: string, query: string, offset: number, limit: number) =>
@@ -402,6 +411,7 @@ export function makeApi(invoke: Invoke) {
     hexTemplates: () => invoke<HexTemplateInfo[]>("hex_templates"),
     hexCarve: (path: string) => invoke<CarvedFile[]>("hex_carve", { path }),
     hexSaveRange: (path: string, offset: number, length: number, dest: string) => invoke<number>("hex_save_range", { path, offset, length, dest }),
+    hexSaveOps: (path: string, ops: HexOp[], dest: string) => invoke<{ bytes: number; edits: number }>("hex_save_ops", { path, ops, dest }),
     hexSaveCopy: (path: string, edits: [number, number[]][], dest: string) =>
       invoke<{ bytes: number; edits: number }>("hex_save_copy", { path, edits, dest }),
     hexTemplateSuggest: (path: string) => invoke<HexSuggestion[]>("hex_template_suggest", { path }),

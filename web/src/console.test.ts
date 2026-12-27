@@ -163,4 +163,17 @@ describe("the working folder", () => {
     expect(input.value).toBe("cd C:\\games\\allods");
     expect(box.textContent).toContain("allods2");
   });
+
+  it("Tab after --entry completes names inside the archive typed earlier in the line", async () => {
+    const asked: [string, string][] = [];
+    const api = { completeEntry: (a: string, p: string) => (asked.push([a, p]), Promise.resolve(p === "ch" ? ["Characters/a.bin", "Characters/b.bin"] : [])) } as unknown as Parameters<typeof consolePanel>[0];
+    const box = consolePanel(api, (k) => t("en", k));
+    const input = box.querySelector<HTMLInputElement>("input")!;
+    input.value = "hex template C:\\g\\T.pak --entry ch";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual([["C:\\g\\T.pak", "ch"]]);
+    expect(input.value).toBe("hex template C:\\g\\T.pak --entry Characters/");
+    expect(box.textContent).toContain("b.bin");
+  });
 });

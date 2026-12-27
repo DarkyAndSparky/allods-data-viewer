@@ -10,6 +10,7 @@ import type { Ui } from "./ctx";
 import { KIND_KEYS, learnKinds } from "./search";
 import { entryMenu } from "./bookmarks";
 import { saveRaw } from "./saveas";
+import { openFolders, rememberFolder } from "./tree-open";
 
 /** Rebuilds the tree from the root. */
 export async function loadRoot(ui: Ui): Promise<void> {
@@ -155,18 +156,24 @@ function row(ui: Ui, item: Item, path: string): HTMLElement {
     li.append(sub);
     let loaded = false;
     label.setAttribute("aria-expanded", "false");
-    label.addEventListener("click", () => {
-      const open = sub.hidden;
+    const toggle = (byPerson: boolean): void => {
+      const open = Boolean(sub.hidden);
       sub.hidden = !open;
       label.setAttribute("aria-expanded", String(open));
-      ui.setScope(path);
+      if (byPerson) {
+        ui.setScope(path);
+        rememberFolder(ui.rootLabel, path, open);
+      }
       const twisty = label.querySelector(".twisty");
       if (twisty) twisty.textContent = open ? "▾" : "▸";
       if (open && !loaded) {
         loaded = true;
         void fill(ui, sub, path);
       }
-    });
+    };
+    label.addEventListener("click", () => toggle(true));
+    // a folder that was open last time opens again, without moving the search scope
+    if (openFolders(ui.rootLabel).has(path)) queueMicrotask(() => toggle(false));
     label.addEventListener("dblclick", () => void ui.showFolder(path));
   } else {
     label.addEventListener("click", () => {

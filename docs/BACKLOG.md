@@ -7,16 +7,12 @@ an item moves to a sprint or the [ROADMAP.md](ROADMAP.md) when the owner picks i
 
 | Idea | Note |
 |---|---|
-| Compare two folders or clients by hashes, listing only the changed packs | stage 9 of the HEX sprint (`adv diff --sums`) |
-| `adv hex carve` | stage 5 of the HEX sprint |
-| `adv hex template` | stage 4 of the HEX sprint |
 | `adv deps <resource>`: dependency graph (model, textures, animations) as text, JSON and DOT | open |
 | `adv watch <folder>`: watch a folder and rebuild or check on change | open |
 | Batch mode: `adv batch plan.json`, many commands in one run | open |
 | `adv search` by properties ("models over N vertices", "textures over 2048") | open |
-| Tab completion of paths for files inside packs, not only folders and archives | open (also in the console) |
 
-Done: `adv manifest create/check` (0.1.135).
+Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`, `adv diff --sums` (HEX sprint), Tab after `--entry` in the console (0.1.145).
 
 ## B. Ideas from game tooling
 
@@ -46,5 +42,5 @@ Done: `adv manifest create/check` (0.1.135).
 
 | Idea | Note |
 |---|---|
-| Templates for the other pages of `docs/formats` (listed in `crates/session/templates/_coverage.json`) | was stage 4; each page needs its own byte layout |
-| Insert and delete in the HEX editor (edits keep the size now) | needs offsets to be recomputed; open |
+| A template for the FSB5 header | `docs/formats/vorbis-fsb.md` does not tabulate the header yet; add the table, then the template and drop its line from `_coverage.json` |
+| Templates for pages that gain a fixed layout later | the reason each page has none is its line in `crates/session/templates/_coverage.json` |

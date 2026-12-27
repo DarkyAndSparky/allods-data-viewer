@@ -824,6 +824,18 @@ async fn complete_path(prefix: String) -> Result<Vec<String>, AppError> {
     blocking(move || Ok(adv_session::complete_path(&prefix))).await
 }
 
+/// Entry names of an archive file on disk that start with `prefix` (Tab in the console).
+#[tauri::command]
+async fn complete_entry(archive: String, prefix: String) -> Result<Vec<String>, AppError> {
+    blocking(move || {
+        Ok(adv_session::complete_entry(
+            std::path::Path::new(&archive),
+            &prefix,
+        ))
+    })
+    .await
+}
+
 /// Lists files of one kind anywhere in the open data (at most 1000).
 /// Most files one kind list returns (the page shows them in pages).
 const KIND_LIST_LIMIT: usize = 200_000;
@@ -1199,6 +1211,68 @@ async fn hex_save_copy(
     .await
 }
 
+/// One change of a copy sent by the HEX editor: `replace` and `insert` carry `bytes`, `delete` a `length`.
+#[derive(Debug, serde::Deserialize, PartialEq)]
+pub struct HexOpDto {
+    pub kind: String,
+    pub offset: u64,
+    #[serde(default)]
+    pub bytes: Vec<u8>,
+    #[serde(default)]
+    pub length: u64,
+}
+
+/// Writes a changed copy (replace, insert, delete) to a new file chosen in the save dialog.
+#[tauri::command]
+async fn hex_save_ops(
+    state: State<'_, AppState>,
+    path: String,
+    ops: Vec<HexOpDto>,
+    dest: String,
+    side: Option<String>,
+) -> Result<SavedCopyDto, AppError> {
+    use adv_session::hexedit::{Edit, Op};
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let target = PathBuf::from(&dest);
+        if !target.is_absolute() {
+            return Err(AppError {
+                code: "bad_path",
+                detail: format!("{dest}: the destination must be an absolute path"),
+            });
+        }
+        let ops = ops
+            .into_iter()
+            .map(|o| match o.kind.as_str() {
+                "replace" => Ok(Op::Replace(Edit {
+                    offset: o.offset,
+                    bytes: o.bytes,
+                })),
+                "insert" => Ok(Op::Insert(Edit {
+                    offset: o.offset,
+                    bytes: o.bytes,
+                })),
+                "delete" => Ok(Op::Delete {
+                    offset: o.offset,
+                    len: o.length,
+                }),
+                other => Err(AppError {
+                    code: "failed",
+                    detail: format!("unknown edit kind `{other}`"),
+                }),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let saved = s
+            .save_ops(&path, &target, &ops, true)
+            .map_err(AppError::from)?;
+        Ok(SavedCopyDto {
+            bytes: saved.bytes,
+            edits: saved.edits,
+        })
+    })
+    .await
+}
+
 /// A file found inside a resource by its signature.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct CarvedDto {
@@ -1283,7 +1357,7 @@ async fn hex_diff(
     other_side: Option<String>,
 ) -> Result<HexDiffDto, AppError> {
     let a = state.session(side.as_deref())?;
-    let b = state.session(Some(other_side.as_deref().unwrap_or("b")))?;
+    let b = state.session(other_side.as_deref().or(side.as_deref()))?;
     blocking(move || {
         let d = adv_session::compare::hex_diff(
             &a,
@@ -1978,6 +2052,7 @@ pub fn run() {
             search_regex,
             hex_diff,
             hex_save_copy,
+            hex_save_ops,
             hex_carve,
             hex_save_range,
             hex_analysis,
@@ -2003,6 +2078,7 @@ pub fn run() {
             find_kind,
             game_version,
             complete_path,
+            complete_entry,
             doctor,
             tool_extract_all,
             tool_verify,

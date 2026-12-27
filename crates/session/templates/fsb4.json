@@ -1,0 +1,101 @@
+{
+  "name": "FSB4 sound bank: header and the first sample header",
+  "doc": "fsb4.md",
+  "match": {
+    "magic": "46 53 42 34",
+    "priority": 20
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "magic",
+      "type": "string",
+      "len": 4
+    },
+    {
+      "name": "stream_count",
+      "type": "u32"
+    },
+    {
+      "name": "sample_headers_size",
+      "type": "u32"
+    },
+    {
+      "name": "data_size",
+      "type": "u32"
+    },
+    {
+      "name": "version",
+      "type": "u32"
+    },
+    {
+      "name": "bank_mode",
+      "type": "u32"
+    },
+    {
+      "name": "zero",
+      "type": "bytes",
+      "len": 8
+    },
+    {
+      "name": "hash",
+      "type": "bytes",
+      "len": 16
+    },
+    {
+      "name": "first_sample",
+      "type": "struct",
+      "fields": [
+        {
+          "name": "header_size",
+          "type": "u16"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "len": 30
+        },
+        {
+          "name": "length_samples",
+          "type": "u32"
+        },
+        {
+          "name": "data_length",
+          "type": "u32"
+        },
+        {
+          "name": "loop_start",
+          "type": "u32"
+        },
+        {
+          "name": "loop_end",
+          "type": "u32"
+        },
+        {
+          "name": "mode_flags",
+          "type": "u32"
+        },
+        {
+          "name": "frequency",
+          "type": "i32"
+        },
+        {
+          "name": "default_volume",
+          "type": "u16"
+        },
+        {
+          "name": "default_pan",
+          "type": "u16"
+        },
+        {
+          "name": "default_priority",
+          "type": "u16"
+        },
+        {
+          "name": "channels",
+          "type": "u16"
+        }
+      ]
+    }
+  ]
+}

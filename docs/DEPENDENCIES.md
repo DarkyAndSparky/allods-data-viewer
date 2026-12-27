@@ -26,6 +26,9 @@ Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (t
 | `flate2` | 1.1.11 | 2026-11-06 | MIT OR Apache-2.0 | the zlib layer and deflate | **in the project** (0.1.1) |
 | `crc32fast` | 1.5.5 | see crates.io | MIT OR Apache-2.0 | CRC32 | planned (M1) |
 | `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG writing | planned (M2); in practice PNG is written by our own code |
+| `sha2` | 0.11.3 | 2026-11-30 | MIT OR Apache-2.0 | SHA-256 for `adv hex sum` and `adv diff --sums` | **in the project** |
+| `md-5` | 0.11.0 | 2026-03-27 | MIT OR Apache-2.0 | MD5 for `adv hex sum` | **in the project** |
+| `regex` | 1.13.2 | 2026-11-18 | MIT OR Apache-2.0 | regular expressions over bytes for HEX search (already in the lock file through Tauri) | **in the project** |
 | `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
 | `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
 | `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
@@ -72,6 +75,8 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 | `vite` | 8.3.6 | 2026-11-05 | MIT | building the interface (in the project) |
 | `vitest` | 5.1.0 | 2026-11-02 | MIT | interface tests (in the project) |
 | `typescript` | 7.0.2 | 2026-07-08 | Apache-2.0 | types (in the project) |
+| `jsdom` | 31.3.0 | not recorded here (check the registry) | MIT | DOM for the interface tests that start with `// @vitest-environment jsdom` | **in the project** (development only) |
+| `playwright` | 1.66.1 | not recorded here (check the registry) | Apache-2.0 | browser screenshots of the interface for the owner's checks (development only) | **in the project** (development only) |
 | `three` | 0.188.0 | 2026-12-21 | MIT | the 3D view (in the project) |
 | `@types/three` | 0.188.0 | 2026-12-21 | MIT | types for Three.js (in the project) |
 | `@tauri-apps/api` | 2.12.4 | 2026-10-14 | Apache-2.0 OR MIT | calling the core from the interface (in the project) |

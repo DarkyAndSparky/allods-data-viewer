@@ -714,4 +714,70 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn documented_headers_are_suggested_and_laid_out() {
+        // a ZIP local header (the first entry of a .pak)
+        let mut zip = b"PK\x03\x04".to_vec();
+        zip.extend_from_slice(&[20, 0, 0, 0, 8, 0, 0, 0, 0, 0]);
+        zip.extend_from_slice(&[1, 2, 3, 4, 5, 0, 0, 0, 9, 0, 0, 0]);
+        zip.extend_from_slice(&[5, 0, 0, 0]);
+        zip.extend_from_slice(b"a.txt");
+        let hit = suggest(&zip, false, "T.pak");
+        assert!(hit.iter().any(|s| s.name == "pak-zip-entry"), "{hit:?}");
+        let l = apply(builtin("pak-zip-entry").expect("template"), &zip).expect("layout");
+        let name = l.fields.iter().find(|f| f.path == "name").expect("name");
+        assert_eq!((name.offset, name.value.as_str()), (30, "\"a.txt\""));
+
+        // the community texture list: magic, count, records
+        let mut tdb = b"TDB2".to_vec();
+        tdb.extend_from_slice(&1u32.to_le_bytes());
+        tdb.push(3);
+        tdb.extend_from_slice(b"/a/");
+        tdb.extend_from_slice(&[3, 0, 1, 0, 0, 0, 0]);
+        let hit = suggest(&tdb, true, "textures_database.bin");
+        assert_eq!(
+            hit.first().map(|s| s.name.as_str()),
+            Some("texture-list-tdb2"),
+            "{hit:?}"
+        );
+
+        // localization layout 1 and layout 2 are told apart by their first bytes
+        let mut loc = vec![0u8; 16];
+        loc[4] = 28;
+        loc[8] = 8;
+        loc[12] = 1;
+        loc.extend_from_slice(&[12, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(
+            suggest(&loc, true, "pack.loc")
+                .iter()
+                .any(|s| s.name == "loc-32")
+        );
+        let mut loc64 = vec![0x9F, 0x11, 0x89, 0x26, 0, 0, 0, 0];
+        loc64.extend_from_slice(&[8, 0, 0, 0, 0, 0, 0, 0]);
+        loc64.resize(80, 0);
+        let hit = suggest(&loc64, true, "pack.rus.loc");
+        assert!(hit.iter().any(|s| s.name == "loc-64-current"));
+        assert!(
+            !hit.iter()
+                .any(|s| s.name == "loc-64-older" || s.name == "loc-32")
+        );
+
+        // FSB4
+        let mut fsb = b"FSB4".to_vec();
+        fsb.extend_from_slice(&[
+            1, 0, 0, 0, 80, 0, 0, 0, 16, 0, 0, 0, 0, 0, 4, 0, 0x20, 0, 0, 0,
+        ]);
+        fsb.resize(48 + 80, 0);
+        assert!(
+            suggest(&fsb, false, "x.fsb")
+                .iter()
+                .any(|s| s.name == "fsb4")
+        );
+        let l = apply(builtin("fsb4").expect("template"), &fsb).expect("layout");
+        assert!(
+            l.fields
+                .iter()
+                .any(|f| f.path == "first_sample.channels" && f.offset == 48 + 62)
+        );
+    }
 }

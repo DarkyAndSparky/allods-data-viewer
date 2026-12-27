@@ -1,0 +1,30 @@
+{
+  "name": "Map chunk terrainDump.bin (inflated): blob header and the table of (offset, count) pairs (draft)",
+  "doc": "map-chunk.md",
+  "endian": "little",
+  "fields": [
+    {
+      "name": "local_id",
+      "type": "u32"
+    },
+    {
+      "name": "size",
+      "type": "u32"
+    },
+    {
+      "name": "tables",
+      "type": "array",
+      "count": 7,
+      "fields": [
+        {
+          "name": "offset_from_here",
+          "type": "u32"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    }
+  ]
+}

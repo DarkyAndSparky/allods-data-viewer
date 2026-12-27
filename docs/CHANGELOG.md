@@ -5,6 +5,15 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.145
+
+- HEX editor (0.1.144 backlog): a copy may now **insert and delete** bytes as well as replace them. The "Edit" tab got "Insert before selection" (appends when nothing is selected) and "Delete selection"; the table shows the edited file (a piece table, `previews/hex-pieces.ts`; the original is read in windows and never copied), new bytes are coloured, and every change is listed and can be taken back. Each change uses the offsets the earlier ones left. Rust: `hexedit::Op`, `write_ops` (replace-only lists still take the in-place path), `result_size`, `parse_delete`, `Session::save_ops`; Tauri command `hex_save_ops`; CLI `adv hex patch FILE [--set OFFSET=HEX]... [--insert OFFSET=HEX]... [--delete OFFSET:COUNT]...` (all deletes, then all inserts, then all sets). The rule "an edit never changes the size" is gone from the docs.
+- HEX templates: 12 more built in, each tied to its `docs/formats` page and suggested by magic bytes, inflated content or value ranges: `pak-zip-entry` (ZIP local header of a `.pak`), `loc-32`, `loc-64-current`, `loc-64-older`, `texture-list-tdb2`, `fsb4`, `bev-fev1`, `pack-db-bits32`, `pack-db-v2` and, without a match rule (Map tab library only), `collision-mesh`, `common-material`, `skeletal-animation-record`, `terrain-dump`. `_coverage.json` now gives the reason for every page that has no template.
+- Console: Tab after `--entry`, `--entry-a`, `--entry-b` completes the entry names of the `.pak` or `.zip` named earlier in the line (`complete_entry`).
+- Tree: folders that were open are opened again after a restart (per opened root, at most 300; opening them does not move the search scope).
+- HEX compare: the side-by-side panel now also appears for two files of the open folder (bookmarks and the tree menu), not only in "Two clients".
+- Docs: `scripts/ci/deps-table.mjs --check` fails when a direct dependency has no row in `docs/DEPENDENCIES.md` (rows added for `sha2`, `md-5`, `regex`, `jsdom`, `playwright`); `STATUS.md` states the FSB5 mode coverage as the scan found it; the Tools tab note says the listed commands already work in the console.
+
 ## 0.1.144
 
 - Console (0.1.143 test report): the shell words `ls` / `dir`, `cd`, `pwd`, `mkdir` / `md`, `mv` / `move` / `ren` / `rename`, `cp` / `copy` work on Windows and Linux (`/y`, `-f` = `--overwrite`; bare names are taken from the `cd` folder). They run the new `adv fs ls|mkdir|mv|cp` (never deletes, never replaces without `--overwrite`; documented in `docs/CLI.md`); `ls ?`, Tab and the hint line explain them.

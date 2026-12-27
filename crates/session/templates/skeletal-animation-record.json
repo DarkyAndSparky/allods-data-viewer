@@ -1,0 +1,32 @@
+{
+  "name": "SkeletalAnimation record, scalar fields (7.0 pack object image)",
+  "doc": "pack-bin-object-image.md",
+  "endian": "little",
+  "fields": [
+    {
+      "name": "head",
+      "type": "bytes",
+      "len": 124
+    },
+    {
+      "name": "blendTime",
+      "type": "f32"
+    },
+    {
+      "name": "endFrame",
+      "type": "f32"
+    },
+    {
+      "name": "fps",
+      "type": "f32"
+    },
+    {
+      "name": "gap_0x88",
+      "type": "u32"
+    },
+    {
+      "name": "scriptID",
+      "type": "i32"
+    }
+  ]
+}

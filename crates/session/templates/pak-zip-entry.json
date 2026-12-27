@@ -1,0 +1,66 @@
+{
+  "name": "ZIP local file header at the start of a .pak (first entry)",
+  "doc": "pak.md",
+  "match": {
+    "magic": "50 4B 03 04",
+    "priority": 20
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "signature",
+      "type": "bytes",
+      "len": 4
+    },
+    {
+      "name": "version_needed",
+      "type": "u16"
+    },
+    {
+      "name": "flags",
+      "type": "u16"
+    },
+    {
+      "name": "method",
+      "type": "u16"
+    },
+    {
+      "name": "mod_time",
+      "type": "u16"
+    },
+    {
+      "name": "mod_date",
+      "type": "u16"
+    },
+    {
+      "name": "crc32",
+      "type": "u32"
+    },
+    {
+      "name": "compressed_size",
+      "type": "u32"
+    },
+    {
+      "name": "uncompressed_size",
+      "type": "u32"
+    },
+    {
+      "name": "name_length",
+      "type": "u16"
+    },
+    {
+      "name": "extra_length",
+      "type": "u16"
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "len": "name_length"
+    },
+    {
+      "name": "extra",
+      "type": "bytes",
+      "len": "extra_length"
+    }
+  ]
+}

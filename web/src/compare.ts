@@ -219,8 +219,11 @@ export async function showCompare(ui: CmpUi, left: Marked, b: string, right?: { 
       renderHexDiffPanel(diff, x, y, (key, values) => tf(ui.lang, key, values));
       body.replaceChildren(diff);
       // the whole resource side by side, compared in Rust, when both clients are known
-      if (left.api && left.path && right?.side) {
-        diff.append(hexComparePanel({ left: { api: left.api, path: left.path }, right: { api: right.api, path: b, side: right.side }, tr: (k) => ui.tr(k) }));
+      // (the "Two clients" tab, or two files of the folder that is open now: bookmarks and the tree menu)
+      const sameFolder = right === undefined && left.source === ui.rootLabel && ui.api;
+      const rightApi = right?.api ?? ui.api;
+      if (left.api && left.path && rightApi && (right?.side || sameFolder)) {
+        diff.append(hexComparePanel({ left: { api: left.api, path: left.path }, right: { api: rightApi, path: b, side: right?.side }, tr: (k) => ui.tr(k) }));
       }
     } else body.replaceChildren(h("p", { text: ui.tr("compareUnsupported") }));
   } catch (e) {

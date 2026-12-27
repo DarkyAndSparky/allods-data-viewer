@@ -214,10 +214,17 @@ pub enum HexCommand {
         /// Entry inside the `.pak` (its decoded bytes are copied).
         #[arg(long)]
         entry: Option<String>,
-        /// A replacement `OFFSET=HEXBYTES`, for example `0x10=DEAD`; may be repeated and are
-        /// applied in the order given.
-        #[arg(long = "set", required = true)]
+        /// A replacement `OFFSET=HEXBYTES`, for example `0x10=DEAD`; may be repeated.
+        #[arg(long = "set")]
         sets: Vec<String>,
+        /// Bytes put in before an offset, `OFFSET=HEXBYTES` (the size grows); may be repeated.
+        #[arg(long = "insert")]
+        inserts: Vec<String>,
+        /// Bytes removed, `OFFSET:COUNT` (the size shrinks); may be repeated. The groups are
+        /// applied in this order: all `--delete`, then all `--insert`, then all `--set`; inside a
+        /// group in the order given, each one using the offsets the earlier ones left.
+        #[arg(long = "delete")]
+        deletes: Vec<String>,
         /// The copy to write; the default is the original name with `_chg` before the extension,
         /// next to the original.
         #[arg(short, long)]
@@ -929,14 +936,26 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
             file,
             entry,
             sets,
+            inserts,
+            deletes,
             output,
             overwrite,
             max_size,
         } => {
-            let edits = sets
-                .iter()
-                .map(|s| adv_session::hexedit::parse_set(s))
-                .collect::<Result<Vec<_>, _>>()?;
+            use adv_session::hexedit::{Op, parse_delete, parse_set};
+            let mut ops = Vec::new();
+            for d in &deletes {
+                ops.push(parse_delete(d)?);
+            }
+            for i in &inserts {
+                ops.push(Op::Insert(parse_set(i)?));
+            }
+            for s in &sets {
+                ops.push(Op::Replace(parse_set(s)?));
+            }
+            if ops.is_empty() {
+                return Err("nothing to do: give --set, --insert or --delete".to_owned());
+            }
             let dest = output.unwrap_or_else(|| {
                 let name = file
                     .file_name()
@@ -946,17 +965,17 @@ pub fn run_hex(command: HexCommand, out: &mut dyn Write) -> Result<u8, String> {
             });
             let saved = if entry.is_some() {
                 let data = load_whole(&file, entry.as_ref(), max_size)?;
-                adv_session::hexedit::write_copy(
+                adv_session::hexedit::write_ops(
                     adv_session::hexedit::CopySource::Bytes(&data),
                     &dest,
-                    &edits,
+                    &ops,
                     overwrite,
                 )?
             } else {
-                adv_session::hexedit::write_copy(
+                adv_session::hexedit::write_ops(
                     adv_session::hexedit::CopySource::File(&file),
                     &dest,
-                    &edits,
+                    &ops,
                     overwrite,
                 )?
             };

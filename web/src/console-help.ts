@@ -51,7 +51,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "hex diff": { usage: "hex diff <A> <B> [--entry-a ENTRY] [--entry-b ENTRY] [--max-size N] [--limit N] [--json]", examples: ["hex diff old.bin new.bin"] },
   "hex dump": { usage: "hex dump <FILE> [--width N] [--json]", examples: ["hex dump Model.bin --offset 0x100 --length 64"] },
   "hex entropy": { usage: "hex entropy <FILE> [--block N] [--max-blocks N] [--json]", examples: ["hex entropy Sounds.bev --block 4096"] },
-  "hex patch": { usage: "hex patch <FILE> --set OFFSET=HEXBYTES [--set ...] [-o <COPY>] [--overwrite]", examples: ["hex patch Model.bin --set 0x10=DEADBEEF"] },
+  "hex patch": { usage: "hex patch <FILE> [--set OFFSET=HEX]... [--insert OFFSET=HEX]... [--delete OFFSET:COUNT]... [-o <COPY>] [--overwrite]", examples: ["hex patch Model.bin --set 0x10=DEADBEEF", "hex patch Model.bin --delete 0x20:4 --insert 0x10=00"] },
   "hex extract": { usage: "hex extract <FILE> -o <OUTPUT> [--overwrite]", examples: ["hex extract pack.bin --offset 0x40 --length 256 -o part.bin"] },
   "hex find": { usage: "hex find <FILE> <PATTERN> [--text ENCODING | --regex [-i]] [--limit N] [--json]", examples: ["hex find Model.bin \"DE AD ?? EF\"", "hex find Model.bin Wolf --text utf16le", "hex find Model.bin \"ID=\\d{3}\" --regex"] },
   "hex histogram": { usage: "hex histogram <FILE> [--top N] [--json]", examples: ["hex histogram Model.bin --top 8"] },

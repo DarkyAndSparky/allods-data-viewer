@@ -13,7 +13,7 @@ export interface HexSide {
 export interface HexCompareEnv {
   left: HexSide;
   /** `side` is the client name (`"b"`) the Rust command reads the right resource from. */
-  right: HexSide & { side: string };
+  right: HexSide & { side?: string };
   tr: (key: Key) => string;
 }
 
@@ -61,7 +61,7 @@ export function hexComparePanel(env: HexCompareEnv): HTMLElement {
   /** Asks Rust for the next page of runs; false when there is nothing more. */
   const fetchMore = async (): Promise<boolean> => {
     if (complete) return false;
-    const d = await env.left.api.hexDiff(env.left.path, env.right.path, nextOffset, 2000, env.right.side);
+    const d = await env.left.api.hexDiff(env.left.path, env.right.path, nextOffset, 2000, env.right.side ?? null);
     addRuns(runs, d.runs);
     complete = d.complete;
     nextOffset = d.next_offset;

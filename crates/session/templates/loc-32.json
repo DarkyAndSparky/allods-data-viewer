@@ -1,0 +1,56 @@
+{
+  "name": "Localization .loc, layout 1 (32 bit): header and item table",
+  "doc": "loc.md",
+  "match": {
+    "inflated": true,
+    "priority": 25,
+    "check": {
+      "zero": [
+        0,
+        0
+      ],
+      "eight": [
+        8,
+        8
+      ]
+    }
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "zero",
+      "type": "u32"
+    },
+    {
+      "name": "sizes_pos",
+      "type": "u32"
+    },
+    {
+      "name": "eight",
+      "type": "u32"
+    },
+    {
+      "name": "count",
+      "type": "u32"
+    },
+    {
+      "name": "items",
+      "type": "array",
+      "count": "count",
+      "fields": [
+        {
+          "name": "pos",
+          "type": "u32"
+        },
+        {
+          "name": "str_size",
+          "type": "u32"
+        },
+        {
+          "name": "id",
+          "type": "u32"
+        }
+      ]
+    }
+  ]
+}

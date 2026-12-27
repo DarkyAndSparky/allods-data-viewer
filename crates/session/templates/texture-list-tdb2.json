@@ -1,0 +1,66 @@
+{
+  "name": "Community texture list textures_database.bin (TDB2), inflated",
+  "doc": "texture-list-tdb2.md",
+  "match": {
+    "inflated": true,
+    "magic": "54 44 42 32",
+    "fit": true,
+    "priority": 30
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "magic",
+      "type": "string",
+      "len": 4
+    },
+    {
+      "name": "count",
+      "type": "u32"
+    },
+    {
+      "name": "records",
+      "type": "array",
+      "count": "count",
+      "fields": [
+        {
+          "name": "path_length",
+          "type": "u8"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "len": "path_length"
+        },
+        {
+          "name": "b0",
+          "type": "u8"
+        },
+        {
+          "name": "b1",
+          "type": "u8"
+        },
+        {
+          "name": "b2",
+          "type": "u8"
+        },
+        {
+          "name": "b3",
+          "type": "u8"
+        },
+        {
+          "name": "b4",
+          "type": "u8"
+        },
+        {
+          "name": "b5",
+          "type": "u8"
+        },
+        {
+          "name": "b6",
+          "type": "u8"
+        }
+      ]
+    }
+  ]
+}

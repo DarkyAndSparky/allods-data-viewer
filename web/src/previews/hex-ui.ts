@@ -2,6 +2,7 @@ import { toAppError, type Api, type BinaryWindow } from "../api";
 import { h } from "../dom";
 import type { Key } from "../i18n";
 import { save, saved } from "../state";
+import { assemble } from "./hex-pieces";
 import { analysisPanel, inspectorPanel, searchPanel } from "./hex-panels";
 import { mapPanel } from "./hex-map";
 import { marksPanel } from "./hex-marks";
@@ -32,6 +33,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
   let bytes: Uint8Array = new Uint8Array();
   let pageSize = pick(saved("hex.page"), PAGE_SIZES, 16384);
   let ticket = 0;
+  let originalSize = 0;
   let wanted: { select: number; length: number } | null = null;
 
   const grid = makeGrid(tr("hexTitle"));
@@ -136,15 +138,13 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     api,
     tr,
     selection: absSelection,
-    size: () => page.total_size,
+    originalSize: () => originalSize,
     saveTo: opts.saveTo,
     changed: () => {
-      // the page is shown again with the edits applied; the selection and scroll stay
-      bytes = editor.patch(page.offset, raw);
-      grid.update(bytes);
-      bitmap.update(bytes);
-      editRanges = editor.ranges().map((r) => ({ ...r, colour: 8 }));
-      redraw();
+      // the page is built again from the original and the new bytes; the selection stays
+      const sel = absSelection();
+      if (sel) wanted = { select: sel.offset, length: sel.length };
+      void load(Math.min(page.offset, Math.floor(Math.max(0, editor.table().size - 1) / pageSize) * pageSize));
     },
   });
   const marks = marksPanel({
@@ -198,17 +198,37 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
   grid.onCopy(() => void doCopy("hex"));
   grid.onPage((step) => goPage(current() + step));
 
+  /** A page of the edited file: pieces of the original (read in windows) and the new bytes. */
+  async function editedWindow(offset: number): Promise<BinaryWindow> {
+    const table = editor.table();
+    const start = Math.min(offset, Math.max(0, table.size - 1));
+    const part = await assemble(table, start, pageSize, async (from, len) => {
+      const out = new Uint8Array(len);
+      for (let done = 0; done < len; ) {
+        const w = await api.readBinaryWindow(path, from + done, len - done);
+        if (w.bytes.length === 0) break;
+        out.set(w.bytes, done);
+        done += w.bytes.length;
+      }
+      return out;
+    });
+    return { offset: start, total_size: table.size, bytes: Array.from(part) };
+  }
+
   async function load(offset: number): Promise<void> {
     const mine = ++ticket;
     error.hidden = true;
     status.textContent = tr("hexLoading");
     try {
-      const r = await api.readBinaryWindow(path, offset, pageSize);
+      const r = editor.edited() ? await editedWindow(offset) : await api.readBinaryWindow(path, offset, pageSize);
       if (mine !== ticket) return;
+      if (!editor.edited()) originalSize = r.total_size;
       page = r;
       raw = Uint8Array.from(r.bytes);
       marks.reload();
-      bytes = editor.patch(r.offset, raw);
+      bytes = raw;
+      editRanges = editor.ranges().map((x) => ({ ...x, colour: 8 }));
+      redraw();
       grid.show(r.offset, bytes);
       bitmap.update(bytes);
       pageInput.value = String(current());

@@ -1,0 +1,81 @@
+{
+  "name": "Collision MeshData (64 bytes, in-memory layout, draft)",
+  "doc": "collision-mesh.md",
+  "endian": "little",
+  "fields": [
+    {
+      "name": "faces",
+      "type": "struct",
+      "fields": [
+        {
+          "name": "offset_from_here",
+          "type": "u32"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "gridX",
+      "type": "struct",
+      "offset": 8,
+      "fields": [
+        {
+          "name": "offset_from_here",
+          "type": "u32"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "gridY",
+      "type": "struct",
+      "offset": 24,
+      "fields": [
+        {
+          "name": "offset_from_here",
+          "type": "u32"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "gridZ",
+      "type": "struct",
+      "offset": 40,
+      "fields": [
+        {
+          "name": "offset_from_here",
+          "type": "u32"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "materialEntries",
+      "type": "struct",
+      "offset": 56,
+      "fields": [
+        {
+          "name": "offset_from_here",
+          "type": "u32"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    }
+  ]
+}

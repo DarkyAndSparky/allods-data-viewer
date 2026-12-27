@@ -1,0 +1,35 @@
+{
+  "name": "Localization .loc, layout 2 (64 bit, older client, magic 0x162E0F62): header and first descriptors",
+  "doc": "loc.md",
+  "match": {
+    "inflated": true,
+    "magic": "62 0F 2E 16 00 00 00 00",
+    "priority": 25
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "magic",
+      "type": "u64"
+    },
+    {
+      "name": "words",
+      "type": "u64"
+    },
+    {
+      "name": "first_descriptors",
+      "type": "array",
+      "count": 4,
+      "fields": [
+        {
+          "name": "length",
+          "type": "u64"
+        },
+        {
+          "name": "offset",
+          "type": "u64"
+        }
+      ]
+    }
+  ]
+}

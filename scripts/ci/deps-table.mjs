@@ -4,7 +4,8 @@
 // crates, web/package-lock.json the npm packages, web/src/third-party.json the purposes.
 //
 //   node scripts/ci/deps-table.mjs           writes the "Generated" section of THIRD-PARTY.md
-//   node scripts/ci/deps-table.mjs --check   exits 1 when the file is out of date
+//   node scripts/ci/deps-table.mjs --check   exits 1 when the file is out of date, or when a direct
+//                                            dependency has no decision in docs/DEPENDENCIES.md
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,6 +61,19 @@ const markerEnd = '<!-- generated-dependencies:end -->';
 const i = current.indexOf(markerStart);
 const j = current.indexOf(markerEnd);
 const check = process.argv.includes('--check');
+
+// Every direct dependency (the Cargo workspace table, web/package.json) must have a row in
+// docs/DEPENDENCIES.md: the release dates and decisions there are checked by a person against the
+// registries, but a library that is missing from the page altogether is found here.
+const workspaceToml = readFileSync(path.join(root, 'Cargo.toml'), 'utf8');
+const wsSection = /\[workspace\.dependencies\]([\s\S]*?)(?=\n\[|$)/.exec(workspaceToml)?.[1] ?? '';
+const direct = [
+  ...[...wsSection.matchAll(/^([A-Za-z0-9_-]+)\s*=/gm)].map((m) => m[1]).filter((n) => !n.startsWith('adv-')),
+  ...Object.keys({ ...readJson('web/package.json').dependencies, ...readJson('web/package.json').devDependencies }),
+];
+const decisions = readFileSync(path.join(root, 'docs', 'DEPENDENCIES.md'), 'utf8');
+const undecided = [...new Set(direct)].filter((n) => !decisions.includes('`' + n + '`') && !decisions.includes('`' + n.replace(/^@[^/]+\//, '') + '`'));
+
 if (check) {
   if (i < 0 || j < 0) {
     console.error('deps-table: docs/THIRD-PARTY.md has no generated-dependencies markers');
@@ -67,6 +81,10 @@ if (check) {
   }
   if (current.slice(i, j + markerEnd.length) !== gen) {
     console.error('deps-table: docs/THIRD-PARTY.md is out of date; run node scripts/ci/deps-table.mjs');
+    process.exit(1);
+  }
+  if (undecided.length > 0) {
+    console.error(`deps-table: no row in docs/DEPENDENCIES.md for: ${undecided.join(', ')}`);
     process.exit(1);
   }
   console.log('deps-table: ok');

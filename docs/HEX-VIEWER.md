@@ -181,5 +181,5 @@ Since 0.1.134 the Analysis tab shows the result of `adv_core::hexlab::analyze` (
 - Every new command is documented in [CLI.md](CLI.md) and listed in the console help.
 - Tauri commands stay thin (arguments in, DTO out); the logic lives in `adv-core`/`adv-session`, where it has tests. `adv-desktop` cannot be built in the development sandbox, so each build says what was not compiled.
 - Reads stay bounded: at most 64 KiB per request to the interface; whole-file work (sums, carve, compare, template over a large file) streams or works in bounded portions.
-- The original is never written. Editing works on a copy (`Name_chg`) and never changes the size.
+- The original is never written. Editing works on a copy (`Name_chg`). A copy may replace, insert and delete bytes; every change uses the offsets of the file as the earlier ones left it (a piece table: `hexedit.rs`, `previews/hex-pieces.ts`). Unchanged bytes are streamed from the original, so a large file needs no memory.
 

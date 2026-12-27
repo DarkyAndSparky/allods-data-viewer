@@ -1,0 +1,42 @@
+{
+  "name": "Resource database pack.bin, Bits32 (inflated): version chunk and the next chunk header",
+  "doc": "bin-db.md",
+  "match": {
+    "inflated": true,
+    "priority": 15,
+    "check": {
+      "chunk0_id": [
+        0,
+        0
+      ],
+      "chunk0_size": [
+        8,
+        8
+      ]
+    }
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "chunk0_id",
+      "type": "u32"
+    },
+    {
+      "name": "chunk0_size",
+      "type": "u32"
+    },
+    {
+      "name": "version_id",
+      "type": "bytes",
+      "len": 8
+    },
+    {
+      "name": "chunk1_id",
+      "type": "u32"
+    },
+    {
+      "name": "chunk1_size",
+      "type": "u32"
+    }
+  ]
+}

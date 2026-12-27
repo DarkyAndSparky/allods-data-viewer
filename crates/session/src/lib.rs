@@ -168,6 +168,31 @@ pub fn complete_path(input: &str) -> Vec<String> {
     out
 }
 
+/// Entry names of the archive file `archive` that start with `prefix` (ASCII case-insensitive), for
+/// Tab completion of `--entry` and entry arguments. Needs a readable archive; at most 50, sorted.
+#[must_use]
+pub fn complete_entry(archive: &std::path::Path, prefix: &str) -> Vec<String> {
+    const MAX: usize = 50;
+    let Ok(file) = std::fs::File::open(archive) else {
+        return Vec::new();
+    };
+    let Ok(pak) = adv_core::PakArchive::open(BufReader::new(file), adv_core::Limits::default())
+    else {
+        return Vec::new();
+    };
+    let want = prefix.to_ascii_lowercase();
+    let mut out: Vec<String> = pak
+        .entries()
+        .iter()
+        .map(|e| e.path.as_str().to_owned())
+        .filter(|n| n.to_ascii_lowercase().starts_with(&want))
+        .take(MAX * 40)
+        .collect();
+    out.sort_by_key(|n| n.to_ascii_lowercase());
+    out.truncate(MAX);
+    out
+}
+
 /// Maximum number of bytes returned by one binary-window request.
 pub const MAX_BINARY_WINDOW: usize = 64 * 1024;
 /// Maximum number of bytes in a binary search pattern.

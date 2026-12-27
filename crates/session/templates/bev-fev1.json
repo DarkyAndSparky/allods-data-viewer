@@ -1,0 +1,47 @@
+{
+  "name": "FMOD event project of client 1.1 (.bev, FEV1): header",
+  "doc": "fev1.md",
+  "match": {
+    "inflated": true,
+    "magic": "46 45 56 31",
+    "offset": 4,
+    "priority": 20
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "rest_length",
+      "type": "u32"
+    },
+    {
+      "name": "magic",
+      "type": "string",
+      "len": 4
+    },
+    {
+      "name": "version",
+      "type": "u32"
+    },
+    {
+      "name": "word_32",
+      "type": "u32"
+    },
+    {
+      "name": "word_40",
+      "type": "u32"
+    },
+    {
+      "name": "project_name_length",
+      "type": "u32"
+    },
+    {
+      "name": "project_name",
+      "type": "string",
+      "len": "project_name_length"
+    },
+    {
+      "name": "wave_bank_count",
+      "type": "u32"
+    }
+  ]
+}

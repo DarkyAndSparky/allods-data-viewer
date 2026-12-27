@@ -16,7 +16,7 @@ export const en = {
   errLogEmpty: "No errors in this run.",
   toolsSectionDiagnostics: "Diagnostics",
   toolsSectionPlanned: "Planned",
-  toolsPlannedNote: "Not wired yet; each row names the adv command it will wrap.",
+  toolsPlannedNote: "No button yet. Each row works today in the console (Diagnostics, above): type the command shown, or '<command> ?' to see what it takes.",
   toolPlannedChip: "planned",
   zenOn: "Viewer only: hide the controls under the view",
   zenOff: "Show the controls again",

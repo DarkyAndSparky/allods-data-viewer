@@ -1,0 +1,72 @@
+{
+  "name": "CommonMaterialParams record (84 bytes, 7.0 pack, data-block relative)",
+  "doc": "common-material.md",
+  "endian": "little",
+  "fields": [
+    {
+      "name": "head",
+      "type": "bytes",
+      "len": 24
+    },
+    {
+      "name": "bumpTexture",
+      "type": "u32"
+    },
+    {
+      "name": "color",
+      "type": "i32"
+    },
+    {
+      "name": "contourColorModifier",
+      "type": "i32"
+    },
+    {
+      "name": "effectMaskTexture",
+      "type": "u32"
+    },
+    {
+      "name": "envReflectionTexture",
+      "type": "u32"
+    },
+    {
+      "name": "envSpecularTexture",
+      "type": "u32"
+    },
+    {
+      "name": "shininess",
+      "type": "f32"
+    },
+    {
+      "name": "specularColorModifier",
+      "type": "i32"
+    },
+    {
+      "name": "specularIntensity",
+      "type": "f32"
+    },
+    {
+      "name": "bumpDisabled",
+      "type": "u8"
+    },
+    {
+      "name": "selfillum",
+      "type": "u8"
+    },
+    {
+      "name": "useEnvContourColorFactor",
+      "type": "u8"
+    },
+    {
+      "name": "useEnvSpecularColorFactor",
+      "type": "u8"
+    },
+    {
+      "name": "useMaskColor",
+      "type": "u8"
+    },
+    {
+      "name": "vertexBakedLight",
+      "type": "u8"
+    }
+  ]
+}

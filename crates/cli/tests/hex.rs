@@ -402,6 +402,36 @@ fn a_window_over_the_size_limit_is_refused_and_a_short_window_is_fine() {
 }
 
 #[test]
+fn patch_inserts_and_deletes_bytes_in_a_copy() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let src = dir.path().join("g.bin");
+    std::fs::write(&src, [1u8, 2, 3, 4, 5, 6]).expect("write");
+    let s = src.to_str().expect("utf8");
+    let out = ok(&[
+        "hex", "patch", s, "--delete", "0:2", "--insert", "2=AABB", "--set", "0=FF",
+    ]);
+    assert!(
+        out.contains("6 byte(s)") && out.contains("3 edit(s)"),
+        "{out}"
+    );
+    // delete 1 2 -> 3 4 5 6; insert before offset 2 -> 3 4 AA BB 5 6; set offset 0 -> FF 4 AA BB 5 6
+    assert_eq!(
+        std::fs::read(dir.path().join("g_chg.bin")).expect("copy"),
+        [0xFF, 4, 0xAA, 0xBB, 5, 6]
+    );
+    assert_eq!(std::fs::read(&src).expect("orig"), [1u8, 2, 3, 4, 5, 6]);
+    assert!(
+        adv(&["hex", "patch", s, "-o", "n.bin"]).0.is_err(),
+        "no operation"
+    );
+    assert!(
+        adv(&["hex", "patch", s, "--delete", "5:9", "-o", "n.bin"])
+            .0
+            .is_err()
+    );
+}
+
+#[test]
 fn patch_writes_a_changed_copy_and_never_the_original() {
     let dir = tempfile::tempdir().expect("tmp");
     let src = dir.path().join("m.bin");

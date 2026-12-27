@@ -140,6 +140,28 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
     const m = /^(.*?)(\S*)$/.exec(typed);
     const head = m?.[1] ?? "";
     const tok = (m?.[2] ?? "").replace(/^["']/, "");
+    // after --entry (also --entry-a, --entry-b): the names inside the archive named earlier in the line
+    const before = splitArgs(head);
+    const wantsEntry = /^--entry(-[ab])?$/.test(before[before.length - 1] ?? "");
+    const archive = [...before].reverse().find((w) => /\.(pak|zip)$/i.test(w));
+    if (wantsEntry && archive !== undefined) {
+      let names: string[] = [];
+      try {
+        names = await api.completeEntry(isRelativePath(archive) && cwd !== "" ? resolveDir(cwd, archive) : archive, tok);
+      } catch {
+        return;
+      }
+      if (names.length === 0 || input.value !== typed) return;
+      const quote = (x: string): string => (/\s/.test(x) ? `"${x}"` : x);
+      if (names.length === 1) input.value = `${head}${quote(names[0] ?? "")} `;
+      else {
+        let p = names[0] ?? "";
+        for (const f of names) while (!f.toLowerCase().startsWith(p.toLowerCase())) p = p.slice(0, -1);
+        input.value = `${head}${quote(p)}`.replace(/"$/, "");
+        append(line("muted", names.join("   ")));
+      }
+      return;
+    }
     if (tok === "" && !/^\s*(adv\s+)?cd\s*$/.test(head)) return;
     const full = tok !== "" && !isRelativePath(tok) ? tok : cwd === "" ? tok : resolveDir(cwd, tok === "" ? "." : tok) + (/[\\/]$/.test(tok) || tok === "" ? (cwd.includes("\\") ? "\\" : "/") : "");
     let found: string[] = [];

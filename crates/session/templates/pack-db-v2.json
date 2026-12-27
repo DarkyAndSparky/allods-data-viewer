@@ -1,0 +1,37 @@
+{
+  "name": "Resource database pack.bin, V2 (inflated, clients 15.0-18.0): version buffer and the first chunk header",
+  "doc": "bin-db.md",
+  "match": {
+    "inflated": true,
+    "priority": 15,
+    "check": {
+      "revision": [
+        1139,
+        1148
+      ]
+    }
+  },
+  "endian": "little",
+  "fields": [
+    {
+      "name": "word_0",
+      "type": "u32"
+    },
+    {
+      "name": "revision",
+      "type": "u32"
+    },
+    {
+      "name": "word_2",
+      "type": "u32"
+    },
+    {
+      "name": "chunk_id",
+      "type": "u32"
+    },
+    {
+      "name": "chunk_size",
+      "type": "u64"
+    }
+  ]
+}
