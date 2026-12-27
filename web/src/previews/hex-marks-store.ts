@@ -6,7 +6,11 @@ export interface Mark {
   length: number;
   label: string;
   comment: string;
+  /** Palette index 0-7 (see `MARK_COLOURS`). */
+  colour: number;
 }
+
+export const MARK_COLOURS = 8;
 
 const KEY = "hex.marks";
 export const MAX_MARKS = 500;
@@ -18,7 +22,7 @@ type Book = Record<string, Mark[]>;
 const clean = (raw: unknown): Mark | null => {
   if (typeof raw !== "object" || raw === null) return null;
   const m = raw as Record<string, unknown>;
-  const { offset, length, label, comment } = m;
+  const { offset, length, label, comment, colour } = m;
   if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) return null;
   if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 1) return null;
   return {
@@ -26,6 +30,7 @@ const clean = (raw: unknown): Mark | null => {
     length,
     label: (typeof label === "string" ? label : "").slice(0, MAX_LABEL),
     comment: (typeof comment === "string" ? comment : "").slice(0, MAX_COMMENT),
+    colour: typeof colour === "number" && Number.isInteger(colour) && colour >= 0 && colour < MARK_COLOURS ? colour : 0,
   };
 };
 
@@ -52,22 +57,28 @@ function readBook(): Book {
   }
 }
 
-/** The marks of one resource (by its path in the viewer). */
-export function loadMarks(path: string): Mark[] {
-  return readBook()[path] ?? [];
+/** The book key of a resource: its path and its size, so a replaced file does not show old marks. */
+const keyOf = (path: string, size: number): string => (size > 0 ? `${path}#${size}` : path);
+
+/** The marks of one resource. Marks stored before sizes were kept (under the bare path) are taken over. */
+export function loadMarks(path: string, size = 0): Mark[] {
+  const book = readBook();
+  return book[keyOf(path, size)] ?? (size > 0 ? book[path] : undefined) ?? [];
 }
 
-/** Replaces the marks of one resource. */
-export function storeMarks(path: string, marks: Mark[]): void {
+/** Replaces the marks of one resource; the old bare-path entry is dropped once the sized one exists. */
+export function storeMarks(path: string, marks: Mark[], size = 0): void {
   const book = readBook();
-  if (marks.length === 0) delete book[path];
-  else book[path] = cleanMarks(marks);
+  const key = keyOf(path, size);
+  if (key !== path) delete book[path];
+  if (marks.length === 0) delete book[key];
+  else book[key] = cleanMarks(marks);
   save(KEY, JSON.stringify(book));
 }
 
 /** The JSON text a person can keep or share: the path and the marks. */
-export function exportMarks(path: string, marks: Mark[]): string {
-  return JSON.stringify({ format: "adv-hex-marks", version: 1, path, marks }, null, 2);
+export function exportMarks(path: string, marks: Mark[], size = 0): string {
+  return JSON.stringify({ format: "adv-hex-marks", version: 2, path, size, marks }, null, 2);
 }
 
 /** Marks from exported JSON text; `null` when the text is not an export of this viewer. */

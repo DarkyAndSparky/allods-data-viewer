@@ -7,6 +7,13 @@ const OVERSCAN = 6;
 const GROUP = 8;
 
 /** The selected byte range of the page (both ends included, in page indexes). */
+/** A drawn byte range; `colour` is 0-7 for the palette of marks and template fields, 8 for edits. */
+export interface HexRange {
+  offset: number;
+  length: number;
+  colour?: number;
+}
+
 export interface Range {
   from: number;
   to: number;
@@ -23,7 +30,7 @@ export interface HexGrid {
   /** Selects bytes (page indexes) and scrolls them into view. */
   select(from: number, to: number): void;
   /** Draws saved marks (absolute offsets) behind the bytes; they stay while pages change. */
-  setRanges(ranges: { offset: number; length: number }[]): void;
+  setRanges(ranges: HexRange[]): void;
   /** Marks a search match that starts at the selection. */
   mark(length: number): void;
   /** The current selection, if any. */
@@ -49,7 +56,7 @@ export function makeGrid(label: string): HexGrid {
   let anchor = 0;
   let focus = 0;
   let matchLen = 0;
-  let ranges: { offset: number; length: number }[] = [];
+  let ranges: HexRange[] = [];
   let dragging = false;
   let selectListener: (r: Range | null) => void = () => undefined;
   let pageListener: (s: -1 | 1) => void = () => undefined;
@@ -86,8 +93,8 @@ export function makeGrid(label: string): HexGrid {
       for (let i = r * width; i < Math.min(bytes.length, (r + 1) * width); i++) {
         const v = bytes[i] ?? 0;
         const abs = base + i;
-        const marked = ranges.some((m) => abs >= m.offset && abs < m.offset + Math.max(1, m.length));
-        const state = `${marked ? " mk" : ""}${sel && i >= sel.from && i <= sel.to ? " sel" : ""}${matchLen > 0 && sel && i >= sel.from && i < sel.from + matchLen ? " hit" : ""}`;
+        const hit = ranges.find((m) => abs >= m.offset && abs < m.offset + Math.max(1, m.length));
+        const state = `${hit ? ` mk mc${hit.colour ?? 0}` : ""}${sel && i >= sel.from && i <= sel.to ? " sel" : ""}${matchLen > 0 && sel && i >= sel.from && i < sel.from + matchLen ? " hit" : ""}`;
         const cls = `c-${classOf(v)}${state}`;
         const b = h("span", { class: `hx-b ${cls}${i % width % GROUP === 0 && i % width > 0 ? " g" : ""}`, text: formatHexByte(v), attrs: { "data-i": String(i) } });
         hex.append(b);

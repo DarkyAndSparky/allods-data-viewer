@@ -59,3 +59,14 @@ describe("Tab completion", () => {
     expect(completeLine("cd C:", places).options.length).toBe(2);
   });
 });
+
+describe("shell words", () => {
+  it("maps Linux and Windows names to adv fs", async () => {
+    const { shellArgs } = await import("./console-help");
+    expect(shellArgs(["dir"], "C:\\g")).toEqual(["fs", "ls", "C:\\g"]);
+    expect(shellArgs(["ls", "-l", "x"], "")).toEqual(["fs", "ls", "x"]);
+    expect(shellArgs(["copy", "a", "b", "/y"], "")).toEqual(["fs", "cp", "a", "b", "--overwrite"]);
+    expect(shellArgs(["ren", "a", "b"], "")).toEqual(["fs", "mv", "a", "b"]);
+    expect(shellArgs(["doctor"], "")).toBeUndefined();
+  });
+});

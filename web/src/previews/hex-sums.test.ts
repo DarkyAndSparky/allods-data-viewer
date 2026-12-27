@@ -69,13 +69,23 @@ describe("marks", () => {
   });
 
   it("keeps the marks of each file apart and survives an export and import", () => {
-    storeMarks("a.bin", [{ offset: 0, length: 4, label: "magic", comment: "header" }]);
-    storeMarks("b.bin", [{ offset: 8, length: 2, label: "x", comment: "" }]);
+    storeMarks("a.bin", [{ offset: 0, length: 4, label: "magic", comment: "header", colour: 2 }]);
+    storeMarks("b.bin", [{ offset: 8, length: 2, label: "x", comment: "", colour: 0 }]);
     expect(loadMarks("a.bin")).toHaveLength(1);
     expect(loadMarks("b.bin")[0]?.offset).toBe(8);
     expect(importMarks(exportMarks("a.bin", loadMarks("a.bin")))).toEqual(loadMarks("a.bin"));
     storeMarks("a.bin", []);
     expect(loadMarks("a.bin")).toEqual([]);
+  });
+
+  it("keys marks by path and size, takes over old bare-path marks and drops bad colours", () => {
+    storeMarks("c.bin", [{ offset: 1, length: 1, label: "old", comment: "", colour: 0 }]);
+    expect(loadMarks("c.bin", 100)).toHaveLength(1); // stored before sizes were kept
+    storeMarks("c.bin", [{ offset: 2, length: 2, label: "new", comment: "", colour: 5 }], 100);
+    expect(loadMarks("c.bin", 100)[0]?.colour).toBe(5);
+    expect(loadMarks("c.bin", 200)).toEqual([]); // a replaced file of another size: no stale marks
+    expect(loadMarks("c.bin")).toEqual([]); // the bare entry was dropped
+    expect(cleanMarks([{ offset: 0, length: 1, colour: 99 }])[0]?.colour).toBe(0);
   });
 
   it("refuses text that is not an export of the viewer", () => {

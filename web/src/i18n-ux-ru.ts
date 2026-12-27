@@ -4,6 +4,7 @@ export const uxRu = {
   keyNextFile: "Следующий файл в папке",
   keyZoomIn: "Интерфейс крупнее",
   keyZoomOut: "Интерфейс мельче",
+  keySettings: "Открыть настройки",
   keyZoomReset: "Интерфейс обычного размера",
   settingsKeys: "Горячие клавиши",
   settingsKeysHint: "Нажмите «Задать», затем новые клавиши. Esc — отмена. До трёх клавиш на действие; стрелки, Esc, F11 и Alt+стрелки не меняются.",

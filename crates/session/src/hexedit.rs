@@ -174,7 +174,134 @@ pub fn write_copy(
     })
 }
 
+/// Writes `len` bytes of the original from `offset` to `dest` (cutting a piece out). Same rules as
+/// [`write_copy`]: a temporary name, a rename, never the original, nothing existing unless `overwrite`.
+///
+/// # Errors
+///
+/// Fails when the range is empty or past the end, the destination is the original or exists, or on I/O.
+pub fn write_slice(
+    source: CopySource<'_>,
+    offset: u64,
+    len: u64,
+    dest: &Path,
+    overwrite: bool,
+) -> Result<u64, String> {
+    use std::io::Read;
+    let fail = |e: std::io::Error| format!("{}: {e}", dest.display());
+    let size = match source {
+        CopySource::File(p) => std::fs::metadata(p)
+            .map_err(|e| format!("{}: {e}", p.display()))?
+            .len(),
+        CopySource::Bytes(b) => b.len() as u64,
+    };
+    if len == 0 || offset.checked_add(len).is_none_or(|end| end > size) {
+        return Err(format!(
+            "the range 0x{offset:X} +{len} is empty or past the end of the {size}-byte resource"
+        ));
+    }
+    if let CopySource::File(p) = source
+        && same_file(p, dest)
+    {
+        return Err("the destination is the original file; a piece never replaces it".to_owned());
+    }
+    if dest.exists() && !overwrite {
+        return Err(format!(
+            "{} already exists; choose another name",
+            dest.display()
+        ));
+    }
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or("the destination has no file name")?;
+    let tmp: PathBuf = dest.with_file_name(format!(".{name}.adv-tmp"));
+    let result = (|| -> Result<(), String> {
+        let mut out = File::create(&tmp).map_err(fail)?;
+        match source {
+            CopySource::File(p) => {
+                let mut f = File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                f.seek(SeekFrom::Start(offset)).map_err(fail)?;
+                std::io::copy(&mut f.take(len), &mut out).map_err(fail)?;
+            }
+            CopySource::Bytes(b) => {
+                let start = usize::try_from(offset).map_err(|e| e.to_string())?;
+                let end = usize::try_from(offset + len).map_err(|e| e.to_string())?;
+                out.write_all(&b[start..end]).map_err(fail)?;
+            }
+        }
+        out.flush().map_err(fail)?;
+        drop(out);
+        std::fs::rename(&tmp, dest).map_err(fail)
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(len)
+}
+
+/// How much of the start of a resource [`Session::hex_carve`] looks at.
+pub const CARVE_SCAN_BYTES: usize = 16 * 1024 * 1024;
+
 impl Session {
+    /// Finds files embedded in the first [`CARVE_SCAN_BYTES`] of a resource by their signatures
+    /// (see [`adv_core::hexsearch::carve`]).
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Session::read`] for an entry; a directory is refused.
+    pub fn hex_carve(
+        &self,
+        vpath: &str,
+        max_len: usize,
+        limit: usize,
+    ) -> Result<Vec<adv_core::hexsearch::Carved>, SessionError> {
+        let data = match self.resolve(vpath)? {
+            Target::Fs(path) if path.is_file() => {
+                use std::io::Read;
+                let mut buf = Vec::new();
+                File::open(&path)
+                    .and_then(|f| f.take(CARVE_SCAN_BYTES as u64).read_to_end(&mut buf))
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                buf
+            }
+            Target::Fs(_) => return Err(SessionError::WrongKind(vpath.to_string())),
+            Target::Pak { .. } => {
+                let mut d = self.read(vpath)?;
+                d.truncate(CARVE_SCAN_BYTES);
+                d
+            }
+        };
+        Ok(adv_core::hexsearch::carve(&data, max_len, limit))
+    }
+
+    /// Writes a byte range of a resource to `dest` (see [`write_slice`]).
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Session::save_copy`].
+    pub fn save_range(
+        &self,
+        vpath: &str,
+        offset: u64,
+        len: u64,
+        dest: &Path,
+        overwrite: bool,
+    ) -> Result<u64, SessionError> {
+        let failed = SessionError::Failed;
+        match self.resolve(vpath)? {
+            Target::Fs(path) if path.is_file() => {
+                write_slice(CopySource::File(&path), offset, len, dest, overwrite).map_err(failed)
+            }
+            Target::Fs(_) => Err(SessionError::WrongKind(vpath.to_string())),
+            Target::Pak { .. } => {
+                let data = self.read(vpath)?;
+                write_slice(CopySource::Bytes(&data), offset, len, dest, overwrite).map_err(failed)
+            }
+        }
+    }
+
     /// Saves a copy of a resource with `edits` applied to `dest` (see [`write_copy`]). A loose file is
     /// copied as it is; an archive entry is decoded first, so the copy is a plain file.
     ///
@@ -304,5 +431,35 @@ mod tests {
             .is_err()
         );
         assert!(!d3.exists());
+    }
+    #[test]
+    fn a_piece_is_cut_out_of_the_original() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let src = dir.path().join("p.bin");
+        std::fs::write(&src, [0u8, 1, 2, 3, 4, 5]).expect("write");
+        let out = dir.path().join("piece.bin");
+        assert_eq!(
+            write_slice(CopySource::File(&src), 2, 3, &out, false),
+            Ok(3)
+        );
+        assert_eq!(std::fs::read(&out).expect("read"), [2, 3, 4]);
+        assert!(write_slice(CopySource::File(&src), 4, 3, &out, true).is_err());
+        assert!(write_slice(CopySource::File(&src), 0, 0, &out, true).is_err());
+        assert!(
+            write_slice(CopySource::File(&src), 0, 1, &out, false).is_err(),
+            "exists"
+        );
+        assert!(
+            write_slice(CopySource::File(&src), 0, 1, &src, true)
+                .unwrap_err()
+                .contains("original")
+        );
+        assert_eq!(std::fs::read(&src).expect("orig"), [0, 1, 2, 3, 4, 5]);
+        let b = dir.path().join("b.bin");
+        assert_eq!(
+            write_slice(CopySource::Bytes(&[9, 8, 7]), 1, 2, &b, false),
+            Ok(2)
+        );
+        assert_eq!(std::fs::read(&b).expect("read"), [8, 7]);
     }
 }

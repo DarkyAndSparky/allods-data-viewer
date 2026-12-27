@@ -1,5 +1,6 @@
 import { toAppError, type Api, type HexField, type HexTemplateInfo } from "../api";
 import { h } from "../dom";
+import type { HexRange } from "./hex-grid";
 import type { Key } from "../i18n";
 import { save, saved } from "../state";
 import { formatOffset } from "./hex-core";
@@ -11,15 +12,16 @@ export interface MapEnv {
   tr: (key: Key) => string;
   jump(offset: number, length: number): void;
   /** Called with the byte ranges of the fields found (empty when cleared), to draw them in the grid. */
-  changed(ranges: { offset: number; length: number }[]): void;
+  changed(ranges: HexRange[]): void;
 }
 
 const PAGE = 100;
 const KEY = (path: string): string => `hex.template:${path}`;
 
 /** The byte ranges a field list covers (records and array headers have no bytes of their own). */
-export function fieldRanges(fields: HexField[]): { offset: number; length: number }[] {
-  return fields.filter((f) => f.len > 0).slice(0, 2000).map((f) => ({ offset: f.offset, length: f.len }));
+export function fieldRanges(fields: HexField[]): HexRange[] {
+  // neighbouring fields get different colours of the palette of 8
+  return fields.filter((f) => f.len > 0).slice(0, 2000).map((f, i) => ({ offset: f.offset, length: f.len, colour: i % 8 }));
 }
 
 /** Lays a JSON template over the start of the file (in Rust) and lists the named fields. */
@@ -78,6 +80,8 @@ export function mapPanel(env: MapEnv): HTMLElement {
   let ticket = 0;
 
   const render = (): void => {
+    // the same colours the grid draws (see fieldRanges)
+    const colours = new Map(fields.filter((f) => f.len > 0).slice(0, 2000).map((f, i) => [f, i % 8] as const));
     const rows = fields.slice(0, shown).map((f) => {
       const b = h("button", {
         class: "btn hx-mark-text",
@@ -85,6 +89,8 @@ export function mapPanel(env: MapEnv): HTMLElement {
         attrs: { type: "button", title: `${f.type_name} ${f.path}` },
       });
       b.addEventListener("click", () => env.jump(f.offset, Math.max(1, f.len)));
+      const c = colours.get(f);
+      if (c !== undefined) b.classList.add(`hx-mark-c${c}`);
       return b;
     });
     if (fields.length > shown) {

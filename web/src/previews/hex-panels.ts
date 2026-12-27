@@ -1,5 +1,6 @@
 import { toAppError, type Api, type HexAnalysis } from "../api";
 import { h } from "../dom";
+import { carvePanel } from "./hex-carve";
 import type { Key } from "../i18n";
 import {
   copyText,
@@ -23,6 +24,7 @@ export interface PanelEnv {
   tr: Tr;
   /** Shows the page that holds `offset` and selects `length` bytes from it. */
   jump(offset: number, length: number): void;
+  saveTo?: (defaultName: string) => Promise<string | null>;
 }
 
 const PAGE_HITS = 100;
@@ -235,6 +237,7 @@ export function analysisPanel(env: PanelEnv): { el: HTMLElement; load(): void } 
       list("hexExtractedStrings", a.strings.map((s) => [`${hexOf(s.offset)}  ${s.encoding}  ${s.text}`, s.offset]), "hexNoStrings"),
       list("hexStructure", a.structure.map((m) => [`${hexOf(m.offset)}  +${m.len.toLocaleString()}  ${m.label}`, m.offset]), "hexNoStructure"),
       list("hexEmbeddedMarkers", a.markers.map((m) => [`${hexOf(m.offset)}  ${m.name}`, m.offset]), "hexNoMarkers"),
+      carvePanel(env),
       h("section", {}, h("h4", { text: tr("hexHeaderWords") }), h("div", { class: "hx-words" }, ...a.header_words.map((w) => h("div", { text: `${hexOf(w.offset)}  ${w.hex}  LE ${w.u32_le.toLocaleString()}  BE ${w.u32_be.toLocaleString()}  ${w.ascii}` })))),
       h("section", {}, h("h4", { text: tr("hexCommonBytes") }), h("p", { class: "hx-words", text: a.common.map(([byte, count]) => `${formatHexByte(byte)}: ${count}`).join(" · ") })),
     );

@@ -16,9 +16,11 @@ use adv_core::xdb::TextureDesc;
 use adv_core::{Entry, Layer, Limits, PakArchive};
 use clap::{Parser, Subcommand};
 
+mod fs;
 mod hex;
 mod hex_carve;
 mod manifest;
+pub use fs::FsCommand;
 pub use hex::HexCommand;
 pub use manifest::ManifestCommand;
 use std::fs::File;
@@ -129,6 +131,11 @@ pub enum Command {
         /// Also compare the folder with a checksum manifest (`adv manifest create`); reads every file.
         #[arg(long)]
         manifest: Option<PathBuf>,
+    },
+    /// Folder commands of a shell (list, mkdir, move/rename, copy); never deletes.
+    Fs {
+        #[command(subcommand)]
+        command: FsCommand,
     },
     /// Checksum manifests: list a folder with SHA-256 and check it later against that list.
     Manifest {
@@ -2978,6 +2985,7 @@ missing samples:",
             Ok(u8::from(bad > 0))
         }
         Command::Hex { command } => hex::run_hex(command, out),
+        Command::Fs { command } => fs::run_fs(command, out),
         Command::Manifest { command } => manifest::run_manifest(command, out),
         Command::Loc {
             command:

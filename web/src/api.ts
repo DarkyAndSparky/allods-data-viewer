@@ -172,6 +172,15 @@ export interface HexDiffResult {
   b_size: number;
 }
 
+/** A file found inside a resource by its signature. */
+export interface CarvedFile {
+  offset: number;
+  len: number;
+  name: string;
+  ext: string;
+  exact: boolean;
+}
+
 export interface LocItem {
   id: number;
   key: string | null;
@@ -391,6 +400,8 @@ export function makeApi(invoke: Invoke) {
     hexSums: (path: string, offset?: number, length?: number) =>
       invoke<HexSums>("hex_sums", { path, offset: offset ?? null, length: length ?? null }),
     hexTemplates: () => invoke<HexTemplateInfo[]>("hex_templates"),
+    hexCarve: (path: string) => invoke<CarvedFile[]>("hex_carve", { path }),
+    hexSaveRange: (path: string, offset: number, length: number, dest: string) => invoke<number>("hex_save_range", { path, offset, length, dest }),
     hexSaveCopy: (path: string, edits: [number, number[]][], dest: string) =>
       invoke<{ bytes: number; edits: number }>("hex_save_copy", { path, edits, dest }),
     hexTemplateSuggest: (path: string) => invoke<HexSuggestion[]>("hex_template_suggest", { path }),

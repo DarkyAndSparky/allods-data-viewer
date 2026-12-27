@@ -13,8 +13,8 @@ describe("data map", () => {
 
   it("draws only fields that own bytes", () => {
     expect(fieldRanges([field("rec", 0, 0), field("a", 0, 4), field("b", 4, 2)])).toEqual([
-      { offset: 0, length: 4 },
-      { offset: 4, length: 2 },
+      { offset: 0, length: 4, colour: 0 },
+      { offset: 4, length: 2, colour: 1 },
     ]);
   });
 
@@ -33,7 +33,7 @@ describe("data map", () => {
     apply?.click();
     await vi.waitFor(() => expect(el.querySelectorAll(".hx-mark-text").length).toBe(2));
     expect(hexTemplate).toHaveBeenCalledWith("a.bin", EXAMPLE_TEMPLATE);
-    expect(changed).toHaveBeenLastCalledWith([{ offset: 0, length: 4 }, { offset: 4, length: 2 }]);
+    expect(changed).toHaveBeenLastCalledWith([{ offset: 0, length: 4, colour: 0 }, { offset: 4, length: 2, colour: 1 }]);
     expect(el.textContent).toContain("needs more");
     el.querySelectorAll<HTMLButtonElement>(".hx-mark-text")[1]?.click();
     expect(jump).toHaveBeenCalledWith(4, 2);

@@ -5,6 +5,15 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.144
+
+- Console (0.1.143 test report): the shell words `ls` / `dir`, `cd`, `pwd`, `mkdir` / `md`, `mv` / `move` / `ren` / `rename`, `cp` / `copy` work on Windows and Linux (`/y`, `-f` = `--overwrite`; bare names are taken from the `cd` folder). They run the new `adv fs ls|mkdir|mv|cp` (never deletes, never replaces without `--overwrite`; documented in `docs/CLI.md`); `ls ?`, Tab and the hint line explain them.
+- Keys (0.1.143 test report): the help row is named "Keyboard shortcuts (this window)" (F1, ?); new remappable action "Open the settings" (default Ctrl+,).
+- HEX marks: eight colours per mark; marks are stored by path **and size** (`path#size`; an older entry saved by path alone is still read) and exported as version 2.
+- HEX Map: every template field has its own colour in the grid and in the field list.
+- HEX Analysis: "Find embedded files" lists files found by signature (`Session::hex_carve`, first 16 MiB, commands `hex_carve`) with jump and "Save piece..." (`hex_save_range`, new file only through the save dialog, never over the original; `write_slice`).
+- Not yet: insert/delete in the editor, templates for the other format pages (`docs/BACKLOG.md` D).
+
 ## 0.1.143
 
 - Docs: the HEX mini-sprint is finished and `docs/SPRINT-HEX.md` is removed. Its leftovers (mark colours and size keys, field colours, more templates, a carve button in the Analysis tab, insert and delete in the editor) moved to `docs/BACKLOG.md`, section D; its rules (the interface never computes what `hexlab` computes, every command in `CLI.md` and the console help, bounded reads, thin Tauri commands) moved to `docs/HEX-VIEWER.md`.

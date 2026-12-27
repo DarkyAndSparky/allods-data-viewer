@@ -4,6 +4,7 @@ export const uxEn = {
   keyNextFile: "Next file in the folder",
   keyZoomIn: "Interface bigger",
   keyZoomOut: "Interface smaller",
+  keySettings: "Open the settings",
   keyZoomReset: "Interface normal size",
   settingsKeys: "Keyboard shortcuts",
   settingsKeysHint: "Press Set, then the new keys. Esc cancels. Up to three keys per action; arrows, Esc, F11 and Alt+arrows stay as they are.",

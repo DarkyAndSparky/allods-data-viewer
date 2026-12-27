@@ -199,6 +199,22 @@ Writes the window to a new file: cuts a byte range out of a file or a pak entry.
 Compares two inputs byte by byte and lists the runs that differ (offset, length, the first eight bytes of each side); a difference in length is a
 final run. `--limit` (100) stops early and says so. **Exit:** 0 when equal, 1 when they differ.
 
+## Folders
+
+The console of the desktop app also understands the basic shell words, on Windows and Linux alike: `ls` / `dir`, `cd`, `pwd`, `mkdir` / `md`, `mv` / `move` / `ren` / `rename`, `cp` / `copy`. They run the `adv fs` commands below; relative names are taken from the folder set with `cd`. Nothing is ever deleted, and nothing existing is replaced without `--overwrite` (`/y` and `-f` in the console mean the same). `ls ?` explains a word.
+
+### `adv fs ls [DIR]`
+Lists a folder: sub-folders first (`<DIR>`, name ends with `/`), then files with their size in bytes, and a count line. **Exit:** 0; 1 on an error.
+
+### `adv fs mkdir <DIR>`
+Creates the folder and the missing folders above it; an existing folder is fine. **Exit:** 0; 1 on an error.
+
+### `adv fs mv <FROM> <TO> [--overwrite]`
+Moves or renames a file or folder. When `TO` is an existing folder the item goes inside it under its own name. An existing target file is replaced only with `--overwrite`; a folder is never replaced. Across drives it copies first and removes the source only after the copy succeeded. **Exit:** 0; 1 on an error.
+
+### `adv fs cp <FROM> <TO> [--overwrite]`
+Copies a file, or a folder with everything in it (not into itself). Existing files are replaced only with `--overwrite`. **Exit:** 0; 1 on an error.
+
 ## Checksum manifests
 
 ### `adv manifest create <DIR> -o <FILE> [--overwrite]`

@@ -4,7 +4,7 @@ import type { Key } from "./i18n";
 import { copyText } from "./shortcuts";
 import { save, saved } from "./state";
 
-import { ADV_COMMANDS, completeLine, helpFor } from "./console-help";
+import { ADV_COMMANDS, completeLine, helpFor, shellArgs } from "./console-help";
 import { recentPaths } from "./shortcuts";
 
 export { ADV_COMMANDS };
@@ -185,7 +185,10 @@ export function consolePanel(api: Api | null, tr: (key: Key) => string): HTMLEle
       abandon = () => done(null);
     });
     try {
-      const args = splitArgs(cmd.replace(/^adv\s+/, "")).map((a) => (cwd !== "" && isRelativePath(a) ? resolveDir(cwd, a) : a));
+      const typed = splitArgs(cmd.replace(/^adv\s+/, ""));
+      const shell = shellArgs(typed, cwd);
+      // a shell word takes bare names ("copy a.txt b.txt") from the current folder too
+      const args = (shell ?? typed).map((a, i) => (cwd !== "" && (isRelativePath(a) || (shell !== undefined && i >= 2 && !a.startsWith("-") && !/^([A-Za-z]:|[\\/])/.test(a))) ? resolveDir(cwd, a) : a));
       const r = await Promise.race([api.cliConsole(args), stopped]);
       pending.remove();
       if (r === null) return void append(line("muted", tr("consoleStopped")));

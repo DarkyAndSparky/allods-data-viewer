@@ -1199,6 +1199,66 @@ async fn hex_save_copy(
     .await
 }
 
+/// A file found inside a resource by its signature.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct CarvedDto {
+    pub offset: u64,
+    pub len: u64,
+    pub name: String,
+    pub ext: String,
+    /// True when the length comes from the format itself.
+    pub exact: bool,
+}
+
+/// Files embedded in a resource, by signature (`adv hex carve`).
+#[tauri::command]
+async fn hex_carve(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Vec<CarvedDto>, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        Ok(s.hex_carve(&path, 64 * 1024 * 1024, 200)
+            .map_err(AppError::from)?
+            .into_iter()
+            .map(|c| CarvedDto {
+                offset: c.offset as u64,
+                len: c.len as u64,
+                name: c.name.to_owned(),
+                ext: c.ext.to_owned(),
+                exact: c.exact,
+            })
+            .collect())
+    })
+    .await
+}
+
+/// Writes a byte range of a resource to a new file chosen in the save dialog.
+#[tauri::command]
+async fn hex_save_range(
+    state: State<'_, AppState>,
+    path: String,
+    offset: u64,
+    length: u64,
+    dest: String,
+    side: Option<String>,
+) -> Result<u64, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let target = PathBuf::from(&dest);
+        if !target.is_absolute() {
+            return Err(AppError {
+                code: "bad_path",
+                detail: format!("{dest}: the destination must be an absolute path"),
+            });
+        }
+        s.save_range(&path, offset, length, &target, true)
+            .map_err(AppError::from)
+    })
+    .await
+}
+
 /// One page of the differing byte runs of a resource on two clients.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct HexDiffDto {
@@ -1918,6 +1978,8 @@ pub fn run() {
             search_regex,
             hex_diff,
             hex_save_copy,
+            hex_carve,
+            hex_save_range,
             hex_analysis,
             hex_sums,
             hex_template,

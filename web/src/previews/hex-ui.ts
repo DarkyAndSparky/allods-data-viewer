@@ -9,7 +9,7 @@ import { bitmapPanel } from "./hex-bitmap";
 import { editPanel } from "./hex-edit";
 import { sumsPanel } from "./hex-sums";
 import { copyText, formatOffset, parseHexOffset, type CopyFormat } from "./hex-core";
-import { makeGrid, type Range } from "./hex-grid";
+import { makeGrid, type HexRange, type Range } from "./hex-grid";
 
 const PAGE_SIZES = [4096, 16384, 65536];
 const WIDTHS = [8, 16, 24, 32];
@@ -121,15 +121,15 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
 
   const inspector = inspectorPanel(tr);
   const search = searchPanel({ path, api, tr, jump });
-  const analysis = analysisPanel({ path, api, tr, jump });
+  const analysis = analysisPanel({ path, api, tr, jump, saveTo: opts.saveTo });
   const absSelection = (): { offset: number; length: number } | null => {
     const r = grid.selection();
     return r ? { offset: page.offset + r.from, length: r.to - r.from + 1 } : null;
   };
   const sums = sumsPanel({ path, api, tr, selection: absSelection, page: () => ({ offset: page.offset, length: bytes.length }) });
-  let markRanges: { offset: number; length: number }[] = [];
-  let mapRanges: { offset: number; length: number }[] = [];
-  let editRanges: { offset: number; length: number }[] = [];
+  let markRanges: HexRange[] = [];
+  let mapRanges: HexRange[] = [];
+  let editRanges: HexRange[] = [];
   const redraw = (): void => grid.setRanges([...markRanges, ...mapRanges, ...editRanges]);
   const editor = editPanel({
     path,
@@ -143,7 +143,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
       bytes = editor.patch(page.offset, raw);
       grid.update(bytes);
       bitmap.update(bytes);
-      editRanges = editor.ranges();
+      editRanges = editor.ranges().map((r) => ({ ...r, colour: 8 }));
       redraw();
     },
   });
@@ -151,9 +151,10 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     path,
     tr,
     selection: absSelection,
+    size: () => page.total_size,
     jump,
     changed: (list) => {
-      markRanges = list;
+      markRanges = list.map((m) => ({ offset: m.offset, length: m.length, colour: m.colour }));
       redraw();
     },
   });
@@ -168,7 +169,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     },
   });
   const bitmap = bitmapPanel({ tr, host: document.body });
-  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks, map: dataMap, bitmap: bitmap.el, edit: editor.el };
+  const panes: Record<Tab, HTMLElement> = { inspector: inspector.el, search, analysis: analysis.el, sums, marks: marks.el, map: dataMap, bitmap: bitmap.el, edit: editor.el };
   const labels: Record<Tab, Key> = { inspector: "hexTabInspector", search: "hexTabSearch", analysis: "hexTabAnalysis", sums: "hexTabSums", marks: "hexTabMarks", map: "hexTabMap", bitmap: "hexTabBitmap", edit: "hexTabEdit" };
   const tabs = h("div", { class: "hx-tabs", attrs: { role: "tablist" } });
   const tabButtons = new Map<Tab, HTMLButtonElement>();
@@ -187,7 +188,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
     tabButtons.set(t, b);
     tabs.append(b);
   }
-  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks, dataMap, bitmap.el, editor.el));
+  const side = h("aside", { class: "hx-side" }, tabs, h("div", { class: "hx-pane" }, inspector.el, search, analysis.el, sums, marks.el, dataMap, bitmap.el, editor.el));
 
   const onSelect = (r: Range | null): void => {
     selInfo.textContent = r ? `0x${formatOffset(page.offset + r.from)} – 0x${formatOffset(page.offset + r.to)} · ${r.to - r.from + 1} B` : "";
@@ -206,6 +207,7 @@ export function mountHexViewer(container: HTMLElement, path: string, api: Api, t
       if (mine !== ticket) return;
       page = r;
       raw = Uint8Array.from(r.bytes);
+      marks.reload();
       bytes = editor.patch(r.offset, raw);
       grid.show(r.offset, bytes);
       bitmap.update(bytes);

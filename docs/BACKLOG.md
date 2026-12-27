@@ -46,8 +46,5 @@ Done: `adv manifest create/check` (0.1.135).
 
 | Idea | Note |
 |---|---|
-| Several colours for marks, and marks keyed by path **and size** (so a replaced file does not show stale marks) | was stage 3 |
-| A colour per template field in the Map tab | was stage 4 |
 | Templates for the other pages of `docs/formats` (listed in `crates/session/templates/_coverage.json`) | was stage 4; each page needs its own byte layout |
-| A carve button in the Analysis tab (CLI `adv hex carve` exists) | was stage 5 |
 | Insert and delete in the HEX editor (edits keep the size now) | needs offsets to be recomputed; open |

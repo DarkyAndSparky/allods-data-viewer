@@ -4,12 +4,24 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "search", "tex convert", "tex info", "tree", "verify", "verify-roundtrip", "version-diff",
 ] as const;
 
 /** Words the console itself answers (they are not `adv` commands). */
-export const BUILTINS = ["cd", "pwd", "clear", "help", "man"] as const;
+export const BUILTINS = ["cd", "pwd", "ls", "dir", "mkdir", "md", "mv", "move", "ren", "rename", "cp", "copy", "clear", "cls", "help", "man"] as const;
+
+/** Shell words (Linux and Windows) mapped to the `adv fs` command that does the job. */
+export const SHELL_ALIASES: Record<string, string> = { ls: "fs ls", dir: "fs ls", mkdir: "fs mkdir", md: "fs mkdir", mv: "fs mv", move: "fs mv", ren: "fs mv", rename: "fs mv", cp: "fs cp", copy: "fs cp" };
+
+/** `adv` arguments for a shell line such as `dir`, `copy a b /y`, `ls -l`; undefined when it is not one. */
+export function shellArgs(words: string[], cwd: string): string[] | undefined {
+  const sub = SHELL_ALIASES[(words[0] ?? "").toLowerCase()];
+  if (sub === undefined) return undefined;
+  const rest = words.slice(1).flatMap((w) => (/^(\/y|-f|-y|--force)$/i.test(w) ? ["--overwrite"] : /^(-[a-z]+|\/[a-z])$/i.test(w) ? [] : [w]));
+  if (sub === "fs ls" && rest.length === 0 && cwd !== "") rest.push(cwd);
+  return [...sub.split(" "), ...rest];
+}
 
 /** The synopsis (as in docs/CLI.md) and one or two examples of every command. */
 export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; examples: string[] }> = {
@@ -31,6 +43,10 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "geom glb": { usage: "geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin] [--overwrite]", examples: ["geom glb Wolf.bin -o Wolf.glb --anim Run.bin"] },
   "geom info": { usage: "geom info <FILE> [--stride N]", examples: ["geom info Wolf.bin"] },
   "geom obj": { usage: "geom obj <FILE> -o <OUT.obj> [--stride N] [--overwrite]", examples: ["geom obj Wolf.bin -o Wolf.obj"] },
+  "fs cp": { usage: "fs cp <FROM> <TO> [--overwrite]   (console: cp, copy)", examples: ["fs cp Data.pak backup", "fs cp a.txt b.txt --overwrite"] },
+  "fs ls": { usage: "fs ls [DIR]   (console: ls, dir)", examples: ["fs ls C:\\Games\\Allods", "fs ls"] },
+  "fs mkdir": { usage: "fs mkdir <DIR>   (console: mkdir, md)", examples: ["fs mkdir out\\sounds", "fs mkdir out"] },
+  "fs mv": { usage: "fs mv <FROM> <TO> [--overwrite]   (console: mv, move, ren, rename)", examples: ["fs mv a.txt b.txt", "fs mv a.txt out"] },
   "hex carve": { usage: "hex carve <FILE> [-o DIR] [--piece-max N] [--limit N] [--overwrite] [--json]", examples: ["hex carve Blob.bin", "hex carve Blob.bin -o pieces"] },
   "hex diff": { usage: "hex diff <A> <B> [--entry-a ENTRY] [--entry-b ENTRY] [--max-size N] [--limit N] [--json]", examples: ["hex diff old.bin new.bin"] },
   "hex dump": { usage: "hex dump <FILE> [--width N] [--json]", examples: ["hex dump Model.bin --offset 0x100 --length 64"] },
@@ -84,7 +100,9 @@ function words(text: string, split: (s: string) => string[]): string[] {
  * `run` runs `adv <args>` and returns its output.
  */
 export async function helpFor(text: string, split: (s: string) => string[], run: (args: string[]) => Promise<string>, labels: { examples: string; none: string }): Promise<string> {
-  const w = words(text, split);
+  let w = words(text, split);
+  const alias = SHELL_ALIASES[(w[0] ?? "").toLowerCase()];
+  if (alias !== undefined) w = [...alias.split(" "), ...w.slice(1)];
   const cmd = commandOf(w);
   if (cmd !== undefined) {
     const u = ADV_USAGE[cmd];
@@ -113,7 +131,7 @@ export function completeLine(line: string, places: string[]): { line: string; op
   };
   const w = splitSimple(head);
   const cmd = commandOf(w);
-  if (cmd === undefined && w[0] !== "cd") {
+  if (cmd === undefined && w[0] !== "cd" && SHELL_ALIASES[w[0] ?? ""] === undefined) {
     // a command or a subcommand: complete the word being typed, whole commands decide which words fit
     const hits = commandMatches(body);
     return make([...new Set(hits.map((c) => c.split(" ")[w.length]).filter((x): x is string => x !== undefined && x.startsWith(last)))]);
