@@ -2,6 +2,7 @@ import { copyText } from "./shortcuts";
 import { showNotice } from "./notice";
 import { rememberFolder } from "./relang";
 import { batchExportButton } from "./batch-export";
+import { exportFolderButton } from "./saveas";
 import { saveRaw } from "./saveas";
 import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
 import { toAppError, type Item, type Kind } from "./api";
@@ -133,7 +134,7 @@ export async function showFolder(ui: Ui, path: string, record = true, focus = ""
     };
     mode("list", "viewList");
     mode("thumbs", "viewThumbs");
-    head.append(batchExportButton(ui, path, items.filter((i) => !i.is_dir).map((i) => i.name)));
+    head.append(batchExportButton(ui, path, items.filter((i) => !i.is_dir).map((i) => i.name)), exportFolderButton(ui, path, "raw"), exportFolderButton(ui, path, "png"), exportFolderButton(ui, path, "dds"));
     const tiles = ui.folderMode === "thumbs";
     const pending: (() => void)[] = [];
     const list = h("ul", { class: tiles ? "folder-grid" : "folder-list" });

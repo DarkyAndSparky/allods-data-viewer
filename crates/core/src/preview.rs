@@ -328,6 +328,39 @@ fn texture_preview(
     })
 }
 
+/// A block-compressed texture `.bin` (with an optional `.hi.bin`) as a DDS file with every level
+/// it has. The size is `known` (from the resource database) when it is one of the candidates,
+/// otherwise the guessed one.
+///
+/// # Errors
+/// Fails when the data is not a block-compressed texture or its levels do not form a chain.
+pub fn texture_dds(
+    data: &[u8],
+    hi: Option<&[u8]>,
+    known: Option<(u32, u32)>,
+    limits: &Limits,
+) -> Result<Vec<u8>> {
+    let mut levels = read_levels(Cursor::new(data), limits)?;
+    if let Some(hi) = hi {
+        levels.extend(read_levels(Cursor::new(hi), limits)?);
+    }
+    levels.sort_by_key(|l| l.id);
+    levels.dedup_by_key(|l| l.id);
+    let g = texheur::guess(&levels, None).ok_or_else(|| Error::format("not a texture"))?;
+    let top = levels.first().ok_or_else(|| Error::format("no levels"))?.id;
+    let (w, h) = known
+        .filter(|k| g.candidates.contains(k))
+        .unwrap_or_else(|| g.size());
+    let chain: Vec<&[u8]> = levels
+        .iter()
+        .enumerate()
+        .take_while(|(i, l)| l.id == top + *i as i32)
+        .map(|(_, l)| l.data.as_slice())
+        .collect();
+    let (lw, lh) = level_dims(w, h, top);
+    crate::texture::write_dds(lw, lh, g.format, &chain)
+}
+
 /// Builds a preview of a file from its name and (already unwrapped) bytes.
 ///
 /// `hi` is the sibling `.hi.bin` of a texture when the caller has it.
@@ -1254,5 +1287,15 @@ mod text_sniff_tests {
             &Limits::default(),
         );
         assert!(matches!(p, Preview::Binary { .. }));
+    }
+}
+
+#[cfg(test)]
+mod texture_dds_tests {
+    use super::*;
+
+    #[test]
+    fn dds_is_refused_for_data_that_is_not_a_texture() {
+        assert!(texture_dds(b"not a texture", None, None, &Limits::default()).is_err());
     }
 }

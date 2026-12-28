@@ -103,6 +103,14 @@ export interface HexAnalysis {
   structure: { offset: number; len: number; label: string }[];
 }
 
+/** One texture a part of a model refers to; `path` is empty when no archive has the file. */
+export interface ModelDep {
+  part: string;
+  role: string;
+  resource: string;
+  path: string | null;
+}
+
 /** Checksums of a resource or of a range of it (hex digits in upper case for the 32-bit ones). */
 export interface HexSums {
   bytes: number;
@@ -401,6 +409,10 @@ export function makeApi(invoke: Invoke) {
   census: () => invoke<Census>("census"),
     copyToFolder: (path: string, dir: string) => invoke<string>("copy_to_folder", { path, dir }),
     exportBank: (path: string, dir: string, format: "wav" | "mp3" | "ogg") => invoke<BankExport>("export_bank", { path, dir, format }),
+    modelDeps: (path: string) => invoke<ModelDep[]>("model_deps", { path }),
+    workDirGet: () => invoke<{ dir: string; source: string }>("work_dir_get", undefined),
+    workDirSet: (dir: string) => invoke<void>("work_dir_set", { dir }),
+    exportFolder: (path: string, dir: string, mode: "raw" | "png" | "dds") => invoke<BankExport>("export_folder", { path, dir, mode }),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     completeEntry: (archive: string, prefix: string) => invoke<string[]>("complete_entry", { archive, prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),

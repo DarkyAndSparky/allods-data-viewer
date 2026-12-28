@@ -7,7 +7,7 @@ an item moves to a sprint or the [ROADMAP.md](ROADMAP.md) when the owner picks i
 
 | Idea | Note |
 |---|---|
-| `adv deps <resource>`: dependency graph (model, textures, animations) as text, JSON and DOT | open |
+| `adv deps`: the reverse direction (which models use a texture) and animations | open; `adv deps FOLDER MODEL` (parts and textures as text, JSON, DOT) is done in 0.1.149 |
 | `adv watch <folder>`: watch a folder and rebuild or check on change | open |
 | Batch mode: `adv batch plan.json`, many commands in one run | open |
 | `adv search` by properties ("models over N vertices", "textures over 2048") | open |
@@ -19,7 +19,7 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 | Idea | Note |
 |---|---|
 | Asset diff between builds: added, removed, changed, with before/after previews of textures and models | open |
-| Dependency graph in the interface: who refers to this resource and what it refers to | open (needs `adv deps`) |
+| Dependency graph in the interface: who refers to this resource | open; "what it refers to" is the Links section of the info panel for models (0.1.149) |
 | Atlas and texture channel viewer: R, G, B, A separately, mip levels, atlas grid | open |
 | Models: wireframe, UV unwrap, skeleton bones, highlight of the chosen animation | open |
 | Audio: waveform, loop points, spectrum | open |
@@ -33,8 +33,8 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
-| Export: GUI buttons for `adv tex convert-all` and for a whole archive folder; check the OGG output against another player | open; CLI `tex convert-all`, OGG for Vorbis banks, sound banks (WAV/MP3), models, textures and `.loc` (CSV) are done in 0.1.146 |
-| Right info panel: it holds two save buttons and is empty otherwise, yet takes a column. Move the actions into a compact row of the preview and show the panel only when it has content (convert, copy to work folder, properties) | open, decision of the owner |
+| Export: check the OGG output against another player | open; CLI `tex convert-all`, OGG for Vorbis banks, sound banks (WAV/MP3), models, textures and `.loc` (CSV) are done in 0.1.146 |
+| Right info panel: it holds two save buttons and is empty otherwise, yet takes a column. Move the actions into a compact row of the preview and show the panel only when it has content (convert, copy to work folder, properties) | done in 0.1.147 and 0.1.148: collapsible sections, an Information tab, actions in a row above the preview |
 | Every control whose label may not fit gets the full text as a tooltip, or a shorter label | rule since 0.1.142; check new controls |
 
 ## D. HEX leftovers (the mini-sprint is closed)

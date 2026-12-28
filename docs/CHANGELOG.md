@@ -5,6 +5,28 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.149
+
+- CLI first: `adv deps <FOLDER> <MODEL> [--format text|json|dot]` lists the parts of a model and the textures each uses (diffuse, bump, effect mask, environment reflection and specular) with the file found in the archives; exit 1 when a texture is not found. Code: `adv_session::deps` (`Session::model_deps`, formatters with a test).
+- GUI on top: the info panel and the Information tab of a model have a "Links" section with the same list; a texture is a link that opens it, a missing one is marked (desktop command `model_deps`, not compiled in the build sandbox).
+- Not done: the other direction (which models use a texture) and animations, which the data does not link; they stay in `docs/BACKLOG.md`.
+
+## 0.1.148
+
+- One work folder for the app, the console and `adv`: the app reads and writes the file `adv-work.txt` next to the program (new desktop commands `work_dir_get`, `work_dir_set`, core `adv_cli::set_saved_work_dir`). A folder saved by `adv work set` or `ADV_WORK_DIR` wins; a folder chosen earlier in Settings is written to the file when it has none.
+- Info panel: the actions (save, copy to work folder, export) moved into a row above the preview; the panel keeps the title and the collapsible sections, so it is never an empty column.
+- Folder export in the app also offers "All textures as DDS (with sub-folders)" (all levels, size from the database when known): `adv_core::preview::texture_dds`, `Session::texture_dds`, `export_folder` mode `dds`.
+- `docs/ROADMAP.md` (M3) and the sound ADR line name OGG export.
+- Not done: check of the OGG output against another player.
+
+## 0.1.147
+
+- Info panel (A): the right panel now has collapsible sections (File, Place, Size and checksums); the open state of each is remembered, and checksums are read only when that section is opened (same data as `adv hex sum`). New facts are added by adding a section in `web/src/infosections.ts`.
+- Information tab (C): a third button next to Preview and HEX shows the same sections as a form over the preview (the preview below keeps its state).
+- Folder export in the app: the folder view has "Export folder with sub-folders" (files as stored, also inside archives) and "All textures as PNG (with sub-folders)". Files go to a new folder `<name>_raw` / `<name>_png` in the work folder (or a picked one); nothing is replaced. The same work on the command line: `adv extract` with `--filter` for files as stored and `adv tex convert-all` for pictures and DDS.
+- Session: `Session::export_folder` (tests), desktop command `export_folder` (not compiled in the build sandbox).
+- Not done: check of the OGG output against another player (no Vorbis bank was at hand).
+
 ## 0.1.146
 
 - Work folder (0.1.141 test report): Settings has a "Work folder" (a path, Choose, Clear; stored per user). Every "Save ... as" dialog, the HEX editor's "Save copy" and the carved pieces open in it, and the info panel got "Copy to work folder" (`Session::copy_out`, command `copy_to_folder`: the file as stored, a numbered name `Name_2.ext` when it exists, never replaced).

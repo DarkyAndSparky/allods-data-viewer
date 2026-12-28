@@ -5,7 +5,7 @@ import { h } from "./dom";
 import { tf, type Key } from "./i18n";
 import { baseName } from "./paths";
 import { inWorkDir, workDir } from "./workdir";
-import type { Api } from "./api";
+import type { Api, BankExport } from "./api";
 import type { Ui } from "./ctx";
 
 /** A "Save as…" button; the dialog and the export both run through the app commands. */
@@ -70,8 +70,8 @@ export function workCopyButton(ctx: Ui, path: string): HTMLElement {
 }
 
 /** "Save all streams as WAV/MP3": a new folder in the work folder (or one the person picks) with a file per stream. */
-export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | "ogg"): HTMLElement {
-  const btn = h("button", { class: "btn", text: ctx.tr(format === "wav" ? "exportAllWav" : format === "mp3" ? "exportAllMp3" : "exportAllOgg"), attrs: { type: "button", title: ctx.tr("exportAllTip") } });
+function exportButton(ctx: Ui, label: Key, tip: Key, run: (api: NonNullable<Ui["api"]>, dir: string) => Promise<BankExport>): HTMLElement {
+  const btn = h("button", { class: "btn", text: ctx.tr(label), attrs: { type: "button", title: ctx.tr(tip) } });
   btn.disabled = !ctx.dialogs && workDir() === "";
   btn.addEventListener("click", async () => {
     const dir = workDir() || (await ctx.dialogs?.pickFolder()) || "";
@@ -79,7 +79,7 @@ export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | 
     ctx.clearError();
     btn.disabled = true;
     try {
-      const r = await ctx.api.exportBank(path, dir, format);
+      const r = await run(ctx.api, dir);
       const failed = r.failed.length > 0 ? ` ${tf(ctx.lang, "exportFailedSome", { n: r.failed.length, first: r.failed[0] ?? "" })}` : "";
       showNotice(ctx.notice, tf(ctx.lang, "exportDone", { n: r.written, path: r.folder }) + failed, ctx.tr("close"));
     } catch (e) {
@@ -89,4 +89,15 @@ export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | 
     }
   });
   return btn;
+}
+
+/** "Save all streams as …" for a sound bank. */
+export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | "ogg"): HTMLElement {
+  const label = format === "wav" ? "exportAllWav" : format === "mp3" ? "exportAllMp3" : "exportAllOgg";
+  return exportButton(ctx, label, "exportAllTip", (api, dir) => api.exportBank(path, dir, format));
+}
+
+/** "Export folder with sub-folders" (files as stored) or "All textures as PNG" for the folder on screen. */
+export function exportFolderButton(ctx: Ui, path: string, mode: "raw" | "png" | "dds"): HTMLElement {
+  return exportButton(ctx, mode === "raw" ? "exportTree" : mode === "png" ? "exportTreePng" : "exportTreeDds", "exportTreeTip", (api, dir) => api.exportFolder(path, dir, mode));
 }

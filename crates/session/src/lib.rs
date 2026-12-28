@@ -2734,6 +2734,13 @@ impl Session {
     /// database are lower case while the archives keep the original spelling. Without a hit in
     /// any archive the name is tried as a loose file next to the model.
     fn texture_vpath(&self, prefix: &str, stem: &str) -> String {
+        self.find_texture(prefix, stem)
+            .unwrap_or_else(|| format!("{prefix}{stem}.(Texture).bin"))
+    }
+
+    /// The path of a texture file found by name in the archives of the folder (the archive of the
+    /// model first, then Russian, English, any), or `None` when no archive has it.
+    pub(crate) fn find_texture(&self, prefix: &str, stem: &str) -> Option<String> {
         let want = format!("{stem}.(texture).bin").to_ascii_lowercase();
         let own = prefix
             .trim_end_matches('/')
@@ -2762,10 +2769,10 @@ impl Session {
                     .components()
                     .map(|c| c.as_os_str().to_string_lossy().into_owned())
                     .collect();
-                return format!("{}/{real}", rel.join("/"));
+                return Some(format!("{}/{real}", rel.join("/")));
             }
         }
-        format!("{prefix}{stem}.(Texture).bin")
+        None
     }
 
     /// The model as a binary glTF file with the textures of its elements and, optionally, one
@@ -3004,6 +3011,7 @@ impl Session {
 }
 
 pub mod compare;
+pub mod deps;
 pub mod doctor;
 pub mod exportall;
 pub mod hexedit;

@@ -13,7 +13,7 @@ are in the last column.
 | DL-05 | Rust 1.100, edition 2024 | 2026-11-26 | `rust-toolchain.toml` | D-005, D-018 |
 | DL-06 | No game data in the repository; samples live outside (`ADV_SAMPLES`) | 2026-11 | `scripts/ci/check-repo.mjs`, [../../CLAUDE.md](../../CLAUDE.md) | D-006 |
 | DL-07 | Video is Ogg (`.ogv`) and is handled as Ogg; no "video import" task | 2026-11 | [../formats/media.md](../formats/media.md) | D-007 |
-| DL-08 | Sound: own Vorbis decoder (0.1.13, checked against vgmstream); `--vgmstream` stays as a fallback; MP3 export 320 kbps CBR with `rusty_mp3` (0.1.62) | 2026-11-14 | [../formats/vorbis-fsb.md](../formats/vorbis-fsb.md), [../DEPENDENCIES.md](../DEPENDENCIES.md) | D-008, D-014 |
+| DL-08 | Sound: own Vorbis decoder (0.1.13, checked against vgmstream); `--vgmstream` stays as a fallback; MP3 export 320 kbps CBR with `rusty_mp3` (0.1.62); OGG export of FSB5 Vorbis banks by re-wrapping the original packets, no encoder (0.1.146) | 2026-11-14 | [../formats/vorbis-fsb.md](../formats/vorbis-fsb.md), [../DEPENDENCIES.md](../DEPENDENCIES.md) | D-008, D-014 |
 | DL-09 | Work with AI agents: inspect, contract, plan, authorize, execute, verify, review, report; risk classes R0 to R4; labels VERIFIED and NOT VERIFIED; command guard with tests | 2026-11 | [../engineering/WORKFLOW.md](../engineering/WORKFLOW.md), `scripts/dev/guard.mjs` | D-009 |
 | DL-10 | Security: `SECURITY.md`, `cargo deny`, `cargo audit`, `npm audit`, CODEOWNERS, PR and issue templates | 2026-11 | `.github/`, `deny.toml` | D-010 |
 | DL-11 | A full IDE (RustRover, Rider, Visual Studio); VS Code is not suggested | 2026-11 | [../../CLAUDE.md](../../CLAUDE.md) | D-011 |

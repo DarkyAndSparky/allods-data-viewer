@@ -63,7 +63,7 @@ describe("full-size HEX preview mode", () => {
     const text = ui.view.querySelector<HTMLElement>(".textfind-wrap");
     expect(frame?.hidden).toBe(false);
     expect(text?.hidden).toBe(true);
-    const [picture, source] = [...ui.view.querySelectorAll<HTMLButtonElement>(".toolbar .btn")];
+    const [picture, source] = [...ui.view.querySelectorAll<HTMLButtonElement>(".preview-content .toolbar .btn")];
     source?.click();
     expect(frame?.hidden).toBe(true);
     expect(text?.hidden).toBe(false);

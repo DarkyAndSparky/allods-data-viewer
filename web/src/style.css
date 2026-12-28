@@ -1583,3 +1583,20 @@ dialog::-webkit-scrollbar-track { margin: 10px 0; }
 .hx-carve-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
 .work-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.info-sections { margin-top: 0.75rem; }
+.info-section { border: 1px solid var(--border, #3a3f4b); border-radius: 4px; margin: 0.3rem 0; padding: 0.2rem 0.5rem; }
+.info-section > summary { cursor: pointer; font-size: 0.85rem; }
+.info-rows { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+.info-rows th { text-align: left; font-weight: 600; opacity: 0.7; padding: 0.15rem 0.5rem 0.15rem 0; white-space: nowrap; vertical-align: top; }
+.info-value { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+.info-copy { padding: 0 0.4rem; font-size: 0.7rem; }
+.preview-info { overflow: auto; padding: 0.5rem 0.75rem; flex: 1; }
+.preview-info[hidden], .preview-content[hidden] { display: none; }
+.info-form .info-section { padding: 0.4rem 0.75rem; }
+.info-form h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
+.preview-actions { padding: 0.25rem 0.5rem; }
+.preview-actions .toolbar { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.info-links { list-style: none; margin: 0; padding: 0; font-size: 0.8rem; }
+.info-links li { margin: 0.15rem 0; overflow-wrap: anywhere; }
+.linklike { background: none; border: 0; padding: 0; color: var(--accent, #5aa2ff); cursor: pointer; text-decoration: underline; font: inherit; }

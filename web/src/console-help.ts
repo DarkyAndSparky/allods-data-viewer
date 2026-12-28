@@ -3,7 +3,7 @@
 
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
-  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "diff", "bind-coverage", "dump-record",
+  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
   "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "work",
 ] as const;
@@ -69,6 +69,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   search: { usage: "search <PATH> <QUERY> [--keys] [--limit N]", examples: ["search T.pak ok", "search T.pak ok --limit 20"] },
   "tex convert": { usage: "tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--overwrite]", examples: ["tex convert Icon.bin -o icon.png", "tex convert Icon.bin -o icon.dds --format dds --dxt 5"] },
   "tex convert-all": { usage: "tex convert-all <FOLDER> -o <DIR> [--format png|dds] [--crop] [--overwrite]", examples: ["tex convert-all extracted -o pictures", "tex convert-all extracted -o dds --format dds"] },
+  "deps": { usage: "deps <client-folder> <model> [--format text|json|dot]", examples: ['deps "C:\\Games\\Allods" "Data.pak/Models/x.(Geometry).bin" --format dot'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },
   tree: { usage: "tree <PAK> [--dir DIR] [--depth N]", examples: ["tree T.pak --dir Data --depth 1"] },

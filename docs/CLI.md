@@ -215,10 +215,15 @@ Moves or renames a file or folder. When `TO` is an existing folder the item goes
 ### `adv fs cp <FROM> <TO> [--overwrite]`
 Copies a file, or a folder with everything in it (not into itself). Existing files are replaced only with `--overwrite`. **Exit:** 0; 1 on an error.
 
+## Dependencies
+
+### `adv deps <FOLDER> <MODEL> [--format text|json|dot]`
+Lists what a model refers to: every part (element) of the Geometry file and the textures it uses (diffuse, bump, effect mask, environment reflection and specular), each with the texture file found by name in the archives of `FOLDER` (the model's own archive first, then Russian, English, any). `MODEL` is the path inside the folder, for example `Data.pak/Models/x.(Geometry).bin`. `json` prints `{"model", "textures": [{"part", "role", "resource", "path"}]}`, `dot` a Graphviz graph (a texture that no archive has is drawn dashed). Needs the resource database of the client (see `adv bind-coverage`). Which models use a given texture (the other direction) and animations are not linked by the data and are not listed. **Exit:** 0; 1 when a texture is not found in any archive; an error when the file is not a model of the database.
+
 ## Work folder
 
 ### `adv work [show | set PATH | default PATH | clear]`
-The work folder is where results go when a command has no `-o` (`audio export`, `tex convert-all`). Order: the environment variable `ADV_WORK_DIR`; the path saved by `adv work set` (alias `default`) in the file `adv-work.txt` next to the program; otherwise the folder `adv-output` next to the program. `show` (the default) prints the folder and where it comes from (`env`, `saved`, `default`); `clear` deletes only the saved path. The console of the desktop app runs the same commands, so it shares this folder. **Exit:** 0; 1 when the file cannot be written.
+The work folder is where results go when a command has no `-o` (`audio export`, `tex convert-all`). Order: the environment variable `ADV_WORK_DIR`; the path saved by `adv work set` (alias `default`) in the file `adv-work.txt` next to the program; otherwise the folder `adv-output` next to the program. `show` (the default) prints the folder and where it comes from (`env`, `saved`, `default`); `clear` deletes only the saved path. The desktop app (Settings, work folder) reads and writes the same file, so a folder chosen there is the folder of `adv`, and the other way round. The console of the desktop app runs the same commands, so it shares this folder. **Exit:** 0; 1 when the file cannot be written.
 
 ## Checksum manifests
 

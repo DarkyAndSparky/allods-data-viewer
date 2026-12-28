@@ -151,6 +151,141 @@ impl Session {
     }
 }
 
+/// The most files one folder export writes, and how deep it goes.
+pub const MAX_FOLDER_FILES: usize = 200_000;
+const MAX_DEPTH: usize = 40;
+
+impl Session {
+    /// A texture `.bin` as a DDS file with all its levels (a `.dds` file is returned as stored).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the resource is not a block-compressed texture.
+    pub fn texture_dds(&self, vpath: &str) -> Result<Vec<u8>, SessionError> {
+        let data = self.read(vpath)?;
+        if data.starts_with(b"DDS ") {
+            return Ok(data);
+        }
+        let name = vpath.rsplit('/').next().unwrap_or(vpath);
+        let known = if name.to_ascii_lowercase().ends_with(".(texture).bin") {
+            self.texture_db_size(vpath)
+        } else {
+            None
+        };
+        let hi = self.hi_sibling(vpath);
+        adv_core::preview::texture_dds(&data, hi.as_deref(), known, &self.limits)
+            .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))
+    }
+
+    /// Writes a folder with everything below it (also inside `.pak` archives) into a new folder
+    /// `dir/<folder name>_<mode>`, repeating the sub-folders. `mode` is `raw` (every file as stored)
+    /// `png` (every texture as a picture) or `dds` (every texture with all its levels); other files are left out. A file that cannot be read
+    /// or converted is listed in `failed` and the rest are still written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `mode` is unknown, the folder cannot be listed or the target cannot be made.
+    pub fn export_folder(
+        &self,
+        vpath: &str,
+        dir: &Path,
+        mode: &str,
+    ) -> Result<BankExport, SessionError> {
+        if !matches!(mode, "raw" | "png" | "dds") {
+            return Err(SessionError::Failed(format!(
+                "{vpath}: unknown export mode {mode:?}"
+            )));
+        }
+        let name = vpath.rsplit('/').next().unwrap_or(vpath);
+        let root = unique_path(dir, &format!("{}_{mode}", safe_name(name, "folder")));
+        std::fs::create_dir_all(&root)
+            .map_err(|e| SessionError::Failed(format!("{}: {e}", root.display())))?;
+        let mut out = BankExport {
+            folder: root.clone(),
+            ..BankExport::default()
+        };
+        let mut seen = 0usize;
+        self.export_walk(vpath, &root, mode, 0, &mut seen, &mut out)?;
+        Ok(out)
+    }
+
+    fn export_walk(
+        &self,
+        vpath: &str,
+        target: &Path,
+        mode: &str,
+        depth: usize,
+        seen: &mut usize,
+        out: &mut BankExport,
+    ) -> Result<(), SessionError> {
+        if depth > MAX_DEPTH {
+            out.failed
+                .push(format!("{vpath}: folders are nested too deep"));
+            return Ok(());
+        }
+        for item in self.list(vpath)? {
+            if *seen >= MAX_FOLDER_FILES {
+                out.failed
+                    .push(format!("{vpath}: stopped after {MAX_FOLDER_FILES} files"));
+                return Ok(());
+            }
+            let child = if vpath.is_empty() {
+                item.name.clone()
+            } else {
+                format!("{vpath}/{}", item.name)
+            };
+            if item.is_dir {
+                let sub = target.join(safe_name(&item.name, "folder"));
+                if let Err(e) = self.export_walk(&child, &sub, mode, depth + 1, seen, out) {
+                    out.failed.push(format!("{child}: {e}"));
+                }
+                continue;
+            }
+            if mode != "raw" && item.kind != adv_core::browse::FileKind::Texture {
+                continue;
+            }
+            *seen += 1;
+            let one = std::fs::create_dir_all(target)
+                .map_err(|e| SessionError::Failed(format!("{}: {e}", target.display())))
+                .and_then(|()| {
+                    if mode == "raw" {
+                        self.copy_out(&child, target).map(|_| ())
+                    } else if mode == "dds" {
+                        self.texture_dds(&child).and_then(|bytes| {
+                            let stem = item.name.rsplit_once('.').map_or(&*item.name, |(s, _)| s);
+                            let stem = stem.strip_suffix(".(texture)").unwrap_or(stem);
+                            let dest =
+                                unique_path(target, &format!("{}.dds", safe_name(stem, "texture")));
+                            std::fs::write(&dest, bytes).map_err(|e| {
+                                SessionError::Failed(format!("{}: {e}", dest.display()))
+                            })
+                        })
+                    } else {
+                        match self.preview(&child, adv_core::preview::Options::default())? {
+                            adv_core::preview::Preview::Image { png, .. } => {
+                                let stem =
+                                    item.name.rsplit_once('.').map_or(&*item.name, |(s, _)| s);
+                                let dest = unique_path(
+                                    target,
+                                    &format!("{}.png", safe_name(stem, "texture")),
+                                );
+                                std::fs::write(&dest, png).map_err(|e| {
+                                    SessionError::Failed(format!("{}: {e}", dest.display()))
+                                })
+                            }
+                            _ => Err(SessionError::Failed("not a picture".to_owned())),
+                        }
+                    }
+                });
+            match one {
+                Ok(()) => out.written += 1,
+                Err(e) => out.failed.push(format!("{child}: {e}")),
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +304,34 @@ mod tests {
         std::fs::write(dir.path().join("a_2.txt"), b"1").expect("write");
         assert_eq!(unique_path(dir.path(), "a.txt"), dir.path().join("a_3.txt"));
         assert_eq!(unique_path(dir.path(), "b"), dir.path().join("b"));
+    }
+
+    #[test]
+    fn folders_export_with_their_sub_folders() {
+        let src = tempfile::tempdir().expect("tmp");
+        let out = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(src.path().join("a/b")).expect("mkdir");
+        std::fs::write(src.path().join("a/one.txt"), b"1").expect("write");
+        std::fs::write(src.path().join("a/b/two.txt"), b"22").expect("write");
+        let session = Session::open(src.path()).expect("open");
+        let r = session
+            .export_folder("a", out.path(), "raw")
+            .expect("export");
+        assert_eq!(r.written, 2, "{:?}", r.failed);
+        assert!(r.folder.join("one.txt").is_file());
+        assert!(r.folder.join("b/two.txt").is_file());
+        let r = session
+            .export_folder("a", out.path(), "png")
+            .expect("export");
+        assert_eq!(r.written, 0);
+        assert!(session.export_folder("a", out.path(), "zip").is_err());
+        assert_eq!(
+            session
+                .export_folder("a", out.path(), "dds")
+                .expect("dds")
+                .written,
+            0
+        );
     }
 
     /// A one-stream FSB4 bank: mono 44.1 kHz 16-bit PCM, three samples.
@@ -212,8 +375,16 @@ mod tests {
         assert_eq!(again.folder, work.path().join("Voice_wav_2"));
         assert!(
             session
-                .export_bank("Voice.fsb", work.path(), "ogg")
+                .export_bank("Voice.fsb", work.path(), "flac")
                 .is_err()
+        );
+        let ogg = session
+            .export_bank("Voice.fsb", work.path(), "ogg")
+            .expect("ogg");
+        assert_eq!(
+            (ogg.written, ogg.failed.len()),
+            (0, 1),
+            "PCM banks have no Ogg form"
         );
 
         let a = session.copy_out("Voice.fsb", work.path()).expect("copy");

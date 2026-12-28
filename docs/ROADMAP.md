@@ -156,7 +156,7 @@ every tool lives in `adv-session/src/tools.rs`, so the CLI command and the GUI p
 | M0 | Skeleton, tests, CI, licence | **Done** | CI on Linux and Windows (Rust) |
 | M1 | `.pak` and both `.loc` layouts; `list`, `extract`, `search`, `loc dump`, `verify` | **Done** | the three old `.loc` files give 21 693, 150 587 and 301 590 items; extract gives the CRC32 of the archive |
 | M2 | Textures to DDS and PNG | **Partial** | DXT1/3/5 done; raw 16/32 bit and L8 selectable; ICO, DDS, PNG, JPEG, GIF, BMP, TGA and CUR viewing. Gap: formats of unknown type, WebP (I-1) |
-| M3 | Sound banks: list, play, WAV and MP3 export | **Partial** | every FSB5 bank of every client is in a mode we decode (Vorbis, CELT, IMA, PCM16; scan of 2026-12-13); FSB4 IMA, PCM, MP3, CELT 0.11.0. FSB4 CELT 0.6.1 of 2.0 and 3.0 decodes natively (A-6). Gap: A-4 (by ear), A-5 |
+| M3 | Sound banks: list, play, WAV, MP3 and OGG (Vorbis banks, no re-encoding) export | **Partial** | every FSB5 bank of every client is in a mode we decode (Vorbis, CELT, IMA, PCM16; scan of 2026-12-13); FSB4 IMA, PCM, MP3, CELT 0.11.0. FSB4 CELT 0.6.1 of 2.0 and 3.0 decodes natively (A-6). Gap: A-4 (by ear), A-5 |
 | M4 | Video `.ogv` | **Partial** | header, extract, in-window playback (0.1.63). MKV remux later; no MP4 (would re-encode) |
 | M5 | Desktop app | **Done** | Windows build used by the maintainer since 0.1.3; visual checks of the newest UI wait for the maintainer |
 | M6 | Resource databases to JSON/XML | **Partial** | 64-bit V2 and 32-bit readers; `adv db`; no export (F-1); no Geometry/Material object image for 18.0 |

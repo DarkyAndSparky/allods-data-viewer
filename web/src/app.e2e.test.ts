@@ -52,7 +52,7 @@ describe("the viewer window", () => {
     const panel = app.view.querySelector(".infopanel");
     expect(panel, "the info panel is in the view").toBeTruthy();
     expect(panel!.querySelector(".file-title")?.textContent).toBe("tex_blue.(Texture).bin");
-    const buttons = [...panel!.querySelectorAll("button")].map((b) => b.textContent);
+    const buttons = [...app.view.querySelectorAll(".preview-actions button")].map((b) => b.textContent);
     expect(buttons.some((t) => t?.includes("PNG"))).toBe(true);
     expect(buttons.some((t) => t?.includes("file"))).toBe(true);
     // The picture pane reports the size and format of the texture.

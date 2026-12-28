@@ -52,6 +52,25 @@ pub fn work_dir() -> (PathBuf, &'static str) {
     (exe_dir().join("adv-output"), "default")
 }
 
+/// Saves `path` as the work folder (an empty path forgets the saved one). The desktop app uses
+/// this too, so the app, the console and the command line share one folder.
+///
+/// # Errors
+/// A message when the settings file cannot be written or removed.
+pub fn set_saved_work_dir(path: &str) -> Result<(), String> {
+    let file = settings_file();
+    if path.trim().is_empty() {
+        if file.exists() {
+            std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        }
+        return Ok(());
+    }
+    let given = PathBuf::from(path.trim());
+    let abs = std::path::absolute(&given).unwrap_or(given);
+    std::fs::write(&file, format!("{}\n", abs.display()))
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
 /// Runs `adv work`.
 ///
 /// # Errors
@@ -64,17 +83,11 @@ pub fn run_work(command: Option<WorkCommand>, out: &mut dyn Write) -> Result<u8,
             writeln!(out, "{} ({from})", dir.display()).map_err(w)?;
         }
         WorkCommand::Set { path } => {
-            let abs = std::path::absolute(&path).unwrap_or(path);
-            let file = settings_file();
-            std::fs::write(&file, format!("{}\n", abs.display()))
-                .map_err(|e| format!("{}: {e}", file.display()))?;
-            writeln!(out, "Work folder: {}", abs.display()).map_err(w)?;
+            set_saved_work_dir(&path.to_string_lossy())?;
+            writeln!(out, "Work folder: {}", work_dir().0.display()).map_err(w)?;
         }
         WorkCommand::Clear => {
-            let file = settings_file();
-            if file.exists() {
-                std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            }
+            set_saved_work_dir("")?;
             writeln!(out, "Work folder: {} (default)", work_dir().0.display()).map_err(w)?;
         }
     }

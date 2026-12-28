@@ -27,7 +27,7 @@ pub use manifest::ManifestCommand;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-pub use work::WorkCommand;
+pub use work::{WorkCommand, set_saved_work_dir, work_dir};
 
 /// Inspect and extract resources from game archives.
 #[derive(Parser)]
@@ -189,6 +189,16 @@ pub enum Command {
         /// How many bytes of the record head to dump
         #[arg(long, default_value_t = 256)]
         bytes: usize,
+    },
+    /// What a model refers to: its parts and the texture files each one uses (text, JSON or DOT).
+    Deps {
+        /// Client folder (the one holding `data/Packs` or `Packs`, or a folder of unpacked data).
+        folder: PathBuf,
+        /// The model inside it, for example `Data.pak/Models/x.(Geometry).bin`.
+        model: String,
+        /// `text`, `json` or `dot` (Graphviz).
+        #[arg(long, default_value = "text")]
+        format: String,
     },
     /// Texture-binding coverage of a client folder: model elements of the database vs the
     /// diffuse texture files that actually exist in its archives
@@ -1934,6 +1944,24 @@ pub fn run(
                 say!(out, "no records match '{name}'");
             }
             Ok(0)
+        }
+        Command::Deps {
+            folder,
+            model,
+            format,
+        } => {
+            use adv_session::deps::{deps_dot, deps_json, deps_text};
+            let session = adv_session::Session::open(&folder)
+                .map_err(|e| format!("{}: {e}", folder.display()))?;
+            let deps = session.model_deps(&model).map_err(|e| e.to_string())?;
+            let text = match format.as_str() {
+                "text" => deps_text(&model, &deps),
+                "json" => format!("{}\n", deps_json(&model, &deps)),
+                "dot" => deps_dot(&model, &deps),
+                other => return Err(format!("unknown format {other:?}, use text, json or dot")),
+            };
+            say!(out, "{}", text.trim_end());
+            Ok(u8::from(deps.iter().any(|d| d.path.is_none())))
         }
         Command::BindCoverage { folder, samples } => {
             use adv_session::Session;

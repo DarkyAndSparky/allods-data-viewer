@@ -1,3 +1,4 @@
+import { accordion, infoForm, infoSections } from "../infosections";
 import { parseMesh } from "../mesh";
 import { ModelViewer, VIEW_SIDES, type ViewSide } from "../viewer";
 import { toAppError } from "../api";
@@ -86,12 +87,13 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     if (seq !== ui.previewSeq) return;
     // The info panel to the right: the file name, its kind and the export buttons.
     const kindKey = KIND_KEYS[previewKind(p.kind)];
+    const sections = infoSections(path, kindKey ? ui.tr(kindKey) : "");
     const info = h(
       "aside",
       { class: "infopanel" },
       h("h2", { class: "file-title", text: baseName(path) }),
       h("p", { class: "muted", text: kindKey ? ui.tr(kindKey) : "" }),
-      h("div", { class: "info-actions" }, actions),
+      accordion(ui, sections),
     );
     const handle = iconBtn("\u203A", ui.tr("infoHide"), "info");
     handle.classList.add("info-handle");
@@ -114,9 +116,30 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       text: ui.tr("hexModePreview"),
       attrs: { type: "button", "aria-pressed": "true", title: ui.tr("hexBackToPreview") },
     });
-    const modeBar = h("div", { class: "preview-modebar", attrs: { role: "group" } }, previewModeButton, hexModeButton);
+    const infoModeButton = h("button", {
+      class: "btn preview-info-toggle",
+      text: ui.tr("infoTab"),
+      attrs: { type: "button", "aria-pressed": "false", title: ui.tr("infoTabTip") },
+    });
+    const modeBar = h("div", { class: "preview-modebar", attrs: { role: "group" } }, previewModeButton, hexModeButton, infoModeButton);
     const content = h("div", { class: "preview-content" }, body);
-    const viewBody = h("div", { class: "view-body preview-workspace" }, modeBar, content);
+    // The "Information" tab sits over the preview: the preview below keeps its state.
+    const infoHost = h("div", { class: "preview-info", attrs: { hidden: "" } }, infoForm(ui, sections));
+    infoHost.hidden = true;
+    const setInfo = (on: boolean): void => {
+      infoHost.hidden = !on;
+      content.hidden = on;
+      infoModeButton.classList.toggle("active", on);
+      infoModeButton.setAttribute("aria-pressed", String(on));
+      if (on) {
+        previewModeButton.classList.remove("active");
+        hexModeButton.classList.remove("active");
+      } else {
+        updateHexButton();
+      }
+    };
+    infoModeButton.addEventListener("click", () => setInfo(Boolean(infoHost.hidden)));
+    const viewBody = h("div", { class: "view-body preview-workspace" }, modeBar, h("div", { class: "preview-actions" }, actions), content, infoHost);
 
     let hexHost: HTMLElement | null = null;
     let hexActive = false;
@@ -131,6 +154,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     };
 
     const setHexMode = async (active: boolean): Promise<void> => {
+      if (!infoHost.hidden) setInfo(false);
       const request = ++modeRequest;
       hexActive = active;
       updateHexButton();
@@ -198,7 +222,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
     };
 
     hexModeButton.addEventListener("click", () => void setHexMode(!hexActive));
-    previewModeButton.addEventListener("click", () => void (hexActive && setHexMode(false)));
+    previewModeButton.addEventListener("click", () => void (!infoHost.hidden ? setInfo(false) : hexActive && setHexMode(false)));
     ui.view.replaceChildren(
       crumbs(ui, path, false),
       h("div", { class: "view-split" }, viewBody, info, handle),

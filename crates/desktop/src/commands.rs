@@ -1989,6 +1989,64 @@ fn absolute_dir(dir: &str) -> Result<PathBuf, AppError> {
     }
 }
 
+/// One texture a part of a model refers to.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct DepDto {
+    pub part: String,
+    pub role: String,
+    pub resource: String,
+    pub path: Option<String>,
+}
+
+/// The textures every part of a model refers to (the same list as `adv deps`).
+#[tauri::command]
+async fn model_deps(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Vec<DepDto>, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        Ok(s.model_deps(&path)
+            .map_err(AppError::from)?
+            .into_iter()
+            .map(|d| DepDto {
+                part: d.part,
+                role: d.role.to_owned(),
+                resource: d.resource,
+                path: d.path,
+            })
+            .collect())
+    })
+    .await
+}
+
+/// The work folder shared with the command line: its path and where it comes from
+/// (`env`, `saved` or `default`).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct WorkDirDto {
+    pub dir: String,
+    pub source: String,
+}
+
+#[tauri::command]
+fn work_dir_get() -> WorkDirDto {
+    let (dir, source) = adv_cli::work_dir();
+    WorkDirDto {
+        dir: dir.display().to_string(),
+        source: source.to_owned(),
+    }
+}
+
+/// Saves the work folder for the app, the console and the command line (empty: forget it).
+#[tauri::command]
+fn work_dir_set(dir: String) -> Result<(), AppError> {
+    adv_cli::set_saved_work_dir(&dir).map_err(|detail| AppError {
+        code: "failed",
+        detail,
+    })
+}
+
 /// Copies a file as it is stored into a folder (the work folder); returns the path written.
 #[tauri::command]
 async fn copy_to_folder(
@@ -2002,6 +2060,31 @@ async fn copy_to_folder(
         let dir = absolute_dir(&dir)?;
         let out = s.copy_out(&path, &dir).map_err(AppError::from)?;
         Ok(out.display().to_string())
+    })
+    .await
+}
+
+/// Writes a folder with everything below it into a new folder inside `dir`: `mode` is `raw`
+/// (files as stored) or `png` (textures as pictures).
+#[tauri::command]
+async fn export_folder(
+    state: State<'_, AppState>,
+    path: String,
+    dir: String,
+    mode: String,
+    side: Option<String>,
+) -> Result<BankExportDto, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let dir = absolute_dir(&dir)?;
+        let r = s
+            .export_folder(&path, &dir, &mode)
+            .map_err(AppError::from)?;
+        Ok(BankExportDto {
+            folder: r.folder.display().to_string(),
+            written: r.written,
+            failed: r.failed,
+        })
     })
     .await
 }
@@ -2141,6 +2224,10 @@ pub fn run() {
             complete_path,
             copy_to_folder,
             export_bank,
+            export_folder,
+            model_deps,
+            work_dir_get,
+            work_dir_set,
             complete_entry,
             doctor,
             tool_extract_all,
