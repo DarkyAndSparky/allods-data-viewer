@@ -103,6 +103,26 @@ export interface HexAnalysis {
   structure: { offset: number; len: number; label: string }[];
 }
 
+/** The limits of a search by properties (`adv query`); empty fields accept everything. */
+export interface QueryArgs {
+  under: string;
+  kind?: string;
+  name?: string;
+  minSize?: number;
+  minWidth?: number;
+  minHeight?: number;
+  limit: number;
+}
+
+/** A file found by a search by properties. */
+export interface QueryHit {
+  path: string;
+  kind: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+}
+
 /** One texture a part of a model refers to; `path` is empty when no archive has the file. */
 export interface ModelDep {
   part: string;
@@ -409,6 +429,7 @@ export function makeApi(invoke: Invoke) {
   census: () => invoke<Census>("census"),
     copyToFolder: (path: string, dir: string) => invoke<string>("copy_to_folder", { path, dir }),
     exportBank: (path: string, dir: string, format: "wav" | "mp3" | "ogg") => invoke<BankExport>("export_bank", { path, dir, format }),
+    queryFiles: (q: QueryArgs) => invoke<QueryHit[]>("query_files", { ...q }),
     modelDeps: (path: string) => invoke<ModelDep[]>("model_deps", { path }),
     workDirGet: () => invoke<{ dir: string; source: string }>("work_dir_get", undefined),
     workDirSet: (dir: string) => invoke<void>("work_dir_set", { dir }),

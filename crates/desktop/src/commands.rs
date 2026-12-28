@@ -1989,6 +1989,63 @@ fn absolute_dir(dir: &str) -> Result<PathBuf, AppError> {
     }
 }
 
+/// A file found by [`query_files`].
+#[derive(Debug, Serialize, PartialEq)]
+pub struct QueryHitDto {
+    pub path: String,
+    pub kind: String,
+    pub size: u64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+/// Files by kind, name pattern, size and texture size (the same search as `adv query`).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn query_files(
+    state: State<'_, AppState>,
+    under: String,
+    kind: Option<String>,
+    name: Option<String>,
+    min_size: Option<u64>,
+    min_width: Option<u32>,
+    min_height: Option<u32>,
+    limit: usize,
+    side: Option<String>,
+) -> Result<Vec<QueryHitDto>, AppError> {
+    use adv_session::query::{Query, kind_name, parse_kind};
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let kind = match kind.as_deref().filter(|k| !k.is_empty()) {
+            Some(k) => Some(parse_kind(k).ok_or_else(|| AppError {
+                code: "bad_path",
+                detail: format!("unknown kind {k:?}"),
+            })?),
+            None => None,
+        };
+        let q = Query {
+            kind,
+            name: name.filter(|n| !n.is_empty()),
+            min_size,
+            min_width,
+            min_height,
+            ..Query::default()
+        };
+        Ok(s.query(&under, &q, limit.min(1000))
+            .map_err(AppError::from)?
+            .into_iter()
+            .map(|h| QueryHitDto {
+                path: h.path,
+                kind: kind_name(h.kind).to_owned(),
+                size: h.size,
+                width: h.pixels.map(|p| p.0),
+                height: h.pixels.map(|p| p.1),
+            })
+            .collect())
+    })
+    .await
+}
+
 /// One texture a part of a model refers to.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct DepDto {
@@ -2226,6 +2283,7 @@ pub fn run() {
             export_bank,
             export_folder,
             model_deps,
+            query_files,
             work_dir_get,
             work_dir_set,
             complete_entry,

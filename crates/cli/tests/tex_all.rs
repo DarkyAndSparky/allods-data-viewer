@@ -1,13 +1,20 @@
 //! `adv tex convert-all`: walks a folder and reports textures it cannot read.
 
-fn adv(args: &[&str]) -> (Result<u8, String>, String) {
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = adv_cli::run_args(
-        args.iter().map(|s| (*s).to_owned()).collect(),
-        &mut out,
-        &mut err,
-    );
-    (code, String::from_utf8_lossy(&out).into_owned())
+/// Runs the real binary: it has a big stack, while a test thread has too little for the
+/// command-line parser in a debug build.
+fn adv(args: &[&str]) -> (Option<i32>, String) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_adv"))
+        .args(args)
+        .output()
+        .expect("run");
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
 }
 
 #[test]
@@ -26,7 +33,7 @@ fn convert_all_counts_unreadable_textures_and_skips_other_files() {
         "-o",
         o.to_str().expect("utf-8"),
     ]);
-    assert_eq!(code, Ok(1), "{text}");
+    assert_eq!(code, Some(1), "{text}");
     assert!(
         text.contains("0 texture(s)") && text.contains("1 failed"),
         "{text}"
@@ -38,5 +45,5 @@ fn convert_all_counts_unreadable_textures_and_skips_other_files() {
         "-o",
         s.to_str().expect("utf-8"),
     ]);
-    assert_eq!(code, Ok(0), "{text}");
+    assert_eq!(code, Some(0), "{text}");
 }

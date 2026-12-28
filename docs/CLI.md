@@ -215,10 +215,25 @@ Moves or renames a file or folder. When `TO` is an existing folder the item goes
 ### `adv fs cp <FROM> <TO> [--overwrite]`
 Copies a file, or a folder with everything in it (not into itself). Existing files are replaced only with `--overwrite`. **Exit:** 0; 1 on an error.
 
+### `adv query <FOLDER> [--under PATH] [--kind K] [--name GLOB] [--min-size N] [--max-size N] [--min-width N] [--max-width N] [--min-height N] [--max-height N] [--limit N] [--format text|json]`
+Finds files by their properties in a client folder and in the archives inside it: kind (`model`, `texture`, `animation`, `audio`, `video`, `text`, `database`, `other`; the kind is judged by name), name pattern (`*` is any run of characters, case ignored), size in bytes and, for textures, the size in pixels of the largest level (a width or height limit selects textures only; a texture that cannot be read is left out). `--under` starts in a folder or archive of the folder. **Output:** one file per line, `<path><TAB><kind><TAB><size>[<TAB><width>x<height>]`; `json` prints `{"schema": 1, "files": [{"path", "kind", "size", "width", "height"}]}`. `--limit` stops after N files (default 100). No file is not an error. Not yet possible: the number of vertices of a model. **Exit:** 0.
+```
+$ adv query "C:\Games\Allods" --kind texture --min-width 2048
+Data.pak/UI/Big.(Texture).bin	texture	4194304	2048x2048
+```
+
 ## Dependencies
 
 ### `adv deps <FOLDER> <MODEL> [--format text|json|dot]`
 Lists what a model refers to: every part (element) of the Geometry file and the textures it uses (diffuse, bump, effect mask, environment reflection and specular), each with the texture file found by name in the archives of `FOLDER` (the model's own archive first, then Russian, English, any). `MODEL` is the path inside the folder, for example `Data.pak/Models/x.(Geometry).bin`. `json` prints `{"model", "textures": [{"part", "role", "resource", "path"}]}`, `dot` a Graphviz graph (a texture that no archive has is drawn dashed). Needs the resource database of the client (see `adv bind-coverage`). Which models use a given texture (the other direction) and animations are not linked by the data and are not listed. **Exit:** 0; 1 when a texture is not found in any archive; an error when the file is not a model of the database.
+
+## Batch
+
+### `adv batch <PLAN.json> [--keep-going] [--dry-run]`
+Runs many commands from one file, one after another. The plan is a JSON list of steps, or `{"vars": {"NAME": "text"}, "steps": [...]}`. A step is a list of words as typed after `adv`, or `{"name": "...", "args": [...]}`. `${NAME}` in a word is replaced by a variable of the plan, otherwise by the environment variable of that name (an unknown name is an error before anything runs). A step cannot be `batch`. **Output:** `[n/N] name`, the output of the step and `  -> <exit code>`, then `N step(s), M failed`. The run stops at the first step that does not exit 0 (`--keep-going` runs the rest); `--dry-run` only lists the steps with the words replaced. **Exit:** 0 when every step exited 0, otherwise 1; 1 also for a plan that cannot be read.
+```
+{"vars": {"CLIENT": "C:\\Games\\Allods"}, "steps": [["verify", "${CLIENT}\\data\\Packs\\Data.pak"], {"name": "textures", "args": ["tex", "convert-all", "x", "-o", "out"]}]}
+```
 
 ## Work folder
 

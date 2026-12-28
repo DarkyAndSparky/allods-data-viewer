@@ -5,6 +5,24 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.152
+
+- CLI: `adv batch <PLAN.json> [--keep-going] [--dry-run]` runs many commands from one plan (variables `${NAME}`, stops at the first failing step); the console of the app runs it like any command (`crates/cli/src/batch.rs`, tests).
+- `docs/BACKLOG.md`: the asset diff row is closed: `adv diff` / the Tools panel list added, removed and changed files, and the tree of differences of the "Two clients" tab opens the picked file in both columns (A and B), which is the before/after preview. New row: process trace for the HEX subsystem (needs the owner's decision, see below).
+
+## 0.1.151
+
+- CLI first: `adv query <FOLDER> [--under PATH] [--kind K] [--name GLOB] [--min-size N] [--max-size N] [--min-width N] [--max-width N] [--min-height N] [--max-height N] [--limit N] [--format text|json]` finds files by kind, name, size and texture size, also inside archives (`adv_session::query`, tests). Not possible yet: model vertex counts (the model preview does not report them).
+- GUI on top: "Find by properties" (Ctrl+Shift+F) with the same limits; the search starts in the folder last chosen for search; a hit opens the file (desktop command `query_files`, not compiled in the build sandbox).
+- Command palette (Ctrl+Shift+P): every action with its keys, narrowed by typing words or a key, Enter runs it; the keys are remappable like the others.
+- The "Information" button has the size of the Preview and HEX buttons (it was missing from their style).
+- Stack: the command-line parser is built on a thread with a 16 MiB stack, and the bodies of `query`, `deps` and `tex convert-all` are functions of their own. A test thread (2 MiB) was close to overflowing in the debug build (`manifest` test overflowed once `query` was added); now the CLI tests also pass with a 1 MiB test stack except `manifest`.
+- `docs/BACKLOG.md`: the stale FSB5 template row is removed (the template exists since 0.1.146).
+
+## 0.1.150
+
+- Fix: `adv tex convert-all` called the command dispatcher once per texture; the dispatcher has a very large stack frame, so the second entry overflowed the stack of the CI runners (test `tex_all`, Windows and Ubuntu). The conversion of one texture is now a function of its own (`tex_convert`) used by both `tex convert` and `tex convert-all`; the test runs the real binary (big stack) like the other new tests.
+
 ## 0.1.149
 
 - CLI first: `adv deps <FOLDER> <MODEL> [--format text|json|dot]` lists the parts of a model and the textures each uses (diffuse, bump, effect mask, environment reflection and specular) with the file found in the archives; exit 1 when a texture is not found. Code: `adv_session::deps` (`Session::model_deps`, formatters with a test).

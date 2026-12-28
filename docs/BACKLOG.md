@@ -9,8 +9,8 @@ an item moves to a sprint or the [ROADMAP.md](ROADMAP.md) when the owner picks i
 |---|---|
 | `adv deps`: the reverse direction (which models use a texture) and animations | open; `adv deps FOLDER MODEL` (parts and textures as text, JSON, DOT) is done in 0.1.149 |
 | `adv watch <folder>`: watch a folder and rebuild or check on change | open |
-| Batch mode: `adv batch plan.json`, many commands in one run | open |
-| `adv search` by properties ("models over N vertices", "textures over 2048") | open |
+| Batch mode: `adv batch plan.json`, many commands in one run | done in 0.1.152 |
+| `adv search` by properties | `adv query` (kind, name, size, texture size) and the "Find by properties" window are done in 0.1.151; open: model vertex counts |
 
 Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`, `adv diff --sums` (HEX sprint), Tab after `--entry` in the console (0.1.145).
 
@@ -18,13 +18,13 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
-| Asset diff between builds: added, removed, changed, with before/after previews of textures and models | open |
+| Asset diff between builds: added, removed, changed, with before/after previews of textures and models | done: `adv diff`, the Tools panel and the tree of differences of the "Two clients" tab, which opens the picked file in both columns |
 | Dependency graph in the interface: who refers to this resource | open; "what it refers to" is the Links section of the info panel for models (0.1.149) |
 | Atlas and texture channel viewer: R, G, B, A separately, mip levels, atlas grid | open |
 | Models: wireframe, UV unwrap, skeleton bones, highlight of the chosen animation | open |
 | Audio: waveform, loop points, spectrum | open |
 | Thumbnail cache so folder tiles open instantly | open |
-| Command palette (Ctrl+Shift+P) with every action and its key | open |
+| Command palette (Ctrl+Shift+P) with every action and its key | done in 0.1.151 |
 | Bookmarks and notes on files and byte ranges, kept next to the client | byte ranges: stage 3 of the HEX sprint (0.1.137); files: open |
 | Search by content: values in database tables, identifiers | open |
 | Database (`db`) structure as a filterable table with links between records | open |
@@ -41,5 +41,10 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
-| A template for the FSB5 header | `docs/formats/vorbis-fsb.md` does not tabulate the header yet; add the table, then the template and drop its line from `_coverage.json` |
 | Templates for pages that gain a fixed layout later | the reason each page has none is its line in `crates/session/templates/_coverage.json` |
+
+## E. Far away
+
+| Idea | Note |
+|---|---|
+| Process trace for the HEX subsystem: look at the memory of a running program (the game client) in the hex viewer | open; needs a decision: read-only only (never write, inject or attach a debugger), Windows only, a new dependency for the system calls (needs approval and a 2026 release), and a clear rule on what the tool is for (analysis of data formats, not play advantages) |

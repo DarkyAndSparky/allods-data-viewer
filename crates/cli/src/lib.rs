@@ -16,6 +16,7 @@ use adv_core::xdb::TextureDesc;
 use adv_core::{Entry, Layer, Limits, PakArchive};
 use clap::{Parser, Subcommand};
 
+mod batch;
 mod fs;
 mod hex;
 mod hex_carve;
@@ -134,6 +135,17 @@ pub enum Command {
         #[arg(long)]
         manifest: Option<PathBuf>,
     },
+    /// Run many commands from one plan file (JSON), one after another.
+    Batch {
+        /// The plan: a list of steps, or `{"vars": {...}, "steps": [...]}`.
+        plan: PathBuf,
+        /// Go on after a step that fails (default: stop there).
+        #[arg(long)]
+        keep_going: bool,
+        /// Only list the steps with their variables replaced.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Show or set the work folder: where results go when no `-o` is given.
     Work {
         #[command(subcommand)]
@@ -189,6 +201,40 @@ pub enum Command {
         /// How many bytes of the record head to dump
         #[arg(long, default_value_t = 256)]
         bytes: usize,
+    },
+    /// Find files by kind, name, size and (textures) width and height, also inside archives.
+    Query {
+        /// Client folder or data folder.
+        folder: PathBuf,
+        /// Where to start inside it (a folder or an archive); default: everything.
+        #[arg(long, default_value = "")]
+        under: String,
+        /// `model`, `texture`, `animation`, `audio`, `video`, `text`, `database` or `other`.
+        #[arg(long)]
+        kind: Option<String>,
+        /// Name pattern, `*` is any run of characters.
+        #[arg(long)]
+        name: Option<String>,
+        /// Smallest and largest file size in bytes.
+        #[arg(long)]
+        min_size: Option<u64>,
+        #[arg(long)]
+        max_size: Option<u64>,
+        /// Texture size limits in pixels (they select textures only).
+        #[arg(long)]
+        min_width: Option<u32>,
+        #[arg(long)]
+        max_width: Option<u32>,
+        #[arg(long)]
+        min_height: Option<u32>,
+        #[arg(long)]
+        max_height: Option<u32>,
+        /// Stop after this many files.
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+        /// `text` or `json`.
+        #[arg(long, default_value = "text")]
+        format: String,
     },
     /// What a model refers to: its parts and the texture files each one uses (text, JSON or DOT).
     Deps {
@@ -1759,6 +1805,273 @@ fn warn_skipped(pak: &PakArchive<BufReader<File>>, err: &mut dyn std::io::Write)
     }
 }
 
+/// What `tex convert` needs for one texture (also used by `tex convert-all`).
+struct ConvertJob {
+    file: PathBuf,
+    size: Option<String>,
+    dxt: Option<u8>,
+    db: Option<PathBuf>,
+    db_id: Option<u64>,
+    tdb: Option<PathBuf>,
+    index: Option<usize>,
+    crop: bool,
+    format: String,
+    mip: Option<i32>,
+    output: PathBuf,
+    overwrite: bool,
+}
+
+/// Converts one texture to PNG or DDS. A function of its own, not a call of [`run`]: the
+/// dispatcher has a very large stack frame and must not be entered twice.
+fn tex_convert(job: &ConvertJob, err: &mut dyn std::io::Write) -> Result<u8, String> {
+    let ConvertJob {
+        file,
+        size,
+        dxt,
+        db,
+        db_id,
+        tdb,
+        index,
+        crop,
+        format,
+        mip,
+        output,
+        overwrite,
+    } = job;
+    let (dxt, index, crop, mip, overwrite) = (*dxt, *index, *crop, *mip, *overwrite);
+    refuse_existing(output, overwrite)?;
+    let desc = if size.is_none() || dxt.is_none() || crop {
+        Some(match &db {
+            Some(d) => desc_from_db(d, file, *db_id)?,
+            None => match load_desc(file) {
+                Ok(d) => d,
+                Err(e) => {
+                    let lv = load_texture(file)?;
+                    guess_desc(file, &lv, tdb.as_deref(), index, dxt, err).ok_or(e)?
+                }
+            },
+        })
+    } else {
+        None
+    };
+    let (w, h) = match (&size, &desc) {
+        (Some(s), _) => parse_size(s)?,
+        (None, Some(d)) => (d.width, d.height),
+        (None, None) => unreachable!("description is loaded when size is missing"),
+    };
+    let fmt = match (dxt, &desc) {
+        (Some(1), _) => Dxt::Dxt1,
+        (Some(3), _) => Dxt::Dxt3,
+        (Some(5), _) => Dxt::Dxt5,
+        (Some(_), _) => return Err("--dxt must be 1, 3 or 5".into()),
+        (None, Some(d)) => d.format,
+        (None, None) => unreachable!("description is loaded when dxt is missing"),
+    };
+    let levels = load_texture(file)?;
+    let bytes = match format.as_str() {
+        "png" => {
+            let l = match mip {
+                Some(k) => levels.iter().find(|l| l.id == k),
+                None => levels.first(),
+            }
+            .ok_or("requested mip level is not in the file")?;
+            let (lw, lh) = level_dims(w, h, l.id);
+            let mut rgba = decode_dxt(&l.data, lw, lh, fmt).map_err(|e| e.to_string())?;
+            let (mut ow, mut oh) = (lw, lh);
+            if let (true, Some(d)) = (crop, &desc) {
+                let s = l.id.clamp(0, 31) as u32;
+                ow = (d.real_width >> s).clamp(1, lw);
+                oh = (d.real_height >> s).clamp(1, lh);
+                let mut cut = Vec::with_capacity(ow as usize * oh as usize * 4);
+                for y in 0..oh as usize {
+                    let a = y * lw as usize * 4;
+                    cut.extend_from_slice(&rgba[a..a + ow as usize * 4]);
+                }
+                rgba = cut;
+            }
+            write_png(ow, oh, &rgba).map_err(|e| e.to_string())?
+        }
+        "dds" => {
+            let top = levels.first().ok_or("no levels")?.id;
+            let chain: Vec<&[u8]> = levels
+                .iter()
+                .enumerate()
+                .take_while(|(i, l)| l.id == top + *i as i32)
+                .map(|(_, l)| l.data.as_slice())
+                .collect();
+            let (lw, lh) = level_dims(w, h, top);
+            write_dds(lw, lh, fmt, &chain).map_err(|e| e.to_string())?
+        }
+        other => return Err(format!("unknown format {other:?}, use png or dds")),
+    };
+    std::fs::write(output, bytes).map_err(|e| format!("{}: {e}", output.display()))?;
+    Ok(0)
+}
+
+/// The words of `adv query` (a function of its own keeps the frame of [`run`] small).
+struct QueryArgs {
+    folder: PathBuf,
+    under: String,
+    kind: Option<String>,
+    name: Option<String>,
+    min_size: Option<u64>,
+    max_size: Option<u64>,
+    min_width: Option<u32>,
+    max_width: Option<u32>,
+    min_height: Option<u32>,
+    max_height: Option<u32>,
+    limit: usize,
+    format: String,
+}
+
+#[inline(never)]
+fn cmd_query(a: QueryArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let QueryArgs {
+        folder,
+        under,
+        kind,
+        name,
+        min_size,
+        max_size,
+        min_width,
+        max_width,
+        min_height,
+        max_height,
+        limit,
+        format,
+    } = a;
+    use adv_session::query::{Query, kind_name, parse_kind};
+    let kind = match kind {
+        Some(k) => Some(parse_kind(&k).ok_or_else(|| {
+            format!("unknown kind {k:?}, use model, texture, animation, audio, video, text, database or other")
+        })?),
+        None => None,
+    };
+    if format != "text" && format != "json" {
+        return Err(format!("unknown format {format:?}, use text or json"));
+    }
+    let session =
+        adv_session::Session::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let q = Query {
+        kind,
+        name,
+        min_size,
+        max_size,
+        min_width,
+        max_width,
+        min_height,
+        max_height,
+    };
+    let hits = session
+        .query(&under, &q, limit)
+        .map_err(|e| e.to_string())?;
+    if format == "json" {
+        let items: Vec<serde_json::Value> = hits
+            .iter()
+            .map(|h| {
+                serde_json::json!({
+                    "path": h.path, "kind": kind_name(h.kind), "size": h.size,
+                    "width": h.pixels.map(|p| p.0), "height": h.pixels.map(|p| p.1)
+                })
+            })
+            .collect();
+        say!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({ "schema": 1, "files": items }))
+                .unwrap_or_default()
+        );
+    } else {
+        for h in &hits {
+            let px = h
+                .pixels
+                .map_or_else(String::new, |(w, h)| format!("\t{w}x{h}"));
+            say!(out, "{}\t{}\t{}{px}", h.path, kind_name(h.kind), h.size);
+        }
+    }
+    Ok(0)
+}
+
+#[inline(never)]
+fn cmd_deps(a: (PathBuf, String, String), out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let (folder, model, format) = a;
+    use adv_session::deps::{deps_dot, deps_json, deps_text};
+    let session =
+        adv_session::Session::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let deps = session.model_deps(&model).map_err(|e| e.to_string())?;
+    let text = match format.as_str() {
+        "text" => deps_text(&model, &deps),
+        "json" => format!("{}\n", deps_json(&model, &deps)),
+        "dot" => deps_dot(&model, &deps),
+        other => return Err(format!("unknown format {other:?}, use text, json or dot")),
+    };
+    say!(out, "{}", text.trim_end());
+    Ok(u8::from(deps.iter().any(|d| d.path.is_none())))
+}
+
+#[inline(never)]
+fn cmd_convert_all(
+    a: (PathBuf, Option<PathBuf>, String, bool, bool),
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let (folder, output, format, crop, overwrite) = a;
+    let output = output.unwrap_or_else(|| {
+        let name = folder.file_name().map_or_else(
+            || "textures".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        work::work_dir().0.join(format!("{name}_{format}"))
+    });
+    let mut files = Vec::new();
+    collect_files(&folder, &mut files).map_err(|e| format!("{}: {e}", folder.display()))?;
+    files.retain(|f| {
+        let n = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        n.to_ascii_lowercase().ends_with("(texture).bin")
+    });
+    let ext = if format == "dds" { "dds" } else { "png" };
+    let (mut done, mut failed) = (0u64, 0u64);
+    for f in &files {
+        let rel = f.strip_prefix(&folder).unwrap_or(f);
+        let mut target = output.join(rel);
+        let stem = rel.file_name().and_then(|n| n.to_str()).map_or_else(
+            || "texture".to_owned(),
+            |n| n.trim_end_matches(".bin").to_owned(),
+        );
+        target.set_file_name(format!("{stem}.{ext}"));
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        let job = ConvertJob {
+            file: f.clone(),
+            size: None,
+            dxt: None,
+            db: None,
+            db_id: None,
+            tdb: None,
+            index: None,
+            crop,
+            format: format.clone(),
+            mip: None,
+            output: target,
+            overwrite,
+        };
+        match tex_convert(&job, err) {
+            Ok(_) => done += 1,
+            Err(e) => {
+                say!(err, "{}: {e}", f.display());
+                failed += 1;
+            }
+        }
+    }
+    say!(
+        out,
+        "Converted {done} texture(s) to {}, {failed} failed",
+        output.display()
+    );
+    Ok(u8::from(failed > 0))
+}
+
 /// Runs a subcommand and returns the process exit code.
 pub fn run(
     command: Command,
@@ -1945,24 +2258,41 @@ pub fn run(
             }
             Ok(0)
         }
+        Command::Query {
+            folder,
+            under,
+            kind,
+            name,
+            min_size,
+            max_size,
+            min_width,
+            max_width,
+            min_height,
+            max_height,
+            limit,
+            format,
+        } => cmd_query(
+            QueryArgs {
+                folder,
+                under,
+                kind,
+                name,
+                min_size,
+                max_size,
+                min_width,
+                max_width,
+                min_height,
+                max_height,
+                limit,
+                format,
+            },
+            out,
+        ),
         Command::Deps {
             folder,
             model,
             format,
-        } => {
-            use adv_session::deps::{deps_dot, deps_json, deps_text};
-            let session = adv_session::Session::open(&folder)
-                .map_err(|e| format!("{}: {e}", folder.display()))?;
-            let deps = session.model_deps(&model).map_err(|e| e.to_string())?;
-            let text = match format.as_str() {
-                "text" => deps_text(&model, &deps),
-                "json" => format!("{}\n", deps_json(&model, &deps)),
-                "dot" => deps_dot(&model, &deps),
-                other => return Err(format!("unknown format {other:?}, use text, json or dot")),
-            };
-            say!(out, "{}", text.trim_end());
-            Ok(u8::from(deps.iter().any(|d| d.path.is_none())))
-        }
+        } => cmd_deps((folder, model, format), out),
         Command::BindCoverage { folder, samples } => {
             use adv_session::Session;
             let session =
@@ -2949,75 +3279,23 @@ missing samples:",
                     output,
                     overwrite,
                 },
-        } => {
-            refuse_existing(&output, overwrite)?;
-            let desc = if size.is_none() || dxt.is_none() || crop {
-                Some(match &db {
-                    Some(d) => desc_from_db(d, &file, db_id)?,
-                    None => match load_desc(&file) {
-                        Ok(d) => d,
-                        Err(e) => {
-                            let lv = load_texture(&file)?;
-                            guess_desc(&file, &lv, tdb.as_deref(), index, dxt, err).ok_or(e)?
-                        }
-                    },
-                })
-            } else {
-                None
-            };
-            let (w, h) = match (&size, &desc) {
-                (Some(s), _) => parse_size(s)?,
-                (None, Some(d)) => (d.width, d.height),
-                (None, None) => unreachable!("description is loaded when size is missing"),
-            };
-            let fmt = match (dxt, &desc) {
-                (Some(1), _) => Dxt::Dxt1,
-                (Some(3), _) => Dxt::Dxt3,
-                (Some(5), _) => Dxt::Dxt5,
-                (Some(_), _) => return Err("--dxt must be 1, 3 or 5".into()),
-                (None, Some(d)) => d.format,
-                (None, None) => unreachable!("description is loaded when dxt is missing"),
-            };
-            let levels = load_texture(&file)?;
-            let bytes = match format.as_str() {
-                "png" => {
-                    let l = match mip {
-                        Some(k) => levels.iter().find(|l| l.id == k),
-                        None => levels.first(),
-                    }
-                    .ok_or("requested mip level is not in the file")?;
-                    let (lw, lh) = level_dims(w, h, l.id);
-                    let mut rgba = decode_dxt(&l.data, lw, lh, fmt).map_err(|e| e.to_string())?;
-                    let (mut ow, mut oh) = (lw, lh);
-                    if let (true, Some(d)) = (crop, &desc) {
-                        let s = l.id.clamp(0, 31) as u32;
-                        ow = (d.real_width >> s).clamp(1, lw);
-                        oh = (d.real_height >> s).clamp(1, lh);
-                        let mut cut = Vec::with_capacity(ow as usize * oh as usize * 4);
-                        for y in 0..oh as usize {
-                            let a = y * lw as usize * 4;
-                            cut.extend_from_slice(&rgba[a..a + ow as usize * 4]);
-                        }
-                        rgba = cut;
-                    }
-                    write_png(ow, oh, &rgba).map_err(|e| e.to_string())?
-                }
-                "dds" => {
-                    let top = levels.first().ok_or("no levels")?.id;
-                    let chain: Vec<&[u8]> = levels
-                        .iter()
-                        .enumerate()
-                        .take_while(|(i, l)| l.id == top + *i as i32)
-                        .map(|(_, l)| l.data.as_slice())
-                        .collect();
-                    let (lw, lh) = level_dims(w, h, top);
-                    write_dds(lw, lh, fmt, &chain).map_err(|e| e.to_string())?
-                }
-                other => return Err(format!("unknown format {other:?}, use png or dds")),
-            };
-            std::fs::write(&output, bytes).map_err(|e| format!("{}: {e}", output.display()))?;
-            Ok(0)
-        }
+        } => tex_convert(
+            &ConvertJob {
+                file,
+                size,
+                dxt,
+                db,
+                db_id,
+                tdb,
+                index,
+                crop,
+                format,
+                mip,
+                output,
+                overwrite,
+            },
+            err,
+        ),
         Command::Tex {
             command:
                 TexCommand::ConvertAll {
@@ -3027,64 +3305,7 @@ missing samples:",
                     crop,
                     overwrite,
                 },
-        } => {
-            let output = output.unwrap_or_else(|| {
-                let name = folder.file_name().map_or_else(
-                    || "textures".to_owned(),
-                    |n| n.to_string_lossy().into_owned(),
-                );
-                work::work_dir().0.join(format!("{name}_{format}"))
-            });
-            let mut files = Vec::new();
-            collect_files(&folder, &mut files).map_err(|e| format!("{}: {e}", folder.display()))?;
-            files.retain(|f| {
-                let n = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                n.to_ascii_lowercase().ends_with("(texture).bin")
-            });
-            let ext = if format == "dds" { "dds" } else { "png" };
-            let (mut done, mut failed) = (0u64, 0u64);
-            for f in &files {
-                let rel = f.strip_prefix(&folder).unwrap_or(f);
-                let mut target = output.join(rel);
-                let stem = rel.file_name().and_then(|n| n.to_str()).map_or_else(
-                    || "texture".to_owned(),
-                    |n| n.trim_end_matches(".bin").to_owned(),
-                );
-                target.set_file_name(format!("{stem}.{ext}"));
-                if let Some(dir) = target.parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-                }
-                let one = Command::Tex {
-                    command: TexCommand::Convert {
-                        file: f.clone(),
-                        size: None,
-                        dxt: None,
-                        db: None,
-                        db_id: None,
-                        tdb: None,
-                        index: None,
-                        crop,
-                        format: format.clone(),
-                        mip: None,
-                        output: target,
-                        overwrite,
-                    },
-                };
-                match run(one, out, err) {
-                    Ok(_) => done += 1,
-                    Err(e) => {
-                        say!(err, "{}: {e}", f.display());
-                        failed += 1;
-                    }
-                }
-            }
-            say!(
-                out,
-                "Converted {done} texture(s) to {}, {failed} failed",
-                output.display()
-            );
-            Ok(u8::from(failed > 0))
-        }
+        } => cmd_convert_all((folder, output, format, crop, overwrite), out, err),
         Command::Verify { path } => {
             let mut files = Vec::new();
             collect_files(&path, &mut files).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -3121,6 +3342,11 @@ missing samples:",
         Command::Hex { command } => hex::run_hex(command, out),
         Command::Fs { command } => fs::run_fs(command, out),
         Command::Work { command } => work::run_work(command, out),
+        Command::Batch {
+            plan,
+            keep_going,
+            dry_run,
+        } => batch::run_batch(&plan, keep_going, dry_run, out, err),
         Command::Manifest { command } => manifest::run_manifest(command, out),
         Command::Loc {
             command:
@@ -3256,6 +3482,9 @@ missing samples:",
     }
 }
 
+/// Stack of the thread that builds the command-line parser.
+const PARSE_STACK_BYTES: usize = 16 * 1024 * 1024;
+
 /// Parses `argv` (without the program name) and runs the command, writing the report into
 /// `out` and diagnostics into `err`. This is what the binary calls and what the console of
 /// the Tools tab calls.
@@ -3267,7 +3496,20 @@ pub fn run_args(
     out: &mut dyn std::io::Write,
     err: &mut dyn std::io::Write,
 ) -> Result<u8, String> {
-    match <Cli as clap::Parser>::try_parse_from(std::iter::once("adv".to_owned()).chain(args)) {
+    // Building the parser of this many subcommands needs more stack than a test thread or the
+    // worker of the console has in a debug build, so it is done on a thread of its own.
+    let parse = |args: Vec<String>| {
+        <Cli as clap::Parser>::try_parse_from(std::iter::once("adv".to_owned()).chain(args))
+    };
+    let parsed = std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(PARSE_STACK_BYTES)
+            .spawn_scoped(scope, || parse(args.clone()))
+            .ok()
+            .and_then(|t| t.join().ok())
+    })
+    .unwrap_or_else(|| parse(args));
+    match parsed {
         Ok(cli) => match cli.command {
             Some(command) => run(command, out, err),
             None => Ok(0),

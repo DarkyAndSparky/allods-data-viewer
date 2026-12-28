@@ -3,9 +3,9 @@
 
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
-  "anim", "audio export", "audio list", "audio scan", "bev", "blobs", "db geometry", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
+  "anim", "audio export", "audio list", "audio scan", "batch", "bev", "blobs", "db geometry", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
   "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
-  "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "work",
+  "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "work",
 ] as const;
 
 /** Words the console itself answers (they are not `adv` commands). */
@@ -35,6 +35,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "db texture": { usage: "db texture <pack.bin> [--filter <wildcard>]", examples: ['db texture pack.bin --filter "*Icon*"'] },
   "db visual-item": { usage: "db visual-item <pack.bin> [--filter <wildcard>]", examples: ['db visual-item pack.bin --filter "*Sword*"'] },
   diff: { usage: "diff <A> <B> [--paths] [--limit N] [--per-archive]", examples: ['diff "C:\\old\\data\\Packs" "C:\\new\\data\\Packs" --per-archive'] },
+  "batch": { usage: "batch <plan.json> [--keep-going] [--dry-run]", examples: ["batch plan.json --dry-run", "batch plan.json --keep-going"] },
   "bind-coverage": { usage: "bind-coverage <client-folder> [--samples <N>]", examples: ['bind-coverage "C:\\Games\\Allods" --samples 20'] },
   "dump-record": { usage: "dump-record <pack.bin> <name-substring> [--bytes <N>]", examples: ["dump-record pack.bin Wolf --bytes 64"] },
   doctor: { usage: "doctor [PATH] [--manifest FILE] [--json]", examples: ['doctor "C:\\Games\\Allods"'] },
@@ -70,6 +71,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "tex convert": { usage: "tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--overwrite]", examples: ["tex convert Icon.bin -o icon.png", "tex convert Icon.bin -o icon.dds --format dds --dxt 5"] },
   "tex convert-all": { usage: "tex convert-all <FOLDER> -o <DIR> [--format png|dds] [--crop] [--overwrite]", examples: ["tex convert-all extracted -o pictures", "tex convert-all extracted -o dds --format dds"] },
   "deps": { usage: "deps <client-folder> <model> [--format text|json|dot]", examples: ['deps "C:\\Games\\Allods" "Data.pak/Models/x.(Geometry).bin" --format dot'] },
+  "query": { usage: "query <folder> [--kind K] [--name GLOB] [--min-size N] [--min-width N] [--limit N] [--format text|json]", examples: ['query "C:\\Games\\Allods" --kind texture --min-width 2048', 'query "C:\\Games\\Allods" --name "hero*" --kind model'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },
   tree: { usage: "tree <PAK> [--dir DIR] [--depth N]", examples: ["tree T.pak --dir Data --depth 1"] },

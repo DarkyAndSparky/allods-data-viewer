@@ -1,3 +1,5 @@
+import { showPropSearch } from "./propsearch";
+import { showPalette } from "./palette";
 import { showNotice } from "./notice";
 import { showSettings } from "./settings";
 import { SEEK_SECONDS, seekMedia, toggleMute, togglePlay, wireMediaSession } from "./mediakeys";
@@ -13,7 +15,7 @@ import type { Ui } from "./ctx";
 import { actionFor, ACTIONS, bindings, comboOf, showCombo, worksWhileTyping, type ActionId } from "./keymap";
 
 /** What the keyboard help and the shortcuts need from the window. */
-export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio" | "api" | "selected" | "select" | "showFolder" | "play"> & { open(path: string): Promise<void>; lang?: Ui["lang"]; dialogs?: Ui["dialogs"]; relanguage?(lang: Ui["lang"]): void };
+export type ShortcutUi = Pick<Ui, "host" | "tr" | "notice" | "player" | "dockAudio" | "api" | "selected" | "select" | "showFolder" | "play" | "searchScope"> & { open(path: string): Promise<void>; lang?: Ui["lang"]; dialogs?: Ui["dialogs"]; relanguage?(lang: Ui["lang"]): void };
 
 /** Keys that cannot be changed: the keys and the i18n key of what they do. */
 export const FIXED_SHORTCUTS: [string, Key][] = [
@@ -189,6 +191,8 @@ function runAction(id: ActionId, ui: ShortcutUi, focus: (selector: string) => vo
   const done = (): true => (e.preventDefault(), true);
   switch (id) {
     case "help": return done(), showHelp(ui), true;
+    case "propSearch": return done(), showPropSearch(ui), true;
+    case "palette": return done(), showPalette(ui, (a) => void runAction(a, ui, focus, new KeyboardEvent("keydown"))), true;
     case "settings": {
       if (!ui.relanguage || !ui.lang) return false;
       return done(), showSettings({ host: ui.host, tr: ui.tr, notice: ui.notice, lang: ui.lang, relanguage: ui.relanguage.bind(ui), dialogs: ui.dialogs }), true;

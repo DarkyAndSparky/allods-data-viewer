@@ -3017,6 +3017,7 @@ pub mod exportall;
 pub mod hexedit;
 pub mod hextemplate;
 pub mod manifest;
+pub mod query;
 pub mod tools;
 
 #[cfg(test)]
