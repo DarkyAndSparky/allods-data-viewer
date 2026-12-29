@@ -4,7 +4,7 @@ import { save, saved } from "./state";
 /** The actions whose keys can be changed in the settings. */
 export type ActionId =
   | "help" | "search" | "path" | "openFolder" | "quickOpen" | "paneB" | "prevFile" | "nextFile"
-  | "palette" | "propSearch" | "settings" | "reload" | "hex" | "play" | "mute" | "zoomIn" | "zoomOut" | "zoomReset";
+  | "palette" | "propSearch" | "proc" | "settings" | "reload" | "hex" | "play" | "mute" | "zoomIn" | "zoomOut" | "zoomReset";
 
 /** One remappable action: what it does (i18n key) and the keys it has out of the box. */
 export interface Action {
@@ -30,6 +30,7 @@ export const ACTIONS: Action[] = [
   { id: "zoomOut", label: "keyZoomOut", defaults: ["Ctrl+-"] },
   { id: "zoomReset", label: "keyZoomReset", defaults: ["Ctrl+0"] },
   { id: "propSearch", label: "keyPropSearch", defaults: ["Ctrl+Shift+F"] },
+  { id: "proc", label: "keyProc", defaults: ["Ctrl+Shift+M"] },
   { id: "palette", label: "keyPalette", defaults: ["Ctrl+Shift+P"] },
   { id: "settings", label: "keySettings", defaults: ["Ctrl+,"] },
   { id: "help", label: "keyHelp", defaults: ["F1", "?"] },

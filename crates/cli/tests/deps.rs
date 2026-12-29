@@ -22,3 +22,15 @@ fn deps_refuses_what_is_not_a_model() {
     let (code, _) = run(&["deps", d, "x.(Geometry).bin", "--format", "xml"]);
     assert_eq!(code, Some(1));
 }
+
+#[test]
+fn reverse_deps_find_nothing_in_a_folder_without_models_and_refuse_dot() {
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("x.(Geometry).bin"), b"junk").expect("write");
+    let d = dir.path().to_str().expect("utf-8");
+    let (code, _) = run(&["deps", d, "t.(Texture).bin", "--reverse"]);
+    assert_eq!(code, Some(1));
+    let (code, err) = run(&["deps", d, "t.(Texture).bin", "--reverse", "--format", "dot"]);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("text or json"), "{err}");
+}

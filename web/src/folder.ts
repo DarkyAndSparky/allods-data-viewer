@@ -4,13 +4,14 @@ import { rememberFolder } from "./relang";
 import { batchExportButton } from "./batch-export";
 import { exportFolderButton } from "./saveas";
 import { saveRaw } from "./saveas";
-import { bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
+import { bookmarkLabel, bookmarks, entryMenu, goBookmark, isBookmarked, toggleBookmark } from "./bookmarks";
 import { toAppError, type Item, type Kind } from "./api";
 import { h } from "./dom";
 import { formatBytes } from "./format";
 import { tf, type Key } from "./i18n";
 import { isJunkName, joinPath } from "./paths";
 import { PAGE_SIZE, pageRows } from "./paging";
+import { cachedThumb, rememberThumb } from "./thumbcache";
 import { ModelSnapshot } from "./thumbs";
 import { filterItems, sortItems, withKinds } from "./view";
 import type { Ui } from "./ctx";
@@ -68,7 +69,7 @@ function navCluster(ui: Ui, path: string, folderView: boolean): HTMLElement {
   const marks = bookmarks();
   const jump = h("select", { class: "bookmarks", attrs: { "aria-label": ui.tr("bookmarksLabel"), title: ui.tr("bookmarksLabel") } });
   jump.append(h("option", { text: `${ui.tr("bookmarksLabel")} (${marks.length})`, attrs: { value: "" } }));
-  marks.forEach((m, i) => jump.append(h("option", { text: `${m.dir ? "📁" : "·"} ${m.path === "" ? "/" : m.path}`, attrs: { value: String(i) } })));
+  marks.forEach((m, i) => jump.append(h("option", { text: bookmarkLabel(m), attrs: { value: String(i), title: m.note ?? "" } })));
   jump.addEventListener("change", () => {
     const m = marks[Number(jump.value)];
     if (m) goBookmark(ui, m, showFolder);
@@ -215,11 +216,19 @@ export function revoke(ui: Ui): void {
 /** Small picture of a texture or a model for the tile view; `null` when there is none. */
 export async function thumbnail(ui: Ui, full: string, kind: Kind): Promise<string | null> {
   if (!ui.api) return null;
-  if (kind === "texture") return ui.blobUrl(await ui.api.image(full), "image/png");
+  const key = `${ui.rootLabel}\u0000${full}`;
+  const seen = cachedThumb(key);
+  if (seen) return ui.blobUrl(seen.data, seen.mime);
+  if (kind === "texture") {
+    const png = await ui.api.image(full);
+    rememberThumb(key, png, "image/png");
+    return ui.blobUrl(png, "image/png");
+  }
   if (kind === "model") {
     ui.snapshot ??= new ModelSnapshot();
     const blob = await ui.snapshot.render(await ui.api.mesh(full));
     if (!blob) return null;
+    rememberThumb(key, await blob.arrayBuffer(), "image/png");
     const u = URL.createObjectURL(blob);
     ui.urls.push(u);
     return u;

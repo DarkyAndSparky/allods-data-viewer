@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/cli", "crates/session", "crates/proc", "crates/desktop"]
 
 [workspace.package]
-version = "0.1.153"
+version = "0.1.157"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -26,10 +26,10 @@ md-5 = "0.11.0"
 regex = "1.13.2"
 zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2"] }
 clap = { version = "4", features = ["derive"] }
-adv-cli = { path = "crates/cli", version = "0.1.153" }
-adv-core = { path = "crates/core", version = "0.1.153" }
-adv-session = { path = "crates/session", version = "0.1.153" }
-adv-proc = { path = "crates/proc", version = "0.1.153" }
+adv-cli = { path = "crates/cli", version = "0.1.157" }
+adv-core = { path = "crates/core", version = "0.1.157" }
+adv-session = { path = "crates/session", version = "0.1.157" }
+adv-proc = { path = "crates/proc", version = "0.1.157" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

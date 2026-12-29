@@ -111,6 +111,8 @@ export interface QueryArgs {
   minSize?: number;
   minWidth?: number;
   minHeight?: number;
+  minVertices?: number;
+  maxVertices?: number;
   limit: number;
 }
 
@@ -121,6 +123,8 @@ export interface QueryHit {
   size: number;
   width: number | null;
   height: number | null;
+  vertices?: number | null;
+  triangles?: number | null;
 }
 
 /** One texture a part of a model refers to; `path` is empty when no archive has the file. */

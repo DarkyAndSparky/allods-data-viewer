@@ -25,7 +25,26 @@ export function applyChannel(px: Uint8ClampedArray, mode: ChannelMode): void {
   }
 }
 
-async function render(png: ArrayBuffer, mode: ChannelMode): Promise<Blob | null> {
+/** Draws an atlas grid of `cols` x `rows` cells over RGBA pixels (one pixel wide lines). */
+export function drawGrid(px: Uint8ClampedArray, width: number, height: number, cols: number, rows: number): void {
+  const put = (x: number, y: number): void => {
+    const o = (y * width + x) * 4;
+    px[o] = 255;
+    px[o + 1] = 64;
+    px[o + 2] = 64;
+    px[o + 3] = 255;
+  };
+  for (let c = 0; c <= cols; c++) {
+    const x = Math.min(width - 1, Math.round((c * width) / cols));
+    for (let y = 0; y < height; y++) put(x, y);
+  }
+  for (let r = 0; r <= rows; r++) {
+    const y = Math.min(height - 1, Math.round((r * height) / rows));
+    for (let x = 0; x < width; x++) put(x, y);
+  }
+}
+
+async function render(png: ArrayBuffer, mode: ChannelMode, grid: [number, number] | null = null): Promise<Blob | null> {
   if (typeof createImageBitmap !== "function") return null;
   const bmp = await createImageBitmap(new Blob([png], { type: "image/png" }));
   const canvas = document.createElement("canvas");
@@ -36,6 +55,7 @@ async function render(png: ArrayBuffer, mode: ChannelMode): Promise<Blob | null>
   ctx.drawImage(bmp, 0, 0);
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
   applyChannel(data.data, mode);
+  if (grid) drawGrid(data.data, canvas.width, canvas.height, grid[0], grid[1]);
   ctx.putImageData(data, 0, 0);
   return new Promise((done) => canvas.toBlob(done, "image/png"));
 }
@@ -49,18 +69,29 @@ export function textureTools(ui: Ui, png: ArrayBuffer, img: HTMLImageElement, wr
   const channel = h("select", { attrs: { "aria-label": ui.tr("channelLabel"), title: ui.tr("channelLabel") } });
   for (const m of CHANNEL_MODES) channel.append(h("option", { text: ui.tr(names[m]), attrs: { value: m } }));
   const original = img.src;
-  channel.addEventListener("change", () => {
+  const cols = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "×", "aria-label": ui.tr("gridCols"), title: ui.tr("gridCols") } });
+  const rows = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "↕", "aria-label": ui.tr("gridRows"), title: ui.tr("gridRows") } });
+  const cells = (): [number, number] | null => {
+    const c = Math.trunc(Number(cols.value));
+    const r = Math.trunc(Number(rows.value));
+    return c >= 1 && r >= 1 && c <= 64 && r <= 64 ? [c, r] : null;
+  };
+  const refresh = (): void => {
     const mode = channel.value as ChannelMode;
-    if (mode === "rgba") {
+    const grid = cells();
+    if (mode === "rgba" && !grid) {
       img.src = original;
       return;
     }
-    void render(png, mode)
+    void render(png, mode, grid)
       .then(async (b) => {
         if (b) img.src = ui.blobUrl(await b.arrayBuffer(), "image/png");
       })
       .catch(() => undefined);
-  });
+  };
+  channel.addEventListener("change", refresh);
+  cols.addEventListener("change", refresh);
+  rows.addEventListener("change", refresh);
   const bg = h("select", { attrs: { "aria-label": ui.tr("backgroundLabel"), title: ui.tr("backgroundLabel") } });
   for (const b of BACKGROUNDS) bg.append(h("option", { text: ui.tr(bgNames[b]), attrs: { value: b } }));
   const paint = (): void => {
@@ -68,5 +99,5 @@ export function textureTools(ui: Ui, png: ArrayBuffer, img: HTMLImageElement, wr
   };
   bg.addEventListener("change", paint);
   paint();
-  return [channel, bg];
+  return [channel, bg, cols, rows];
 }

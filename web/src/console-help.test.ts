@@ -32,7 +32,7 @@ describe("help in the style of a router", () => {
 
   it("lists what continues a part of a command, and everything for nothing", async () => {
     const part = await helpFor("audio", splitArgs, () => Promise.resolve(""), labels);
-    expect(part.split("\n").length).toBe(3);
+    expect(part.split("\n").length).toBe(4);
     expect((await helpFor("", splitArgs, () => Promise.resolve(""), labels)).split("\n").length).toBe(ADV_COMMANDS.length);
     expect(await helpFor("nonsense", splitArgs, () => Promise.resolve(""), labels)).toBe("No such command: nonsense");
   });
@@ -41,7 +41,7 @@ describe("help in the style of a router", () => {
 describe("Tab completion", () => {
   it("completes commands and the words of two-word commands", () => {
     expect(completeLine("doc", []).line).toBe("doctor ");
-    expect(completeLine("audio ", []).options).toEqual(["export", "list", "scan"]);
+    expect(completeLine("audio ", []).options).toEqual(["export", "list", "scan", "wave"]);
     expect(completeLine("audio l", []).line).toBe("audio list ");
     expect(completeLine("adv tex c", []).line).toBe("adv tex convert");
     expect(completeLine("ex", []).line).toBe("extract");

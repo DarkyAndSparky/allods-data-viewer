@@ -24,6 +24,14 @@ pub struct Query {
     pub min_height: Option<u32>,
     /// Largest texture height.
     pub max_height: Option<u32>,
+    /// Fewest vertices of a model; vertex and triangle limits select models only.
+    pub min_vertices: Option<u32>,
+    /// Most vertices of a model.
+    pub max_vertices: Option<u32>,
+    /// Fewest triangles of a model.
+    pub min_triangles: Option<u32>,
+    /// Most triangles of a model.
+    pub max_triangles: Option<u32>,
 }
 
 /// One file that passed.
@@ -37,6 +45,8 @@ pub struct Hit {
     pub size: u64,
     /// Pixel size, read only when a width or height limit is set.
     pub pixels: Option<(u32, u32)>,
+    /// Vertex and triangle counts, read only when a model limit is set.
+    pub mesh: Option<(u32, u32)>,
 }
 
 /// The name of a kind as `adv query --kind` spells it.
@@ -94,6 +104,20 @@ impl Query {
             || self.max_height.is_some()
     }
 
+    fn needs_mesh(&self) -> bool {
+        self.min_vertices.is_some()
+            || self.max_vertices.is_some()
+            || self.min_triangles.is_some()
+            || self.max_triangles.is_some()
+    }
+
+    fn mesh_ok(&self, (v, t): (u32, u32)) -> bool {
+        self.min_vertices.is_none_or(|m| v >= m)
+            && self.max_vertices.is_none_or(|m| v <= m)
+            && self.min_triangles.is_none_or(|m| t >= m)
+            && self.max_triangles.is_none_or(|m| t <= m)
+    }
+
     fn pixels_ok(&self, (w, h): (u32, u32)) -> bool {
         self.min_width.is_none_or(|m| w >= m)
             && self.max_width.is_none_or(|m| w <= m)
@@ -120,6 +144,18 @@ impl Session {
         let mut seen = 0usize;
         self.query_walk(start, query, limit, 0, &mut seen, &mut hits)?;
         Ok(hits)
+    }
+
+    /// Vertex and triangle counts of a geometry file; `None` when it cannot be read.
+    fn mesh_counts(&self, vpath: &str) -> Option<(u32, u32)> {
+        let raw = self.read(vpath).ok()?;
+        let data = adv_core::geometry::inflate(&raw, &self.limits).ok()?;
+        let g = adv_core::geometry::parse(&data, None).ok()?;
+        let verts = g.vertex_data.len().checked_div(g.stride)?;
+        Some((
+            u32::try_from(verts).ok()?,
+            u32::try_from(g.indices.len() / 3).ok()?,
+        ))
     }
 
     fn query_walk(
@@ -171,11 +207,23 @@ impl Session {
                     _ => continue,
                 }
             }
+            let mut mesh = None;
+            if q.needs_mesh() {
+                if item.kind != FileKind::Model {
+                    continue;
+                }
+                mesh = self.mesh_counts(&child);
+                match mesh {
+                    Some(m) if q.mesh_ok(m) => {}
+                    _ => continue,
+                }
+            }
             hits.push(Hit {
                 path: child,
                 kind: item.kind,
                 size,
                 pixels,
+                mesh,
             });
         }
         Ok(())

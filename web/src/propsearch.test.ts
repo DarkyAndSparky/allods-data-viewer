@@ -21,7 +21,7 @@ describe("search by properties", () => {
     hh.value = "";
     document.querySelector<HTMLButtonElement>(".prop-form button")!.click();
     await new Promise((r) => setTimeout(r, 5));
-    expect(queryFiles).toHaveBeenCalledWith({ under: "a", kind: "texture", name: "*.bin", minSize: 1000, minWidth: 256, minHeight: undefined, limit: 200 });
+    expect(queryFiles).toHaveBeenCalledWith({ under: "a", kind: "texture", name: "*.bin", minSize: 1000, minWidth: 256, minHeight: undefined, minVertices: undefined, maxVertices: undefined, limit: 200 });
     expect(document.body.textContent).toContain("512×256");
     document.querySelector<HTMLButtonElement>(".hit-list button")!.click();
     expect(select).toHaveBeenCalledWith("a/b.(Texture).bin");

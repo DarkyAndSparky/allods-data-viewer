@@ -1997,6 +1997,8 @@ pub struct QueryHitDto {
     pub size: u64,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub vertices: Option<u32>,
+    pub triangles: Option<u32>,
 }
 
 /// Files by kind, name pattern, size and texture size (the same search as `adv query`).
@@ -2010,6 +2012,8 @@ async fn query_files(
     min_size: Option<u64>,
     min_width: Option<u32>,
     min_height: Option<u32>,
+    min_vertices: Option<u32>,
+    max_vertices: Option<u32>,
     limit: usize,
     side: Option<String>,
 ) -> Result<Vec<QueryHitDto>, AppError> {
@@ -2029,6 +2033,8 @@ async fn query_files(
             min_size,
             min_width,
             min_height,
+            min_vertices,
+            max_vertices,
             ..Query::default()
         };
         Ok(s.query(&under, &q, limit.min(1000))
@@ -2040,6 +2046,8 @@ async fn query_files(
                 size: h.size,
                 width: h.pixels.map(|p| p.0),
                 height: h.pixels.map(|p| p.1),
+                vertices: h.mesh.map(|m| m.0),
+                triangles: h.mesh.map(|m| m.1),
             })
             .collect())
     })

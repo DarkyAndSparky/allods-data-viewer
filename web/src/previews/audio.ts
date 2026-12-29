@@ -7,6 +7,30 @@ import type { Ui } from "../ctx";
 import { exportBankButton, saveButton } from "../saveas";
 import { rememberBank, rememberStream } from "../mediakeys";
 import { PAGE_SIZE, pageRows } from "../paging";
+import { wavePeaks } from "../wavepeaks";
+
+/** Draws the waveform of the sound in the dock; a click on it jumps to that place. */
+export function drawWave(ui: Ui, wav: ArrayBuffer): void {
+  let cv = ui.dock.querySelector<HTMLCanvasElement>("canvas.dock-wave");
+  if (!cv) {
+    cv = h("canvas", { class: "dock-wave", attrs: { height: "48", width: "600", "aria-label": ui.tr("waveLabel") } });
+    cv.addEventListener("click", (e: MouseEvent) => {
+      const d = ui.dockAudio.duration;
+      if (Number.isFinite(d) && d > 0) ui.dockAudio.currentTime = (e.offsetX / cv!.clientWidth) * d;
+    });
+    ui.dock.append(cv);
+  }
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const mid = cv.height / 2;
+  ctx.fillStyle = getComputedStyle(cv).color || "#888";
+  for (const [i, [lo, hi]] of wavePeaks(wav, cv.width).entries()) {
+    const y1 = mid - (hi / 32768) * mid;
+    const y2 = mid - (lo / 32768) * mid;
+    ctx.fillRect(i, y1, 1, Math.max(1, y2 - y1));
+  }
+}
 
 /** The list of the streams of a sound bank with play and save buttons. */
 export function audioPane(ui: Ui, path: string, streams: { name: string; seconds: number | null; frequency: number | null; channels: number }[]): HTMLElement {
@@ -54,6 +78,7 @@ export async function playStream(ui: Ui, path: string, index: number, name: stri
   try {
     const wav = await ui.api.audio(path, index);
     ui.dockAudio.src = ui.blobUrl(wav, soundMime(wav));
+    drawWave(ui, wav);
     await ui.dockAudio.play();
   } catch (e) {
     ui.showError(toAppError(e));

@@ -5,6 +5,25 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.157
+
+- Database search, CLI first: `adv db grep` finds text in the data image of a database and names the record (resource and struct type) each hit lies in (`adv_core::dbgrep`; text only, the record layouts are not decoded), `adv db summary` counts resources per struct type, `adv db list --struct NAME` keeps one type.
+- Bookmarks of files and folders can carry a note (menu "Note on this bookmark…", shown in the bookmark list; kept in the browser storage of the app, at most 200 characters).
+- Thumbnails: finished tiles of textures and models are kept in memory (up to 400, small ones only), so a folder seen before shows its pictures at once (`web/src/thumbcache.ts`).
+
+## 0.1.156
+
+- Textures: `adv tex convert --channel rgb|r|g|b|a` (PNG: opaque colour or one channel as grey); the picture view got an atlas grid (columns and rows boxes draw a grid over the picture, also with a channel chosen). The channel selector, mip levels (`--mip`) and backgrounds were there already.
+- Models: `adv geom uv` draws the UV unwrap as a PNG (`adv_core::uvmap`). The wireframe switch was there already (the backlog row was out of date).
+- Sound: `adv audio wave` (shape as text or JSON peaks, level, clipped samples; `adv_core::wavepeaks`) and a waveform in the player dock (click jumps to the place; `web/src/wavepeaks.ts`).
+
+## 0.1.155
+
+- GUI on top of `adv proc`: the window "Process memory" (Ctrl+Shift+M, also in the command palette): a filtered list of processes, then buttons Modules, Regions, Threads, Stack, Strings (with a text filter), Hex (address and size) and Dump to the work folder (all readable memory or one module, optionally as a minidump). Every button runs the matching `adv proc ...` command through the console engine, so the window can do nothing the command line cannot, and nothing is written into a process. When the system has no process reader the window shows the reason. No new desktop command (`web/src/procpanel.ts`, tests).
+- `adv deps <FOLDER> <TEXTURE> --reverse [--under PATH] [--limit N]`: the models and parts that use a texture (`Session::texture_users`; text or json).
+- `adv query` limits for models: `--min-vertices`, `--max-vertices`, `--min-triangles`, `--max-triangles` (counts shown in the output and in json); the "Find by properties" window got the vertex limits (desktop `query_files` takes `min_vertices`/`max_vertices`; the desktop code is not compiled in the sandbox).
+- `adv watch <FOLDER> [--interval S] [--count N] [--timeout S] [--verify]`: reports added, changed and removed files, and with `--verify` reads every entry of an added or changed `.pak`; always ends by count or timeout.
+
 ## 0.1.153
 
 - CLI first, read-only: `adv proc list | modules | regions | threads | read | dump | strings | stack` looks at the memory of a running process (the game client) to analyse data formats. New crate `adv-proc` (`crates/proc`): a process is opened for query and read only; nothing is written into it, injected, debugged or suspended. `dump` copies a module, an address range or all readable memory as raw bytes or as a minidump (system information, module list, memory ranges) for WinDbg, IDA, x64dbg or Ghidra; `strings` finds ASCII and UTF-16 text; `stack` lists the stack values that point into module code as `module+offset` (a scan, not an exact unwind). Nothing replaces an existing file without `--overwrite`; `--limit-mib` caps a copy.

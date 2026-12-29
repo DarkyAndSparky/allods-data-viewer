@@ -16,6 +16,7 @@ pub mod celt;
 pub mod clientid;
 pub mod db;
 pub mod db32;
+pub mod dbgrep;
 pub mod dress70;
 pub mod error;
 pub mod extract;
@@ -50,6 +51,7 @@ pub mod svg;
 pub mod tdb;
 pub mod texheur;
 pub mod texture;
+pub mod uvmap;
 pub mod version;
 pub mod video;
 #[cfg(test)]
@@ -57,6 +59,7 @@ mod video_fixture;
 pub mod vorbis;
 mod vorbis_setups;
 pub mod vpath;
+pub mod wavepeaks;
 pub mod xdb;
 pub mod zipdir;
 

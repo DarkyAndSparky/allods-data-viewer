@@ -7,10 +7,10 @@ an item moves to a sprint or the [ROADMAP.md](ROADMAP.md) when the owner picks i
 
 | Idea | Note |
 |---|---|
-| `adv deps`: the reverse direction (which models use a texture) and animations | open; `adv deps FOLDER MODEL` (parts and textures as text, JSON, DOT) is done in 0.1.149 |
-| `adv watch <folder>`: watch a folder and rebuild or check on change | open |
+| `adv deps`: animations (which clips a model uses) | open; the model→textures direction is done in 0.1.149 and the reverse (`--reverse`, which models use a texture) in 0.1.155 |
+| `adv watch`: rebuild on change | `adv watch` reports changes and verifies changed `.pak` files since 0.1.155; open: running a command on change (needs a safe way to start `adv` itself) |
 | Batch mode: `adv batch plan.json`, many commands in one run | done in 0.1.152 |
-| `adv search` by properties | `adv query` (kind, name, size, texture size) and the "Find by properties" window are done in 0.1.151; open: model vertex counts |
+| `adv search` by properties | `adv query` (kind, name, size, texture size, model vertices and triangles) and the "Find by properties" window are done (0.1.151, 0.1.155); open: search by database content |
 
 Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`, `adv diff --sums` (HEX sprint), Tab after `--entry` in the console (0.1.145).
 
@@ -20,14 +20,14 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 |---|---|
 | Asset diff between builds: added, removed, changed, with before/after previews of textures and models | done: `adv diff`, the Tools panel and the tree of differences of the "Two clients" tab, which opens the picked file in both columns |
 | Dependency graph in the interface: who refers to this resource | open; "what it refers to" is the Links section of the info panel for models (0.1.149) |
-| Atlas and texture channel viewer: R, G, B, A separately, mip levels, atlas grid | open |
-| Models: wireframe, UV unwrap, skeleton bones, highlight of the chosen animation | open |
-| Audio: waveform, loop points, spectrum | open |
-| Thumbnail cache so folder tiles open instantly | open |
+| Atlas and texture channel viewer: R, G, B, A separately, mip levels, atlas grid | done: channel selector (earlier), `tex convert --mip/--channel`, atlas grid (0.1.156); open: a mip-level picker in the picture view (needs a desktop command) |
+| Models: wireframe, UV unwrap, skeleton bones, highlight of the chosen animation | wireframe done earlier; `adv geom uv` since 0.1.156; open: bones overlay and UV view in the 3D pane, highlight of the clip |
+| Audio: waveform, loop points, spectrum | waveform in the dock and `adv audio wave` since 0.1.156; open: loop points (not read from the banks yet), spectrum |
+| Thumbnail cache so folder tiles open instantly | done in memory in 0.1.157 (400 small pictures per session); open: a cache on disk between sessions |
 | Command palette (Ctrl+Shift+P) with every action and its key | done in 0.1.151 |
-| Bookmarks and notes on files and byte ranges, kept next to the client | byte ranges: stage 3 of the HEX sprint (0.1.137); files: open |
-| Search by content: values in database tables, identifiers | open |
-| Database (`db`) structure as a filterable table with links between records | open |
+| Bookmarks and notes on files and byte ranges, kept next to the client | byte ranges: stage 3 of the HEX sprint (0.1.137); files: bookmarks with notes in 0.1.157; open: keeping them in a file next to the client instead of the app storage |
+| Search by content: values in database tables, identifiers | `adv db grep` (text in the data image, with the record it lies in) since 0.1.157; open: numeric values (needs decoded record layouts) and a window for it |
+| Database (`db`) structure as a filterable table with links between records | `adv db summary` and `adv db list --struct` since 0.1.157; open: the table window and links between records |
 
 ## C. Work folder, export and the info panel (from the 0.1.141 test report)
 
@@ -47,4 +47,4 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
-| Process memory in the GUI: open a process in the hex viewer (read-only), module list, dump and minidump buttons, strings and stack panels | the CLI exists since 0.1.153 (`adv proc`); the GUI on top comes next, hidden when the system has no process reader; the Windows part still has to be run on a real client |
+| Process memory: open a process region inside the hex viewer itself (now the window prints a hex dump as text), live refresh | the CLI is `adv proc` (0.1.153) and the window is Ctrl+Shift+M (0.1.154); the Windows part still has to be run on a real client |

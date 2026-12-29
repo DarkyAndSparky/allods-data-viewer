@@ -1605,3 +1605,9 @@ dialog::-webkit-scrollbar-track { margin: 10px 0; }
 .prop-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-bottom: 0.5rem; }
 .prop-field { display: grid; gap: 0.15rem; font-size: 0.8rem; }
 .prop-field input, .prop-field select { max-width: 9rem; }
+
+.proc-in { width: 9rem; }
+.proc-list { max-height: 12rem; overflow: auto; }
+.proc-out { max-height: 20rem; overflow: auto; white-space: pre; font-family: var(--mono, monospace); font-size: 0.8rem; margin: 0.5rem 0 0; }
+.grid-in { width: 3.5rem; }
+.dock-wave { width: 100%; height: 48px; color: var(--accent, #6aa9ff); cursor: pointer; display: block; }

@@ -3,10 +3,10 @@
 
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
-  "anim", "audio export", "audio list", "audio scan", "batch", "bev", "blobs", "db geometry", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "anim", "audio export", "audio list", "audio scan", "audio wave", "batch", "bev", "blobs", "db geometry", "db grep", "db summary", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
+  "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "proc dump", "proc list", "proc modules", "proc read", "proc regions", "proc stack", "proc strings", "proc threads",
-  "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "work",
+  "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "watch", "work",
 ] as const;
 
 /** Words the console itself answers (they are not `adv` commands). */
@@ -28,10 +28,13 @@ export function shellArgs(words: string[], cwd: string): string[] | undefined {
 export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; examples: string[] }> = {
   anim: { usage: "anim <FILE> [--json]", examples: ["anim Clip.bin", "anim Clip.bin --json"] },
   "audio export": { usage: "audio export <FILE> -o <DIR> [--format wav|mp3] [--overwrite] [--vgmstream PATH]", examples: ["audio export Bank5.0.bsb -o out --format wav"] },
+  "audio wave": { usage: "audio wave <FILE> [--index N] [--width N] [--rows N] [--json]", examples: ["audio wave Bank5.0.bsb --index 3", "audio wave Bank5.0.bsb --index 3 --json"] },
   "audio list": { usage: "audio list <FILE>", examples: ["audio list Bank5.0.bsb"] },
   "audio scan": { usage: "audio scan <FOLDER> [--json]", examples: ['audio scan "C:\\Games\\Allods\\data\\Packs"'] },
   bev: { usage: "bev <FILE> [--json] [--unpack PATH] [--overwrite]", examples: ["bev Sounds.bev", "bev Sounds.bev --unpack out --overwrite"] },
   blobs: { usage: "blobs <FILE>", examples: ["blobs Model.bin"] },
+  "db grep": { usage: "db grep <pack.bin> <TEXT> [--min-len N] [--limit N] [--json]", examples: ['db grep pack.bin wolf --limit 20'] },
+  "db summary": { usage: "db summary <pack.bin> [--json]", examples: ["db summary pack.bin"] },
   "db geometry": { usage: "db geometry <pack.bin> [--filter <wildcard>]", examples: ['db geometry pack.bin --filter "*Wolf*"'] },
   "db texture": { usage: "db texture <pack.bin> [--filter <wildcard>]", examples: ['db texture pack.bin --filter "*Icon*"'] },
   "db visual-item": { usage: "db visual-item <pack.bin> [--filter <wildcard>]", examples: ['db visual-item pack.bin --filter "*Sword*"'] },
@@ -44,6 +47,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "extract-all": { usage: "extract-all <pak> -o <folder>", examples: ["extract-all T.pak -o out"] },
   "geom glb": { usage: "geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin] [--overwrite]", examples: ["geom glb Wolf.bin -o Wolf.glb --anim Run.bin"] },
   "geom info": { usage: "geom info <FILE> [--stride N]", examples: ["geom info Wolf.bin"] },
+  "geom uv": { usage: "geom uv <FILE> -o <OUT.png> [--size N] [--stride N] [--overwrite]", examples: ["geom uv Wolf.bin -o Wolf_uv.png --size 2048"] },
   "geom obj": { usage: "geom obj <FILE> -o <OUT.obj> [--stride N] [--overwrite]", examples: ["geom obj Wolf.bin -o Wolf.obj"] },
   "fs cp": { usage: "fs cp <FROM> <TO> [--overwrite]   (console: cp, copy)", examples: ["fs cp Data.pak backup", "fs cp a.txt b.txt --overwrite"] },
   "fs ls": { usage: "fs ls [DIR]   (console: ls, dir)", examples: ["fs ls C:\\Games\\Allods", "fs ls"] },
@@ -69,10 +73,10 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "loc dump": { usage: "loc dump <FILE> [--entry ENTRY] [--format csv|tsv|json] [-o FILE] [--overwrite] [--bom]", examples: ["loc dump Strings.bin --format csv -o strings.csv"] },
   pack: { usage: "pack <folder> --source <pak> -o <new.pak>", examples: ["pack out --source T.pak -o New.pak"] },
   search: { usage: "search <PATH> <QUERY> [--keys] [--limit N]", examples: ["search T.pak ok", "search T.pak ok --limit 20"] },
-  "tex convert": { usage: "tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--overwrite]", examples: ["tex convert Icon.bin -o icon.png", "tex convert Icon.bin -o icon.dds --format dds --dxt 5"] },
+  "tex convert": { usage: "tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--channel rgb|r|g|b|a] [--overwrite]", examples: ["tex convert Icon.bin -o icon.png", "tex convert Icon.bin -o icon.dds --format dds --dxt 5"] },
   "tex convert-all": { usage: "tex convert-all <FOLDER> -o <DIR> [--format png|dds] [--crop] [--overwrite]", examples: ["tex convert-all extracted -o pictures", "tex convert-all extracted -o dds --format dds"] },
-  "deps": { usage: "deps <client-folder> <model> [--format text|json|dot]", examples: ['deps "C:\\Games\\Allods" "Data.pak/Models/x.(Geometry).bin" --format dot'] },
-  "query": { usage: "query <folder> [--kind K] [--name GLOB] [--min-size N] [--min-width N] [--limit N] [--format text|json]", examples: ['query "C:\\Games\\Allods" --kind texture --min-width 2048', 'query "C:\\Games\\Allods" --name "hero*" --kind model'] },
+  "deps": { usage: "deps <client-folder> <model> [--format text|json|dot] [--reverse [--under PATH] [--limit N]]", examples: ['deps "C:\\Games\\Allods" "Data.pak/UI/Icon.(Texture).bin" --reverse', 'deps "C:\\Games\\Allods" "Data.pak/Models/x.(Geometry).bin" --format dot'] },
+  "query": { usage: "query <folder> [--kind K] [--name GLOB] [--min-size N] [--min-width N] [--min-vertices N] [--max-triangles N] [--limit N] [--format text|json]", examples: ['query "C:\\Games\\Allods" --kind model --min-vertices 20000', 'query "C:\\Games\\Allods" --kind texture --min-width 2048', 'query "C:\\Games\\Allods" --name "hero*" --kind model'] },
   "proc list": { usage: "proc list [--name TEXT]", examples: ["proc list", "proc list --name allods"] },
   "proc modules": { usage: "proc modules <PID>", examples: ["proc modules 4242"] },
   "proc regions": { usage: "proc regions <PID> [--readable]", examples: ["proc regions 4242 --readable"] },
@@ -81,6 +85,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "proc dump": { usage: "proc dump <PID> (--module NAME | --address A --size N | --all) [--minidump] [-o FILE] [--overwrite] [--limit-mib N]", examples: ["proc dump 4242 --module game.exe -o game.bin", "proc dump 4242 --all --minidump -o game.dmp"] },
   "proc strings": { usage: "proc strings <PID> [--module NAME] [--min-len N] [--grep TEXT] [--limit N]", examples: ["proc strings 4242 --grep .pak --limit 50"] },
   "proc stack": { usage: "proc stack <PID> [--tid N] [--ptr-size 4|8] [--limit N]", examples: ["proc stack 4242", "proc stack 4242 --tid 7788 --ptr-size 4"] },
+  "watch": { usage: "watch <folder> [--interval S] [--count N] [--timeout S] [--verify]", examples: ['watch "C:\\Games\\Allods\\Packs" --verify --count 1'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },
   tree: { usage: "tree <PAK> [--dir DIR] [--depth N]", examples: ["tree T.pak --dir Data --depth 1"] },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyChannel } from "./channels";
+import { applyChannel, drawGrid } from "./channels";
 
 describe("applyChannel", () => {
   const px = () => new Uint8ClampedArray([10, 20, 30, 40, 1, 2, 3, 4]);
@@ -20,5 +20,17 @@ describe("applyChannel", () => {
     const p = new Uint8ClampedArray([1, 2, 3, 4, 9, 9]);
     applyChannel(p, "r");
     expect([...p]).toEqual([1, 1, 1, 255, 9, 9]);
+  });
+});
+
+describe("drawGrid", () => {
+  it("draws the cell borders in red and leaves the inside alone", () => {
+    const px = new Uint8ClampedArray(4 * 4 * 4);
+    drawGrid(px, 4, 4, 2, 2);
+    const at = (x: number, y: number): number[] => [...px.slice((y * 4 + x) * 4, (y * 4 + x) * 4 + 4)];
+    expect(at(0, 0)).toEqual([255, 64, 64, 255]);
+    expect(at(2, 1)).toEqual([255, 64, 64, 255]);
+    expect(at(1, 1)).toEqual([0, 0, 0, 0]);
+    expect(at(3, 3)).toEqual([255, 64, 64, 255]);
   });
 });

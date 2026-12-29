@@ -48,6 +48,71 @@ impl Session {
     }
 }
 
+/// One model part that uses a texture (the answer of [`Session::texture_users`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Use {
+    /// The model file.
+    pub model: String,
+    /// Its part.
+    pub part: String,
+    /// What the texture is for there.
+    pub role: &'static str,
+}
+
+impl Session {
+    /// The models (and their parts) that use a texture file, found by walking every model
+    /// under `under` and reading its database record; models without a record are skipped.
+    /// Stops after `limit` uses.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `under` cannot be listed.
+    pub fn texture_users(
+        &self,
+        texture: &str,
+        under: &str,
+        limit: usize,
+    ) -> Result<Vec<Use>, SessionError> {
+        let q = crate::query::Query {
+            kind: Some(adv_core::browse::FileKind::Model),
+            ..crate::query::Query::default()
+        };
+        let mut out = Vec::new();
+        for hit in self.query(under, &q, usize::MAX)? {
+            let Ok(deps) = self.model_deps(&hit.path) else {
+                continue;
+            };
+            for d in deps {
+                if d.path
+                    .as_deref()
+                    .is_some_and(|p| p.eq_ignore_ascii_case(texture))
+                {
+                    out.push(Use {
+                        model: hit.path.clone(),
+                        part: d.part,
+                        role: d.role,
+                    });
+                    if out.len() >= limit {
+                        return Ok(out);
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// The uses as JSON: `{"texture": ..., "models": [{"model", "part", "role"}]}`.
+#[must_use]
+pub fn uses_json(texture: &str, uses: &[Use]) -> String {
+    let items: Vec<serde_json::Value> = uses
+        .iter()
+        .map(|u| serde_json::json!({ "model": u.model, "part": u.part, "role": u.role }))
+        .collect();
+    serde_json::to_string_pretty(&serde_json::json!({ "texture": texture, "models": items }))
+        .unwrap_or_default()
+}
+
 /// The references as indented text: a line per part, then its textures.
 #[must_use]
 pub fn deps_text(model: &str, deps: &[Dep]) -> String {

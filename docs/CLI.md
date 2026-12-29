@@ -34,6 +34,12 @@ resolved/total textures and the percentage, then up to `--samples` missing textu
 32-bit database clients (1.x–11, Cloud Pirates); 64-bit V2 clients (15.0+) have no bindings table yet.
 Example: `adv bind-coverage "allods 1.1/allods 1.1.04.28"` → `textures resolved: 47267/47296 (99.9%)`.
 
+## `adv db grep <pack.bin> <TEXT> [--min-len N] [--limit N] [--json]`
+Searches the text stored in the data image of a database (names, paths, identifiers; any case) and names the record each hit lies in: `<offset> <struct> <resource> "<text>"`. The record layouts are not decoded, so it finds text, not numbers. Defaults: texts of at least 4 characters, 200 hits. **Exit:** 0; 1 when nothing is found or on an error.
+
+## `adv db summary <pack.bin> [--json]`
+How many resources each struct type has (a table of the database), most frequent first.
+
 ## `adv db visual-item <pack.bin> [--filter <wildcard>]`
 
 Prints `VisualItem` records of a 7.0 database: dress slot (a number), hidden model elements and the texture patches
@@ -215,8 +221,8 @@ Moves or renames a file or folder. When `TO` is an existing folder the item goes
 ### `adv fs cp <FROM> <TO> [--overwrite]`
 Copies a file, or a folder with everything in it (not into itself). Existing files are replaced only with `--overwrite`. **Exit:** 0; 1 on an error.
 
-### `adv query <FOLDER> [--under PATH] [--kind K] [--name GLOB] [--min-size N] [--max-size N] [--min-width N] [--max-width N] [--min-height N] [--max-height N] [--limit N] [--format text|json]`
-Finds files by their properties in a client folder and in the archives inside it: kind (`model`, `texture`, `animation`, `audio`, `video`, `text`, `database`, `other`; the kind is judged by name), name pattern (`*` is any run of characters, case ignored), size in bytes and, for textures, the size in pixels of the largest level (a width or height limit selects textures only; a texture that cannot be read is left out). `--under` starts in a folder or archive of the folder. **Output:** one file per line, `<path><TAB><kind><TAB><size>[<TAB><width>x<height>]`; `json` prints `{"schema": 1, "files": [{"path", "kind", "size", "width", "height"}]}`. `--limit` stops after N files (default 100). No file is not an error. Not yet possible: the number of vertices of a model. **Exit:** 0.
+### `adv query <FOLDER> [--under PATH] [--kind K] [--name GLOB] [--min-size N] [--max-size N] [--min-width N] [--max-width N] [--min-height N] [--max-height N] [--min-vertices N] [--max-vertices N] [--min-triangles N] [--max-triangles N] [--limit N] [--format text|json]`
+Finds files by their properties in a client folder and in the archives inside it: kind (`model`, `texture`, `animation`, `audio`, `video`, `text`, `database`, `other`; the kind is judged by name), name pattern (`*` is any run of characters, case ignored), size in bytes and, for textures, the size in pixels of the largest level (a width or height limit selects textures only; a texture that cannot be read is left out) and, for models, the number of vertices and triangles (`--min-vertices`, `--max-vertices`, `--min-triangles`, `--max-triangles` select models only; a model that cannot be read is left out). `--under` starts in a folder or archive of the folder. **Output:** one file per line, `<path><TAB><kind><TAB><size>[<TAB><width>x<height>][<TAB>N vertices, M triangles]`; `json` prints `{"schema": 1, "files": [{"path", "kind", "size", "width", "height"}]}`. `--limit` stops after N files (default 100). No file is not an error. Not yet possible: the number of vertices of a model. **Exit:** 0.
 ```
 $ adv query "C:\Games\Allods" --kind texture --min-width 2048
 Data.pak/UI/Big.(Texture).bin	texture	4194304	2048x2048
@@ -224,8 +230,13 @@ Data.pak/UI/Big.(Texture).bin	texture	4194304	2048x2048
 
 ## Dependencies
 
-### `adv deps <FOLDER> <MODEL> [--format text|json|dot]`
-Lists what a model refers to: every part (element) of the Geometry file and the textures it uses (diffuse, bump, effect mask, environment reflection and specular), each with the texture file found by name in the archives of `FOLDER` (the model's own archive first, then Russian, English, any). `MODEL` is the path inside the folder, for example `Data.pak/Models/x.(Geometry).bin`. `json` prints `{"model", "textures": [{"part", "role", "resource", "path"}]}`, `dot` a Graphviz graph (a texture that no archive has is drawn dashed). Needs the resource database of the client (see `adv bind-coverage`). Which models use a given texture (the other direction) and animations are not linked by the data and are not listed. **Exit:** 0; 1 when a texture is not found in any archive; an error when the file is not a model of the database.
+### `adv deps <FOLDER> <MODEL> [--format text|json|dot] [--reverse [--under PATH] [--limit N]]`
+Lists what a model refers to: every part (element) of the Geometry file and the textures it uses (diffuse, bump, effect mask, environment reflection and specular), each with the texture file found by name in the archives of `FOLDER` (the model's own archive first, then Russian, English, any). `MODEL` is the path inside the folder, for example `Data.pak/Models/x.(Geometry).bin`. `json` prints `{"model", "textures": [{"part", "role", "resource", "path"}]}`, `dot` a Graphviz graph (a texture that no archive has is drawn dashed). Needs the resource database of the client (see `adv bind-coverage`). Animations are not listed. With `--reverse` the argument is a texture file instead and the answer is the other way round: every model part that uses it (`<model><TAB><part><TAB><role>` per line, or `{"texture", "models": [{"model", "part", "role"}]}` with `--format json`; `dot` is not offered); `--under` limits where models are looked for, `--limit` (default 200) stops the walk. It reads the database record of every model, so on a whole client it takes a while; exit 1 when no model uses the texture. **Exit:** 0; 1 when a texture is not found in any archive; an error when the file is not a model of the database.
+
+## Watching
+
+### `adv watch <FOLDER> [--interval SECONDS] [--count N] [--timeout SECONDS] [--verify]`
+Looks at a folder (everything below it, symbolic links not followed) every `--interval` seconds (default 2) and prints what changed: `added`, `changed` or `removed`, a tab and the path. With `--verify` every added or changed `.pak` is read entry by entry and a line `verified<TAB><path><TAB>N entries, M problem(s)` follows (problems go to the error output), so a copy that is still being written, or a damaged one, shows at once. It ends after `--count` reports or `--timeout` seconds (default 600), so it cannot hang a console for ever. **Exit:** 0; 1 when a verified archive had problems or on an error.
 
 ## Batch
 
@@ -300,6 +311,9 @@ $ adv audio list Bank5.0.bsb
 Streams: 1 (FSB5 version 1, codec mode 2 (PCM 16-bit))
    1   22050 Hz  1ch      0.09 s  PlaceHolder
 ```
+
+### `adv audio wave <FILE> [--index N] [--width N] [--rows N] [--json]`
+The shape of one stream (numbered from 1 as in `adv audio list`) as text: length, rate, channels, peak level and the number of clipped (full scale) samples, then a picture of `--rows` lines (default 9) and `--width` columns (default 72). `--json` prints `{"schema", "stream", "seconds", "rate", "channels", "frames", "peak", "clipped", "buckets": [[low, high], ...]}`. Shows silence, clipping and loops at a glance.
 
 ### `adv audio scan <FOLDER> [--json]`
 Counts the FSB codec modes over every sound bank in a folder. Walks the folder, parses each `.fsb` or `.bsb` file it finds and each
@@ -388,8 +402,8 @@ or `No .xdb next to the file: width, height and format must be given with --size
 ### `adv tex convert-all <FOLDER> [-o <DIR>] [--format png|dds] [--crop] [--overwrite]`
 Converts every `*(Texture).bin` found in `FOLDER` and below (for example a folder made by `extract-all`) with the size and format of the `.xdb` next to each file, and repeats the sub-folders inside `DIR` (default: `<folder name>_<format>` in the work folder). A texture that cannot be read is reported on stderr and the rest go on. **Output:** `Converted N texture(s) to DIR, M failed`. **Exit:** 0; 1 when any texture failed. Existing files are refused as in `tex convert` (and counted as failed) unless `--overwrite`.
 
-### `adv tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--overwrite]`
-Converts a texture to PNG (one level; `--mip`, default the largest) or DDS (all levels). The `.bin` stores no size or format, so
+### `adv tex convert <FILE> -o <OUT> [--format png|dds] [--size WxH] [--dxt 1|3|5] [--db PACK.bin [--db-id ID]] [--tdb LIST] [--index N] [--crop] [--mip N] [--channel rgb|r|g|b|a] [--overwrite]`
+Converts a texture to PNG (one level; `--mip`, default the largest) or DDS (all levels). The `.bin` stores no size or format, so `--channel` (PNG only) writes the opaque colour (`rgb`) or one channel as a grey picture (`r`, `g`, `b`, `a`), to see masks and alpha apart.
 they come from, in order: `--size` and `--dxt`; the `.xdb` next to the file; `--db` (a resource database; found by file name or
 `--db-id`; see `adv db textures`); otherwise they are **guessed** from the data size (`--index N` picks another candidate from the
 list `adv tex info` prints; `--tdb` is the community size list `textures_database.bin`). `--crop` cuts a PNG to the used picture.
@@ -401,6 +415,9 @@ An existing output file is refused without `--overwrite`. **Output:** the file. 
 Reads a geometry `.bin` (`X.(Geometry).bin`). **Output:** `Vertices: N (stride S bytes)`, `Triangles`, `Block after the indices`, bones and
 `Vertices with bone weights: A of B`. The vertex size is guessed (24, 28, 32 or 36); `--stride` sets it. A file that starts with a
 known magic of another format (a `.loc`) is refused by name instead of guessed.
+
+### `adv geom uv <FILE> -o <OUT.png> [--size N] [--stride N] [--overwrite]`
+Draws the UV unwrap of a model: every triangle as white lines in the unit square on a dark picture (`--size` pixels a side, 1 to 8192, default 1024), so you see how the texture lies on the model, where parts overlap and which area is unused. **Exit:** 0; 1 on an error (no triangles, bad size, existing output).
 
 ### `adv geom glb <FILE> -o <OUT.glb> [--stride N] [--anim CLIP.bin] [--overwrite]` and `adv geom obj <FILE> -o <OUT.obj> [--stride N] [--overwrite]`
 Write the model as glTF binary (with the skeleton, and one animation when `--anim` names a `X.(SkeletalAnimation).bin` of the same
@@ -423,7 +440,7 @@ All take a database file (`pack.bin` and similar, a zlib stream); `adv db find` 
 | `adv db packs <FILE>` | the `.pak` files the database refers to, one per line |
 | `adv db find <PATHS...> [-o DIR]` | for every database found by signature in the given paks or in the `.pak` files directly inside the given folders (**not** subfolders; unlike `verify` and `search`): `pak<TAB>entry<TAB>size<TAB>signature (hex)<TAB>client` on stdout, `N database(s) in M pak file(s)` and warnings (`cannot open ...`) on stderr; `-o` also copies them, one subfolder per pak. The client is `unknown` when the signature is not in the registry |
 | `adv db textures <FILE> [--filter P] [--json]` | the `Texture` objects: type, size, mips |
-| `adv db list <FILE> [--filter P] [--json]` | the named resources with their database ids |
+| `adv db list <FILE> [--filter P] [--struct NAME] [--json]` | the named resources with their database ids (`--struct` keeps one struct type) |
 | `adv db sound <FILE> [--filter P]` | the character sounds (`CharacterSoundVariation`) and sound projects: name, events file, banks (32-bit layout only) |
 
 **Exit:** 0, or 1.

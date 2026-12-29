@@ -22,6 +22,7 @@ mod hex;
 mod hex_carve;
 mod manifest;
 mod proc;
+mod watch;
 mod work;
 pub use fs::FsCommand;
 pub use hex::HexCommand;
@@ -158,6 +159,24 @@ pub enum Command {
         #[command(subcommand)]
         command: proc::ProcCommand,
     },
+    /// Watch a folder and report what is added, changed or removed (and check changed `.pak`
+    /// files); stops after `--count` reports or `--timeout` seconds.
+    Watch {
+        /// The folder to watch (everything below it).
+        folder: PathBuf,
+        /// Seconds between looks (default 2).
+        #[arg(long, default_value_t = 2.0)]
+        interval: f64,
+        /// Stop after this many reports (default: no limit, the timeout ends it).
+        #[arg(long)]
+        count: Option<u32>,
+        /// Stop after this many seconds (default 600).
+        #[arg(long, default_value_t = 600)]
+        timeout: u64,
+        /// Read every entry of an added or changed `.pak` and report problems.
+        #[arg(long)]
+        verify: bool,
+    },
     /// Folder commands of a shell (list, mkdir, move/rename, copy); never deletes.
     Fs {
         #[command(subcommand)]
@@ -236,6 +255,15 @@ pub enum Command {
         min_height: Option<u32>,
         #[arg(long)]
         max_height: Option<u32>,
+        /// Model limits: vertices and triangles (they select models only).
+        #[arg(long)]
+        min_vertices: Option<u32>,
+        #[arg(long)]
+        max_vertices: Option<u32>,
+        #[arg(long)]
+        min_triangles: Option<u32>,
+        #[arg(long)]
+        max_triangles: Option<u32>,
         /// Stop after this many files.
         #[arg(long, default_value_t = 100)]
         limit: usize,
@@ -247,11 +275,21 @@ pub enum Command {
     Deps {
         /// Client folder (the one holding `data/Packs` or `Packs`, or a folder of unpacked data).
         folder: PathBuf,
-        /// The model inside it, for example `Data.pak/Models/x.(Geometry).bin`.
+        /// The model inside it, for example `Data.pak/Models/x.(Geometry).bin`; with
+        /// `--reverse` a texture file instead.
         model: String,
-        /// `text`, `json` or `dot` (Graphviz).
+        /// `text`, `json` or `dot` (Graphviz; not with `--reverse`).
         #[arg(long, default_value = "text")]
         format: String,
+        /// The other way round: the models and parts that use this texture.
+        #[arg(long)]
+        reverse: bool,
+        /// With `--reverse`: where to look for models (default: everything).
+        #[arg(long, default_value = "")]
+        under: String,
+        /// With `--reverse`: stop after this many uses.
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
     },
     /// Texture-binding coverage of a client folder: model elements of the database vs the
     /// diffuse texture files that actually exist in its archives
@@ -381,6 +419,24 @@ pub enum GeomCommand {
         anim: Option<PathBuf>,
     },
     /// Write the mesh as Wavefront OBJ (positions, UVs, triangles).
+    /// Draw the UV unwrap (every triangle in the unit square) as a PNG: how the texture lies
+    /// on the model.
+    Uv {
+        /// Geometry `.bin` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Output `.png` file (an existing file is refused without `--overwrite`).
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Side of the square picture in pixels (1 to 8192).
+        #[arg(long, default_value_t = 1024)]
+        size: u32,
+        /// Replace files that already exist.
+        #[arg(long)]
+        overwrite: bool,
+        /// Vertex size in bytes instead of the guess (24, 28, 32 or 36).
+        #[arg(long)]
+        stride: Option<usize>,
+    },
     Obj {
         /// Geometry `.bin` file (zlib compressed or already inflated).
         file: PathBuf,
@@ -461,6 +517,31 @@ pub enum DbCommand {
         #[arg(long)]
         filter: Option<String>,
     },
+    /// Find text in the data of a database (names, paths, identifiers) and say which record
+    /// each hit lies in. The record layouts are not decoded, so this finds text, not numbers.
+    Grep {
+        /// Database file (zlib compressed or already inflated `.bin`).
+        file: PathBuf,
+        /// Text to look for (any case).
+        text: String,
+        /// Shortest text taken into account, in characters.
+        #[arg(long, default_value_t = 4)]
+        min_len: usize,
+        /// Stop after this many hits.
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
+    /// How many resources each struct type has in a database (a table of the database).
+    Summary {
+        /// Database file (zlib compressed or already inflated `.bin`).
+        file: PathBuf,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the named resources of a database with their database ids.
     List {
         /// Database file (zlib compressed `.bin`).
@@ -468,6 +549,9 @@ pub enum DbCommand {
         /// Only names matching this pattern (`*` matches any characters).
         #[arg(long)]
         filter: Option<String>,
+        /// Only resources of this struct type (see `adv db summary`).
+        #[arg(long = "struct")]
+        struct_name: Option<String>,
         /// Print one JSON document.
         #[arg(long)]
         json: bool,
@@ -490,6 +574,24 @@ pub enum AudioCommand {
     List {
         /// A `.fsb` or `.bsb` file.
         file: PathBuf,
+    },
+    /// Draw the shape of one stream as text (or JSON peaks): length, peak level and clipped
+    /// samples, to see silence, clipping and loops at a glance.
+    Wave {
+        /// A `.fsb` or `.bsb` file.
+        file: PathBuf,
+        /// Stream number as `adv audio list` shows it (from 1).
+        #[arg(long, default_value_t = 1)]
+        index: usize,
+        /// Columns of the picture (1 to 4096).
+        #[arg(long, default_value_t = 72)]
+        width: usize,
+        /// Rows of the picture.
+        #[arg(long, default_value_t = 9)]
+        rows: usize,
+        /// Print one JSON document with the peaks of every column.
+        #[arg(long)]
+        json: bool,
     },
     /// Count the FSB codec modes over every sound bank in a folder, including banks
     /// inside `.pak` archives. Banks that fail to parse are counted as errors.
@@ -578,6 +680,9 @@ pub enum TexCommand {
         /// Mip level for PNG; default is the largest level available.
         #[arg(long)]
         mip: Option<i32>,
+        /// PNG only: `rgb` (opaque), or one channel as grey: `r`, `g`, `b` or `a`.
+        #[arg(long)]
+        channel: Option<String>,
         /// Output file (an existing file is refused without `--overwrite`).
         #[arg(short, long)]
         output: PathBuf,
@@ -1824,8 +1929,31 @@ struct ConvertJob {
     crop: bool,
     format: String,
     mip: Option<i32>,
+    channel: Option<String>,
     output: PathBuf,
     overwrite: bool,
+}
+
+/// Keeps one channel of RGBA pixels as grey (`r`, `g`, `b`, `a`) or drops the alpha (`rgb`).
+fn apply_channel(px: &mut [u8], channel: &str) -> Result<(), String> {
+    let pick = match channel.to_ascii_lowercase().as_str() {
+        "rgb" => None,
+        "r" => Some(0),
+        "g" => Some(1),
+        "b" => Some(2),
+        "a" => Some(3),
+        other => return Err(format!("unknown channel {other:?}, use rgb, r, g, b or a")),
+    };
+    for p in px.chunks_exact_mut(4) {
+        match pick {
+            None => p[3] = 255,
+            Some(i) => {
+                let v = p[i];
+                p.copy_from_slice(&[v, v, v, 255]);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Converts one texture to PNG or DDS. A function of its own, not a call of [`run`]: the
@@ -1842,6 +1970,7 @@ fn tex_convert(job: &ConvertJob, err: &mut dyn std::io::Write) -> Result<u8, Str
         crop,
         format,
         mip,
+        channel,
         output,
         overwrite,
     } = job;
@@ -1896,6 +2025,9 @@ fn tex_convert(job: &ConvertJob, err: &mut dyn std::io::Write) -> Result<u8, Str
                 }
                 rgba = cut;
             }
+            if let Some(c) = channel {
+                apply_channel(&mut rgba, c)?;
+            }
             write_png(ow, oh, &rgba).map_err(|e| e.to_string())?
         }
         "dds" => {
@@ -1927,6 +2059,7 @@ struct QueryArgs {
     max_width: Option<u32>,
     min_height: Option<u32>,
     max_height: Option<u32>,
+    mesh: [Option<u32>; 4],
     limit: usize,
     format: String,
 }
@@ -1944,6 +2077,7 @@ fn cmd_query(a: QueryArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
         max_width,
         min_height,
         max_height,
+        mesh,
         limit,
         format,
     } = a;
@@ -1968,6 +2102,10 @@ fn cmd_query(a: QueryArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
         max_width,
         min_height,
         max_height,
+        min_vertices: mesh[0],
+        max_vertices: mesh[1],
+        min_triangles: mesh[2],
+        max_triangles: mesh[3],
     };
     let hits = session
         .query(&under, &q, limit)
@@ -1978,7 +2116,8 @@ fn cmd_query(a: QueryArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
             .map(|h| {
                 serde_json::json!({
                     "path": h.path, "kind": kind_name(h.kind), "size": h.size,
-                    "width": h.pixels.map(|p| p.0), "height": h.pixels.map(|p| p.1)
+                    "width": h.pixels.map(|p| p.0), "height": h.pixels.map(|p| p.1),
+                    "vertices": h.mesh.map(|m| m.0), "triangles": h.mesh.map(|m| m.1)
                 })
             })
             .collect();
@@ -1993,18 +2132,207 @@ fn cmd_query(a: QueryArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
             let px = h
                 .pixels
                 .map_or_else(String::new, |(w, h)| format!("\t{w}x{h}"));
-            say!(out, "{}\t{}\t{}{px}", h.path, kind_name(h.kind), h.size);
+            let mesh = h.mesh.map_or_else(String::new, |(v, t)| {
+                format!("\t{v} vertices, {t} triangles")
+            });
+            say!(
+                out,
+                "{}\t{}\t{}{px}{mesh}",
+                h.path,
+                kind_name(h.kind),
+                h.size
+            );
         }
     }
     Ok(0)
 }
 
 #[inline(never)]
-fn cmd_deps(a: (PathBuf, String, String), out: &mut dyn std::io::Write) -> Result<u8, String> {
-    let (folder, model, format) = a;
-    use adv_session::deps::{deps_dot, deps_json, deps_text};
+fn geom_uv(
+    g: &adv_core::geometry::Geometry,
+    size: u32,
+    output: &Path,
+    overwrite: bool,
+    out: &mut dyn std::io::Write,
+) -> Result<(), String> {
+    refuse_existing(output, overwrite)?;
+    let png = adv_core::uvmap::uv_png(g, size).map_err(|e| e.to_string())?;
+    std::fs::write(output, png).map_err(|e| format!("{}: {e}", output.display()))?;
+    say!(out, "Wrote {}", output.display());
+    Ok(())
+}
+
+/// What `adv audio wave` shows.
+struct WaveJob {
+    file: PathBuf,
+    index: usize,
+    width: usize,
+    rows: usize,
+    json: bool,
+}
+
+#[inline(never)]
+fn audio_wave(job: &WaveJob, out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let raw = unwrap_bank_file(&job.file)?;
+    let limits = Limits::default();
+    let bank = parse_bank(&raw, &limits).map_err(|e| format!("{}: {e}", job.file.display()))?;
+    if job.index == 0 || job.index > bank.streams.len() {
+        return Err(format!(
+            "stream {} does not exist: the bank has {} (numbered from 1)",
+            job.index,
+            bank.streams.len()
+        ));
+    }
+    let wav = bank
+        .decode(&raw, job.index - 1)
+        .map_err(|e| e.to_string())?
+        .to_wav();
+    let p =
+        adv_core::wavepeaks::peaks(&wav, job.width.clamp(1, 4096)).map_err(|e| e.to_string())?;
+    if job.json {
+        let b: Vec<[i16; 2]> = p.buckets.iter().map(|b| [b.0, b.1]).collect();
+        say!(
+            out,
+            "{}",
+            serde_json::json!({
+                "schema": 1, "stream": job.index, "seconds": p.seconds(), "rate": p.rate,
+                "channels": p.channels, "frames": p.frames, "peak": p.peak,
+                "clipped": p.clipped, "buckets": b
+            })
+        );
+    } else {
+        say!(
+            out,
+            "{:.2} s, {} Hz, {} ch, peak {} of 32767, clipped samples {}",
+            p.seconds(),
+            p.rate,
+            p.channels,
+            p.peak,
+            p.clipped
+        );
+        for l in adv_core::wavepeaks::ascii(&p, job.rows) {
+            say!(out, "{l}");
+        }
+    }
+    Ok(0)
+}
+
+#[inline(never)]
+fn db_grep(
+    file: &Path,
+    text: &str,
+    min_len: usize,
+    limit: usize,
+    json: bool,
+    out: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let (payload, db) = load_db(file)?;
+    let hits = adv_core::dbgrep::grep(&payload, &db, text, min_len, limit);
+    if json {
+        let items: Vec<_> = hits
+            .iter()
+            .map(|m| {
+                serde_json::json!({
+                    "offset": m.offset, "text": m.text,
+                    "resource": m.resource.as_ref().map(|r| &r.name),
+                    "db_id": m.resource.as_ref().map(|r| r.db_id),
+                    "struct": m.kind,
+                })
+            })
+            .collect();
+        say!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({"schema": 1, "hits": items}))
+                .map_err(|e| e.to_string())?
+        );
+    } else {
+        for m in &hits {
+            let (name, kind) = m.resource.as_ref().map_or(("-", "-"), |r| {
+                (r.name.as_str(), m.kind.as_deref().unwrap_or("?"))
+            });
+            say!(out, "{:>10}  {kind:<24} {name}  {:?}", m.offset, m.text);
+        }
+    }
+    Ok(u8::from(hits.is_empty()))
+}
+
+#[inline(never)]
+fn db_summary(file: &Path, json: bool, out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let (payload, db) = load_db(file)?;
+    let types = db.type_tags(&payload);
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for f in &db.files {
+        *counts
+            .entry(types.get(&f.db_id).copied().unwrap_or("?"))
+            .or_default() += 1;
+    }
+    if json {
+        say!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(
+                &serde_json::json!({"schema": 1, "resources": db.files.len(), "structs": counts})
+            )
+            .map_err(|e| e.to_string())?
+        );
+    } else {
+        say!(
+            out,
+            "{} resources, {} struct types in use",
+            db.files.len(),
+            counts.len()
+        );
+        let mut rows: Vec<_> = counts.into_iter().collect();
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        for (name, n) in rows {
+            say!(out, "{n:>8}  {name}");
+        }
+    }
+    Ok(0)
+}
+
+/// The words of `adv deps`.
+struct DepsArgs {
+    folder: PathBuf,
+    model: String,
+    format: String,
+    reverse: bool,
+    under: String,
+    limit: usize,
+}
+
+#[inline(never)]
+fn cmd_deps(a: DepsArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let DepsArgs {
+        folder,
+        model,
+        format,
+        reverse,
+        under,
+        limit,
+    } = a;
+    use adv_session::deps::{deps_dot, deps_json, deps_text, uses_json};
     let session =
         adv_session::Session::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    if reverse {
+        let uses = session
+            .texture_users(&model, &under, limit)
+            .map_err(|e| e.to_string())?;
+        match format.as_str() {
+            "text" => {
+                for u in &uses {
+                    say!(out, "{}\t{}\t{}", u.model, u.part, u.role);
+                }
+                if uses.is_empty() {
+                    say!(out, "no model uses {model}");
+                }
+            }
+            "json" => say!(out, "{}", uses_json(&model, &uses)),
+            other => return Err(format!("unknown format {other:?}, use text or json")),
+        }
+        return Ok(u8::from(uses.is_empty()));
+    }
     let deps = session.model_deps(&model).map_err(|e| e.to_string())?;
     let text = match format.as_str() {
         "text" => deps_text(&model, &deps),
@@ -2060,6 +2388,7 @@ fn cmd_convert_all(
             crop,
             format: format.clone(),
             mip: None,
+            channel: None,
             output: target,
             overwrite,
         };
@@ -2276,6 +2605,10 @@ pub fn run(
             max_width,
             min_height,
             max_height,
+            min_vertices,
+            max_vertices,
+            min_triangles,
+            max_triangles,
             limit,
             format,
         } => cmd_query(
@@ -2290,6 +2623,7 @@ pub fn run(
                 max_width,
                 min_height,
                 max_height,
+                mesh: [min_vertices, max_vertices, min_triangles, max_triangles],
                 limit,
                 format,
             },
@@ -2299,7 +2633,20 @@ pub fn run(
             folder,
             model,
             format,
-        } => cmd_deps((folder, model, format), out),
+            reverse,
+            under,
+            limit,
+        } => cmd_deps(
+            DepsArgs {
+                folder,
+                model,
+                format,
+                reverse,
+                under,
+                limit,
+            },
+            out,
+        ),
         Command::BindCoverage { folder, samples } => {
             use adv_session::Session;
             let session =
@@ -2542,7 +2889,26 @@ missing samples:",
             Ok(0)
         }
         Command::Db {
-            command: DbCommand::List { file, filter, json },
+            command:
+                DbCommand::Grep {
+                    file,
+                    text,
+                    min_len,
+                    limit,
+                    json,
+                },
+        } => db_grep(&file, &text, min_len, limit, json, out),
+        Command::Db {
+            command: DbCommand::Summary { file, json },
+        } => db_summary(&file, json, out),
+        Command::Db {
+            command:
+                DbCommand::List {
+                    file,
+                    filter,
+                    struct_name,
+                    json,
+                },
         } => {
             let (payload, db) = load_db(&file)?;
             let types = db.type_tags(&payload);
@@ -2550,6 +2916,13 @@ missing samples:",
                 .files
                 .iter()
                 .filter(|f| filter.as_deref().is_none_or(|p| wildcard(p, &f.name)))
+                .filter(|f| {
+                    struct_name.as_deref().is_none_or(|s| {
+                        types
+                            .get(&f.db_id)
+                            .is_some_and(|t| t.eq_ignore_ascii_case(s))
+                    })
+                })
                 .collect();
             if json {
                 let items: Vec<_> = rows
@@ -2896,6 +3269,7 @@ missing samples:",
             let (file, stride) = match &command {
                 GeomCommand::Info { file, stride }
                 | GeomCommand::Obj { file, stride, .. }
+                | GeomCommand::Uv { file, stride, .. }
                 | GeomCommand::Glb { file, stride, .. } => (file.clone(), *stride),
             };
             let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -2953,6 +3327,12 @@ missing samples:",
                         .map_err(|e| format!("{}: {e}", output.display()))?;
                     say!(out, "Wrote {}", output.display());
                 }
+                GeomCommand::Uv {
+                    output,
+                    size,
+                    overwrite,
+                    ..
+                } => geom_uv(&g, size, &output, overwrite, out)?,
                 GeomCommand::Obj {
                     output, overwrite, ..
                 } => {
@@ -3086,6 +3466,25 @@ missing samples:",
         Command::Audio {
             command: AudioCommand::Scan { folder, json },
         } => audio_scan(&folder, json, out, err),
+        Command::Audio {
+            command:
+                AudioCommand::Wave {
+                    file,
+                    index,
+                    width,
+                    rows,
+                    json,
+                },
+        } => audio_wave(
+            &WaveJob {
+                file,
+                index,
+                width,
+                rows,
+                json,
+            },
+            out,
+        ),
         Command::Audio {
             command: AudioCommand::List { file },
         } => {
@@ -3283,6 +3682,7 @@ missing samples:",
                     crop,
                     format,
                     mip,
+                    channel,
                     output,
                     overwrite,
                 },
@@ -3298,6 +3698,7 @@ missing samples:",
                 crop,
                 format,
                 mip,
+                channel,
                 output,
                 overwrite,
             },
@@ -3349,6 +3750,13 @@ missing samples:",
         Command::Hex { command } => hex::run_hex(command, out),
         Command::Fs { command } => fs::run_fs(command, out),
         Command::Proc { command } => proc::run_proc(command, out),
+        Command::Watch {
+            folder,
+            interval,
+            count,
+            timeout,
+            verify,
+        } => watch::run_watch(&folder, interval, count, timeout, verify, out, err),
         Command::Work { command } => work::run_work(command, out),
         Command::Batch {
             plan,

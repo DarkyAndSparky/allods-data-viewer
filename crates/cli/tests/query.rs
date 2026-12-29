@@ -31,3 +31,18 @@ fn query_lists_files_by_properties_in_text_and_json() {
     assert_eq!(code, Some(1));
     assert!(err.contains("unknown kind"), "{err}");
 }
+
+#[test]
+fn model_limits_select_models_that_can_be_read_only() {
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("x.(Geometry).bin"), b"junk").expect("write");
+    std::fs::write(dir.path().join("note.txt"), b"hello").expect("write");
+    let d = dir.path().to_str().expect("utf-8");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_adv"))
+        .args(["query", d, "--min-vertices", "1"])
+        .output()
+        .expect("run");
+    // A model that cannot be read has no counts, so it does not pass; a text file never does.
+    assert_eq!(out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&out.stdout).trim().is_empty());
+}

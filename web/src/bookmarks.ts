@@ -11,9 +11,12 @@ import { baseName } from "./paths";
 export interface Bookmark {
   path: string;
   dir: boolean;
+  /** A short note of the owner (at most 200 characters). */
+  note?: string;
 }
 
 const MAX_BOOKMARKS = 50;
+const MAX_NOTE = 200;
 const KEY = "adv.bookmarks";
 
 /** The remembered places; damaged storage gives an empty list. */
@@ -23,6 +26,7 @@ export function bookmarks(): Bookmark[] {
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((x): x is Bookmark => typeof x === "object" && x !== null && typeof (x as Bookmark).path === "string" && typeof (x as Bookmark).dir === "boolean")
+      .map((b) => (typeof b.note === "string" && b.note !== "" ? { ...b, note: b.note.slice(0, MAX_NOTE) } : { path: b.path, dir: b.dir }))
       .slice(0, MAX_BOOKMARKS);
   } catch {
     return [];
@@ -41,6 +45,44 @@ export function toggleBookmark(path: string, dir: boolean): boolean {
   else list.unshift({ path, dir });
   save(KEY, JSON.stringify(list.slice(0, MAX_BOOKMARKS)));
   return at < 0;
+}
+
+/** Sets (or, with an empty text, clears) the note of a bookmarked place; false when it is not bookmarked. */
+export function setBookmarkNote(path: string, note: string): boolean {
+  const list = bookmarks();
+  const b = list.find((x) => x.path === path);
+  if (!b) return false;
+  const text = note.trim().slice(0, MAX_NOTE);
+  if (text === "") delete b.note;
+  else b.note = text;
+  save(KEY, JSON.stringify(list));
+  return true;
+}
+
+/** The label of a bookmark in lists: the place and, after a dash, its note. */
+export function bookmarkLabel(b: Bookmark): string {
+  return `${b.dir ? "📁" : "·"} ${b.path === "" ? "/" : b.path}${b.note ? ` — ${b.note}` : ""}`;
+}
+
+/** A small window to write the note of a bookmark. */
+function editNote(ui: Ui, path: string): void {
+  const current = bookmarks().find((b) => b.path === path)?.note ?? "";
+  const input = h("input", { attrs: { type: "text", maxlength: String(MAX_NOTE), value: current, "aria-label": ui.tr("bookmarkNote") } });
+  const ok = h("button", { class: "btn", text: ui.tr("noteSave"), attrs: { type: "submit" } });
+  const cancel = h("button", { class: "btn", text: ui.tr("close"), attrs: { type: "button" } });
+  const form = h("form", { attrs: { method: "dialog" } }, h("h2", { text: ui.tr("bookmarkNote") }), h("p", { class: "muted", text: path === "" ? "/" : path }), input, h("div", { class: "toolbar" }, ok, cancel));
+  const dlg = h("dialog", { class: "quick" }, form);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    setBookmarkNote(path, input.value);
+    dlg.close();
+    ui.host.dispatchEvent(new Event("bookmarks"));
+  });
+  cancel.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("close", () => dlg.remove());
+  ui.host.append(dlg);
+  dlg.showModal();
+  input.focus();
 }
 
 /** Goes to a bookmark: a folder opens in the main area, a file is selected. */
@@ -87,6 +129,7 @@ export function entryMenu(ui: Ui, el: HTMLElement, path: string, dir: boolean, o
         toggleBookmark(path, dir);
         ui.host.dispatchEvent(new Event("bookmarks"));
       }));
+      if (isBookmarked(path)) menu.append(item(ui.tr("bookmarkNote"), () => editNote(ui, path)));
     }
     if (!dir && opts.compare !== false) {
       const left = markedForCompare();
