@@ -202,7 +202,7 @@ pub fn parse(d: &[u8], stride: Option<usize>) -> Result<Geometry> {
 }
 
 /// Unit quaternion `[x, y, z, w]` of a proper rotation given as a row-major 3x3 matrix.
-fn quaternion(m: &[f32; 9]) -> [f32; 4] {
+pub(crate) fn quaternion(m: &[f32; 9]) -> [f32; 4] {
     let t = m[0] + m[4] + m[8];
     let q = if t > 0.0 {
         let s = (t + 1.0).sqrt() * 2.0;
@@ -762,7 +762,7 @@ impl Geometry {
 /// Tracks are matched to bones by name. Tracks whose name is not a bone of the model are left
 /// out, and so are bones without a track (they keep their bind pose). A clip without names is
 /// taken to be in the skeleton's order and must have one track per bone.
-fn bind_tracks(
+pub(crate) fn bind_tracks(
     clip: &crate::animation::Clip,
     bone_names: &[String],
 ) -> Result<Vec<(usize, usize)>> {

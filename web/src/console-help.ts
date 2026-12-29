@@ -4,9 +4,9 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "audio wave", "batch", "bev", "blobs", "db geometry", "db grep", "db summary", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "doctor", "extract", "extract-all", "fx info", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "proc dump", "proc list", "proc modules", "proc read", "proc regions", "proc stack", "proc strings", "proc threads",
-  "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "watch", "work",
+  "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "vessel", "watch", "work",
 ] as const;
 
 /** Words the console itself answers (they are not `adv` commands). */
@@ -31,7 +31,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "audio wave": { usage: "audio wave <FILE> [--index N] [--width N] [--rows N] [--json]", examples: ["audio wave Bank5.0.bsb --index 3", "audio wave Bank5.0.bsb --index 3 --json"] },
   "audio list": { usage: "audio list <FILE>", examples: ["audio list Bank5.0.bsb"] },
   "audio scan": { usage: "audio scan <FOLDER> [--json]", examples: ['audio scan "C:\\Games\\Allods\\data\\Packs"'] },
-  bev: { usage: "bev <FILE> [--json] [--unpack PATH] [--overwrite]", examples: ["bev Sounds.bev", "bev Sounds.bev --unpack out --overwrite"] },
+  bev: { usage: "bev <FILE> [--json] [--unpack PATH] [--overwrite] [--event EVENT]", examples: ["bev Sounds.bev", "bev Sounds.bev --unpack out --overwrite", "bev ASS.bev --event Cannons/Cannon_Common/Small"] },
   blobs: { usage: "blobs <FILE>", examples: ["blobs Model.bin"] },
   "db grep": { usage: "db grep <pack.bin> <TEXT> [--min-len N] [--limit N] [--json]", examples: ['db grep pack.bin wolf --limit 20'] },
   "db summary": { usage: "db summary <pack.bin> [--json]", examples: ["db summary pack.bin"] },
@@ -85,6 +85,8 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "proc dump": { usage: "proc dump <PID> (--module NAME | --address A --size N | --all) [--minidump] [-o FILE] [--overwrite] [--limit-mib N]", examples: ["proc dump 4242 --module game.exe -o game.bin", "proc dump 4242 --all --minidump -o game.dmp"] },
   "proc strings": { usage: "proc strings <PID> [--module NAME] [--min-len N] [--grep TEXT] [--limit N]", examples: ["proc strings 4242 --grep .pak --limit 50"] },
   "proc stack": { usage: "proc stack <PID> [--tid N] [--ptr-size 4|8] [--limit N]", examples: ["proc stack 4242", "proc stack 4242 --tid 7788 --ptr-size 4"] },
+  "fx info": { usage: "fx info <FILE> [--json]", examples: ["fx info Cannon_Shot01.(ParticleAnimation).bin", "fx info HitBody_Grade01.(ParticleAnimation).bin --json"] },
+  vessel: { usage: "vessel <client-folder> [name] [--json]", examples: ['vessel "C:\\Games\\Cloud Pirates"', 'vessel "C:\\Games\\Cloud Pirates" Board_small_00 --json'] },
   "watch": { usage: "watch <folder> [--interval S] [--count N] [--timeout S] [--verify]", examples: ['watch "C:\\Games\\Allods\\Packs" --verify --count 1'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },

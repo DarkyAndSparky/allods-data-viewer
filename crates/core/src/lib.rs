@@ -16,6 +16,7 @@ pub mod celt;
 pub mod clientid;
 pub mod db;
 pub mod db32;
+pub mod dbgraph;
 pub mod dbgrep;
 pub mod dress70;
 pub mod error;
@@ -41,10 +42,12 @@ pub mod pack;
 pub mod packsinfo;
 pub mod pak;
 pub mod pakdiff;
+pub mod particles;
 pub mod picture;
 pub mod preview;
 #[cfg(test)]
 mod roundtrip;
+pub mod scene;
 pub mod skeleton;
 pub mod soundbind;
 pub mod svg;
@@ -53,6 +56,7 @@ pub mod texheur;
 pub mod texture;
 pub mod uvmap;
 pub mod version;
+pub mod vessel;
 pub mod video;
 #[cfg(test)]
 mod video_fixture;

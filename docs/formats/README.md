@@ -14,6 +14,7 @@ Start from the generation, then open the notes in this order:
 |---|---|---|
 | 1.0 to 5.0 | 1.1: 32-bit (`Bits32`) `Bin/pack.bin` in `Bin.pak`, verified; 1.0, 2.0, 3.0, 4.0.2 and 5.0: container not checked | [client-versions.md](client-versions.md), [bin-db.md](bin-db.md), [game-version.md](game-version.md), [fsb4.md](fsb4.md), [fev1.md](fev1.md) |
 | 7.0 (Cloud Pirates 7.0 data too) | 32-bit, file names present | [bin-db.md](bin-db.md), [model-binding.md](model-binding.md), [pack-fixes.md](pack-fixes.md), [geometry-bin.md](geometry-bin.md), [skeletal-animation.md](skeletal-animation.md) |
+| Cloud Pirates (1.1.4 to 1.2.3) | 32-bit (`Bits32`) `Bin/pack.bin` in `BaseLoc*.pak`, chunk 4 counted in entries; `Geometry` 388 bytes, material records of its own | [client-versions.md](client-versions.md), [model-binding.md](model-binding.md), [vessel-composition.md](vessel-composition.md), [fev-045.md](fev-045.md), [particles.md](particles.md) |
 | 10 to 18 | 15.0 and later: 64-bit (`V2`) in `BaseLoc*.pak`, from build 1147 of 18.0 without a name table; 10 and 11.0.12: not checked | [bin-db.md](bin-db.md), [pack-bin-object-image.md](pack-bin-object-image.md), [vorbis-fsb.md](vorbis-fsb.md), [loc.md](loc.md), [map-chunk.md](map-chunk.md) |
 
 What the viewer supports per generation: [../SUPPORTED-VERSIONS.md](../SUPPORTED-VERSIONS.md). Adding a note or a status:
@@ -56,3 +57,5 @@ of the notes (they belong in [../CHANGELOG.md](../CHANGELOG.md)).
 | Materials (model to texture binding) | draft for 7.0 (element ranges and `diffuseTexture` verified on two models); 18.0 not read | [model-binding.md](model-binding.md) |
 | Sound to object binding | draft: record types found in 7.0 and 18.0, layouts unknown | [sound-binding.md](sound-binding.md) |
 | `.bev` of client 1.1 (FMOD event project `FEV1`) | header, wave banks, categories and the sound definitions with their waves: verified on four files; groups and events not decoded | [fev1.md](fev1.md) |
+| `.bev` of Cloud Pirates (FMOD event project `0x00450000`) | container, wave banks and sound definitions verified on three files; events not decoded, their definitions matched by name | [fev-045.md](fev-045.md) |
+| Particle effects `.(ParticleAnimation).bin` | layout verified on two files of Cloud Pirates (the layout of client 1.1.02); the meaning of the position keys open | [particles.md](particles.md) |

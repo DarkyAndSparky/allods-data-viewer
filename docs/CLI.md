@@ -39,6 +39,19 @@ Searches the text stored in the data image of a database (names, paths, identifi
 
 ## `adv db summary <pack.bin> [--json]`
 How many resources each struct type has (a table of the database), most frequent first.
+## `adv vessel <client-folder> [name] [--json]`
+
+A ship of Cloud Pirates as the client's database assembles it (added in 0.1.158): every equipment item of
+the ship (`VesselItem`, with its class such as `vessel_weapon_boards` or `vessel_device_engine`), every part
+of an item (`VesselComponent`), the slot the part attaches to (a bone of the parent model, such as
+`Slot_Board`), the geometry of the part with its clips and mount points, the paint jobs of the part (visual
+states and the `GeometryPreset` each one selects), the effects the part's actions attach (cannon shots,
+smoke) and the sounds it plays (FMOD event, project, `.bev` and `.bsb` banks, the slot it plays at).
+`name` is the `VesselResource` to show or a part of its name, for example `Ship1`; without a name the
+vessels of the client are listed. `--json` prints the same as a document (`schema: adv.vessel/1`). Works for
+the Cloud Pirates family (1.1.5, 1.1.7, 1.2.3). Which slots a device item occupies is game logic that the
+database does not state; the item class is printed instead. **Exit:** 0; 1 on an error (unknown ship, client
+without a 32-bit database).
 
 ## `adv db visual-item <pack.bin> [--filter <wildcard>]`
 
@@ -385,12 +398,18 @@ ok    game-version  game version 7.0.00.76
 warn     vgmstream  vgmstream-cli not found; the built-in decoders (Vorbis, CELT, IMA ADPCM, PCM) still work, ...
 ```
 
-### `adv bev <FILE> [--json] [--unpack PATH] [--overwrite]`
+### `adv bev <FILE> [--json] [--unpack PATH] [--overwrite] [--event EVENT]`
 Reads an FMOD event project (`.bev`, FEV1): project name, format version, wave banks, categories, event groups and events, the names
 found in the file, wave file names and the sound definitions with their playlists (see [formats/fev1.md](formats/fev1.md)). **Output:**
 sections `Project`, `Format version`, `Wave banks`, `Categories`, `Events`, `Names`, `Wave files`, `Sound definitions`. `--json` has
 the same data (events with their numbers, `soundDefs`). `--unpack PATH` also writes the inflated file; an existing file is refused
 (exit 1, `... already exists; pass --overwrite`) unless `--overwrite`. **Exit:** 0, or 1.
+The projects of format `0x00450000` (Cloud Pirates) give the wave banks and the sound definitions (added in 0.1.158): the names, and
+`file  [ #index, length ms]` per wave (the bank is not named per wave; the index is the stream's number in the project's bank minus
+one). `--event EVENT` (`Group/Event`, added in 0.1.158) also prints `Event EVENT:` and the definitions it plays with their distance:
+0 is the definition named like the event, 1 per name part that differs by case, a `Cannon_` prefix or a `_`, 2 per part with a typo.
+That link is not decoded in these projects, so the definitions are matched by name (`/Cannon_Common/Small/Single` for
+`Cannons/Cannon_Common/Small`, `/Cannon_Rocket_Launcher/Single` for `Cannons/RocketLauncher/Single`); the closest ones are shown.
 
 ## Textures and pictures
 
@@ -426,6 +445,14 @@ model) or as Wavefront OBJ (geometry only). An existing output file is refused w
 ### `adv anim <FILE> [--json]`
 Reads an animation clip. **Output:** `Frame rate: R per second`, `Frames: N (S s)`, `Bones: N` with their names, `Material tracks: N`
 with `name  (channels)`. **Exit:** 0, or 1.
+
+### `adv fx info <FILE> [--json]`
+Reads a particle effect (`X.(ParticleAnimation).bin`, zlib compressed or already inflated; added in 0.1.158). **Output:** `Sprites: N`
+(the sprite count of the effect; the atlas is a resource of its own), `Emitters: N`, `Particles: N`, `Frames: N` (the last frame a
+particle lives at; the frame rate is not stored in the file), then one line per emitter: its position box, the sprite size box, the
+particle count and the frames they live at. `--json` prints the same as a document (`schema: 1`) with `alivePerFrame`: the number of
+particles alive at every frame. The file holds keyed tracks, not a simulation (see [formats/particles.md](formats/particles.md)).
+**Exit:** 0; 1 when the file is not a particle effect.
 
 ### `adv blobs <FILE>`
 Lists the blocks of a geometry, animation or map chunk file. **Output:** a header `id   offset  size` and one tab separated row per blob.

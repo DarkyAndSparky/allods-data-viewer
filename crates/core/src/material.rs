@@ -205,6 +205,88 @@ pub fn root_material_offset(fixes: &FixIndex, geometry_offset: u64) -> Option<u3
     (f.tag == 0).then_some(f.value)
 }
 
+/// The material texture fields of an element, as the Cloud Pirates records store them: the
+/// data-block offset of a Texture object, or `None` when the record has no pointer there.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MaterialParams {
+    /// Normal map.
+    pub bump_texture: Option<u32>,
+    /// Effect (glow) mask.
+    pub effect_mask_texture: Option<u32>,
+    /// Environment reflection map.
+    pub env_reflection_texture: Option<u32>,
+    /// Environment specular / contour map.
+    pub env_specular_texture: Option<u32>,
+    /// Damage texture (the picture shown where the part is damaged).
+    pub damage_texture: Option<u32>,
+    /// Damage mask (where the damage texture shows).
+    pub damage_mask_texture: Option<u32>,
+    /// Colour mask: the mask the `GeometryPreset` tints are multiplied through.
+    pub color_mask_texture: Option<u32>,
+    /// Shininess exponent.
+    pub shininess: f32,
+    /// Specular intensity.
+    pub specular_intensity: f32,
+}
+
+/// Byte size of the Cloud Pirates `SoloShipsCommonMaterialParams` record.
+pub const CP_SOLO_SHIPS_MATERIAL_SIZE: usize = 124;
+/// Byte size of the Cloud Pirates `CommonMaterialParams` record.
+pub const CP_COMMON_MATERIAL_SIZE: usize = 76;
+
+/// Decodes a material record of the Cloud Pirates database at data-block offset `at`.
+///
+/// `struct_name` is the struct the type tag on the record head names. Three records sit behind
+/// `material.params` of an element; the texture slots were identified by the names of the
+/// textures over every record of the three client databases:
+///
+/// | record | size | bump | effect mask | env reflection | env specular | damage | damage mask | colour mask | shininess |
+/// |---|---|---|---|---|---|---|---|---|---|
+/// | `SoloShipsCommonMaterialParams` | 124 | +28 | +64 | +76 | +84 | +92 | +16 | +36 | +108 (f32) |
+/// | `CommonMaterialParams` | 76 | +16 | +32 | +40 | +48 | | | | |
+///
+/// # Errors
+///
+/// Returns an error for any other struct name and when the record does not fit in `block`.
+pub fn parse_material_params_cp(
+    block: &[u8],
+    fixes: &FixIndex,
+    at: u64,
+    struct_name: &str,
+) -> Result<MaterialParams> {
+    let base = usize::try_from(at).map_err(|_| Error::format("material offset is too large"))?;
+    let fits = |size: usize| {
+        base.checked_add(size)
+            .filter(|end| *end <= block.len())
+            .map(|_| ())
+            .ok_or_else(|| Error::format("common material record runs past the data block"))
+    };
+    let p = |off: u64| pointer_at(fixes, at + off);
+    let mut out = MaterialParams::default();
+    match struct_name {
+        "SoloShipsCommonMaterialParams" => {
+            fits(CP_SOLO_SHIPS_MATERIAL_SIZE)?;
+            out.bump_texture = p(28);
+            out.effect_mask_texture = p(64);
+            out.env_reflection_texture = p(76);
+            out.env_specular_texture = p(84);
+            out.damage_texture = p(92);
+            out.damage_mask_texture = p(16);
+            out.color_mask_texture = p(36);
+            out.shininess = read_f32(block, base + 108)?;
+        }
+        "CommonMaterialParams" => {
+            fits(CP_COMMON_MATERIAL_SIZE)?;
+            out.bump_texture = p(16);
+            out.effect_mask_texture = p(32);
+            out.env_reflection_texture = p(40);
+            out.env_specular_texture = p(48);
+        }
+        _ => return Err(Error::format("not a Cloud Pirates material record")),
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,5 +356,90 @@ mod tests {
         );
         // No fix at all.
         assert_eq!(root_material_offset(&fixes, 0x1000), None);
+    }
+
+    #[test]
+    fn cloud_pirates_solo_ships_record_reads_its_slots() {
+        // Record at 1000; texture objects at 2000..2007; shininess 60 at +108.
+        let mut block = vec![0u8; 1000 + CP_SOLO_SHIPS_MATERIAL_SIZE];
+        block[1000 + 108..1000 + 112].copy_from_slice(&60f32.to_le_bytes());
+        let fixes = FixIndex::new(&[
+            fix(1000 + 16, 0, 2001),
+            fix(1000 + 28, 0, 2002),
+            fix(1000 + 36, 0, 2003),
+            fix(1000 + 64, 0, 2004),
+            fix(1000 + 76, 0, 2005),
+            fix(1000 + 84, 0, 2006),
+            fix(1000 + 92, 0, 2007),
+        ]);
+        let m = parse_material_params_cp(&block, &fixes, 1000, "SoloShipsCommonMaterialParams")
+            .unwrap();
+        assert_eq!(
+            (
+                m.damage_mask_texture,
+                m.bump_texture,
+                m.color_mask_texture,
+                m.effect_mask_texture,
+                m.env_reflection_texture,
+                m.env_specular_texture,
+                m.damage_texture,
+            ),
+            (
+                Some(2001),
+                Some(2002),
+                Some(2003),
+                Some(2004),
+                Some(2005),
+                Some(2006),
+                Some(2007)
+            )
+        );
+        assert_eq!(m.shininess, 60.0);
+        // Pointers of other tags (array, raw block) are not textures.
+        let fixes = FixIndex::new(&[fix(1000 + 28, 1, 2002), fix(1000 + 64, 5, 2004)]);
+        let m = parse_material_params_cp(&block, &fixes, 1000, "SoloShipsCommonMaterialParams")
+            .unwrap();
+        assert_eq!(
+            (m.bump_texture, m.effect_mask_texture),
+            (Some(2002), Some(2004))
+        );
+    }
+
+    #[test]
+    fn cloud_pirates_common_record_unknown_names_and_truncation() {
+        let block = vec![0u8; 1000 + CP_COMMON_MATERIAL_SIZE];
+        let fixes = FixIndex::new(&[
+            fix(1000 + 16, 0, 11),
+            fix(1000 + 32, 0, 12),
+            fix(1000 + 40, 0, 13),
+            fix(1000 + 48, 0, 14),
+        ]);
+        let m = parse_material_params_cp(&block, &fixes, 1000, "CommonMaterialParams").unwrap();
+        assert_eq!(
+            (
+                m.bump_texture,
+                m.effect_mask_texture,
+                m.env_reflection_texture,
+                m.env_specular_texture
+            ),
+            (Some(11), Some(12), Some(13), Some(14))
+        );
+        assert!(
+            (
+                m.damage_texture,
+                m.damage_mask_texture,
+                m.color_mask_texture
+            ) == (None, None, None)
+        );
+        assert_eq!(m.shininess, 0.0);
+        assert!(parse_material_params_cp(&block, &fixes, 1000, "EffectMaterialParams").is_err());
+        let short = &block[..1000 + CP_COMMON_MATERIAL_SIZE - 1];
+        assert!(parse_material_params_cp(short, &fixes, 1000, "CommonMaterialParams").is_err());
+        let mut short_ship = vec![0u8; 1000 + CP_SOLO_SHIPS_MATERIAL_SIZE - 1];
+        short_ship[1000 + 108..1000 + 112].copy_from_slice(&60f32.to_le_bytes());
+        assert!(
+            parse_material_params_cp(&short_ship, &fixes, 1000, "SoloShipsCommonMaterialParams")
+                .is_err()
+        );
     }
 }

@@ -29,6 +29,10 @@ pub enum Family {
     /// `Geometry` head (modelElements at +172; the fixes of a real record shift 180/204/224
     /// to 172/196/216).
     Client50,
+    /// Cloud Pirates (1.1.5, 1.1.7, 1.2.3): `Geometry` 388 bytes with the node table at +184 and
+    /// the elements at +220, `ModelElement` 112 bytes with 16-byte `Lod` entries and material
+    /// records of its own (`SoloShipsCommonMaterialParams`, see `docs/formats/model-binding.md`).
+    CloudPirates,
     /// Any other known or unknown client. Readers fall back to the 7.0 record layouts.
     Other,
 }
@@ -60,6 +64,34 @@ pub const KNOWN: &[KnownVersion] = &[
         source: "client release 1.1.00.41: Bin/pack.bin and Profiles/game.version (checked 2026-11-26)",
     },
     KnownVersion {
+        signature: &[0x24, 0x20, 0x5A, 0x78, 0x0B, 0x45, 0x8A, 0xBD],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.0.00",
+        family: Family::Client11,
+        source: "client 1.0.00.0 Bin.pak; Geometry fix offsets match the Client11 record (verified against 1.1.00.41)",
+    },
+    KnownVersion {
+        signature: &[0xC4, 0x4E, 0xFE, 0x15, 0x65, 0x7A, 0xAC, 0xC3],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.0.02",
+        family: Family::Client11,
+        source: "client 1.0.02.8 Bin.pak; Geometry fix offsets match the Client11 record",
+    },
+    KnownVersion {
+        signature: &[0xB0, 0x34, 0xDC, 0x96, 0xB6, 0x21, 0xD9, 0x43],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.0.03",
+        family: Family::Client11,
+        source: "clients 1.0.03.19 / 1.0.03.26.2 Bin.pak (same signature); Geometry fix offsets match the Client11 record",
+    },
+    KnownVersion {
+        signature: &[0x74, 0x33, 0x2D, 0x63, 0xCD, 0x4A, 0xF2, 0x7D],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.1.00",
+        family: Family::Client11,
+        source: "client 1.1.00.3 Bin.pak; Geometry fix offsets identical to 1.1.00.41 (28/88/180/204/224/340)",
+    },
+    KnownVersion {
         signature: &[0x04, 0x92, 0x73, 0xDA, 0xC6, 0x3E, 0x97, 0x49],
         layout: Layout::Bits32,
         client: "Allods Online 1.0.04.22",
@@ -77,8 +109,8 @@ pub const KNOWN: &[KnownVersion] = &[
         signature: &[0x9C, 0xB2, 0xD0, 0xF2, 0xD5, 0xBE, 0x0A, 0x54],
         layout: Layout::Bits32,
         client: "Allods Online 2.0",
-        family: Family::Client11,
-        source: "docs/SUPPORTED-VERSIONS.md (2.0 BaseLoceng.pak); bind-coverage validated 2026-12-22",
+        family: Family::Client30,
+        source: "docs/SUPPORTED-VERSIONS.md (2.0 BaseLoceng.pak); Geometry records read with the 128-byte elements only under Client30 (2.0.4.49 comparison)",
     },
     KnownVersion {
         signature: &[0x58, 0x47, 0xDB, 0x46, 0x93, 0x64, 0x49, 0x3C],
@@ -144,11 +176,32 @@ pub const KNOWN: &[KnownVersion] = &[
         source: EDITOR_TOOLS,
     },
     KnownVersion {
+        signature: &[0xDC, 0x1B, 0x2B, 0x50, 0x41, 0x8B, 0x8A, 0xF7],
+        layout: Layout::Bits32,
+        client: "Cloud Pirates 1.1.4.11",
+        family: Family::CloudPirates,
+        source: "client CloudPirates 1.1.4.11 BaseLocrus.pak/Bin/pack.bin (element layout checked on 1 489 Geometry records)",
+    },
+    KnownVersion {
+        signature: &[0x84, 0x67, 0x0E, 0x41, 0x5B, 0x98, 0xAC, 0x0E],
+        layout: Layout::Bits32,
+        client: "Cloud Pirates 1.5",
+        family: Family::CloudPirates,
+        source: "client CloudPirates 1.1.5.32 BaseLoc*.pak/Bin/pack.bin (element layout checked on 1 770 Geometry records)",
+    },
+    KnownVersion {
         signature: &[0xB0, 0x77, 0xEC, 0x9F, 0x77, 0xA4, 0x0A, 0xA0],
         layout: Layout::Bits32,
         client: "Cloud Pirates 1.7.7",
-        family: Family::Other,
-        source: EDITOR_TOOLS,
+        family: Family::CloudPirates,
+        source: "client CloudPirates 1.1.7.7 BaseLoc*.pak/Bin/pack.bin (element layout checked on 1 772 Geometry records)",
+    },
+    KnownVersion {
+        signature: &[0x44, 0x9B, 0x05, 0x54, 0xAD, 0xE8, 0xA1, 0xB6],
+        layout: Layout::Bits32,
+        client: "Cloud Pirates 1.2.3.0",
+        family: Family::CloudPirates,
+        source: "client «Пираты Штурм небес ПТС 1.2.3.0» BaseLoc*.pak/Bin/pack.bin (element layout checked on 1 408 Geometry records)",
     },
     KnownVersion {
         signature: &[0x44, 0x06, 0x8E, 0x78, 0xE8, 0xE6, 0x78, 0x76],
@@ -308,6 +361,29 @@ mod tests {
         assert_eq!(id.client(), "unknown");
         assert_eq!(id.family(), Family::Other);
         assert!(id.known.is_none());
+    }
+
+    #[test]
+    fn cloud_pirates_rows_pick_their_family() {
+        for (sig, client) in [
+            (
+                [0x84u8, 0x67, 0x0E, 0x41, 0x5B, 0x98, 0xAC, 0x0E],
+                "Cloud Pirates 1.5",
+            ),
+            (
+                [0xB0u8, 0x77, 0xEC, 0x9F, 0x77, 0xA4, 0x0A, 0xA0],
+                "Cloud Pirates 1.7.7",
+            ),
+            (
+                [0x44u8, 0x9B, 0x05, 0x54, 0xAD, 0xE8, 0xA1, 0xB6],
+                "Cloud Pirates 1.2.3.0",
+            ),
+        ] {
+            let id = identify(&db32_head(sig)).expect("identified");
+            assert_eq!(id.layout, Layout::Bits32);
+            assert_eq!(id.client(), client);
+            assert_eq!(id.family(), Family::CloudPirates);
+        }
     }
 
     #[test]

@@ -52,6 +52,8 @@ the p0pmann fork of EditorTools ([REFERENCES.md](REFERENCES.md)) has struct layo
 | Warp (2020-02-19) | `C03B7B092F31F705` | `BaseLocWarprus.pak` | no |
 | Cloud Pirates | `B077EC9F77A40AA0` | `BaseLoc*.pak` | parse only (1.7.7) |
 | Cloud Pirates 1.5 | `84670E415B98AC0E` | `BaseLoc*.pak` | no |
+| Cloud Pirates 1.1.4.11 | `DC1B2B50418B8AF7` | `BaseLocrus.pak` | not tried |
+| Пираты Штурм небес ПТС 1.2.3.0 | `449B0554ADE8A1B6` | `BaseLoc*.pak` | not tried |
 
 ## Client passports
 

@@ -201,6 +201,9 @@ pub enum Command {
         /// Replace files that already exist.
         #[arg(long)]
         overwrite: bool,
+        /// Name the sound definitions this FMOD event plays (`Group/Event`), closest first.
+        #[arg(long, value_name = "EVENT")]
+        event: Option<String>,
     },
     /// Read an animation clip (`X.(SkeletalAnimation).bin`): frame rate, frames, bone names and
     /// the material tracks (texture scrolling, transparency). `--json` for a document.
@@ -210,6 +213,12 @@ pub enum Command {
         /// Print a JSON document instead of text.
         #[arg(long)]
         json: bool,
+    },
+    /// Read a particle effect (`X.(ParticleAnimation).bin`): sprites, emitters, their particles
+    /// and the frames they live at. `--json` for a document with the particles alive per frame.
+    Fx {
+        #[command(subcommand)]
+        command: FxCommand,
     },
     /// Read model geometry (`X.(Geometry).bin`): info and OBJ export.
     Geom {
@@ -300,6 +309,17 @@ pub enum Command {
         #[arg(long, default_value_t = 20)]
         samples: usize,
     },
+    /// A ship of Cloud Pirates as the database assembles it: parts and the slots they attach
+    /// to, clips, paint jobs, effects and sounds (text or JSON); without a name lists the ships
+    Vessel {
+        /// Client folder (the one holding `data/Packs` or `Packs`)
+        folder: PathBuf,
+        /// The `VesselResource` to show (resource name or a part of it), for example `Ship1`
+        name: Option<String>,
+        /// Print a JSON document instead of the listing
+        #[arg(long)]
+        json: bool,
+    },
     Db {
         #[command(subcommand)]
         command: DbCommand,
@@ -387,6 +407,19 @@ pub enum Command {
         /// Write all files into one folder, ignoring paths.
         #[arg(long)]
         flat: bool,
+    },
+}
+
+#[derive(Subcommand)]
+#[allow(missing_docs)]
+pub enum FxCommand {
+    /// Read a particle effect: sprites, emitters, their particles and the frames they live at.
+    Info {
+        /// Effect `.bin` file (zlib compressed or already inflated).
+        file: PathBuf,
+        /// Print a JSON document instead of text.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1944,7 +1977,7 @@ fn apply_channel(px: &mut [u8], channel: &str) -> Result<(), String> {
         "a" => Some(3),
         other => return Err(format!("unknown channel {other:?}, use rgb, r, g, b or a")),
     };
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         match pick {
             None => p[3] = 255,
             Some(i) => {
@@ -2303,6 +2336,125 @@ struct DepsArgs {
 }
 
 #[inline(never)]
+fn cmd_fx(a: (PathBuf, bool), out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let (file, json) = a;
+    let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let data = adv_core::geometry::inflate(&raw, &Limits::default())
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    let word = |at: usize| -> Option<u32> {
+        data.get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    // The chunk list `u32 id, u32 size`; the particle sets are chunk 0.
+    let mut at = 0usize;
+    let mut body = None;
+    while at + 8 <= data.len() {
+        let (Some(id), Some(size)) = (word(at), word(at + 4)) else {
+            break;
+        };
+        let size = size as usize;
+        if id == 0 {
+            body = data.get(at + 8..at + 8 + size);
+            break;
+        }
+        at += 8 + size;
+    }
+    let body = body.ok_or_else(|| format!("{}: no chunk 0 (particles)", file.display()))?;
+    let sets = adv_core::particles::ParticleSets::parse(body)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    let particles: usize = sets.emitters.iter().map(|e| e.particles.len()).sum();
+    let frames = sets.duration();
+    if json {
+        let alive: Vec<usize> = (0..=frames).map(|f| sets.alive(f).len()).collect();
+        let emitters: Vec<serde_json::Value> = sets
+            .emitters
+            .iter()
+            .map(|e| {
+                let first = e.particles.iter().map(|p| p.begin).min().unwrap_or(0);
+                let last = e
+                    .particles
+                    .iter()
+                    .map(|p| p.begin.saturating_add(p.duration))
+                    .max()
+                    .unwrap_or(0);
+                serde_json::json!({
+                    "bounds": e.bounds,
+                    "particles": e.particles.len(),
+                    "firstFrame": first,
+                    "lastFrame": last,
+                })
+            })
+            .collect();
+        let doc = serde_json::json!({
+            "schema": 1,
+            "sprites": sets.sprites,
+            "emitters": emitters,
+            "particles": particles,
+            "frames": frames,
+            "alivePerFrame": alive,
+        });
+        say!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+        );
+    } else {
+        say!(out, "Sprites: {}", sets.sprites);
+        say!(out, "Emitters: {}", sets.emitters.len());
+        say!(out, "Particles: {particles}");
+        say!(out, "Frames: {frames}");
+        for (n, e) in sets.emitters.iter().enumerate() {
+            let b = e.bounds;
+            let first = e.particles.iter().map(|p| p.begin).min().unwrap_or(0);
+            let last = e
+                .particles
+                .iter()
+                .map(|p| p.begin.saturating_add(p.duration))
+                .max()
+                .unwrap_or(0);
+            say!(
+                out,
+                "emitter {}: box ({:.3}, {:.3}, {:.3}) size ({:.3}, {:.3}, {:.3}), sprite size {:.3} x {:.3}, {} particles, frames {}..{}",
+                n + 1,
+                b[0],
+                b[1],
+                b[2],
+                b[3],
+                b[4],
+                b[5],
+                b[6],
+                b[7],
+                e.particles.len(),
+                first,
+                last
+            );
+        }
+    }
+    Ok(0)
+}
+
+#[inline(never)]
+fn cmd_vessel(
+    a: (PathBuf, Option<String>, bool),
+    out: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let (folder, name, json) = a;
+    use adv_session::Session;
+    let session = Session::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let Some(name) = name else {
+        let vessels = session.vessels().map_err(|e| e.to_string())?;
+        say!(out, "{}", vessels.join("\n"));
+        return Ok(0);
+    };
+    let ship = session.ship(&name).map_err(|e| e.to_string())?;
+    if json {
+        say!(out, "{}", adv_session::vessel::ship_json(&ship));
+    } else {
+        say!(out, "{}", adv_session::vessel::ship_text(&ship).trim_end());
+    }
+    Ok(0)
+}
+
 fn cmd_deps(a: DepsArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
     let DepsArgs {
         folder,
@@ -2647,6 +2799,7 @@ pub fn run(
             },
             out,
         ),
+        Command::Vessel { folder, name, json } => cmd_vessel((folder, name, json), out),
         Command::BindCoverage { folder, samples } => {
             use adv_session::Session;
             let session =
@@ -3111,6 +3264,7 @@ missing samples:",
             json,
             unpack,
             overwrite,
+            event,
         } => {
             let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let limits = Limits::default();
@@ -3213,8 +3367,20 @@ missing samples:",
                     }
                 }
             }
+            if let Some(event) = event {
+                say!(out, "Event {event}:");
+                for (d, distance) in b.definitions_for(&event) {
+                    say!(out, "  {}  (distance {distance})", d.name);
+                    for line in adv_core::bev::sound_def_lines(std::slice::from_ref(d)) {
+                        say!(out, "  {line}");
+                    }
+                }
+            }
             Ok(0)
         }
+        Command::Fx {
+            command: FxCommand::Info { file, json },
+        } => cmd_fx((file, json), out),
         Command::Anim { file, json } => {
             let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let data = adv_core::geometry::inflate(&raw, &Limits::default())

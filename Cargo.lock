@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "adv-cli"
-version = "0.1.157"
+version = "0.1.158"
 dependencies = [
  "adv-core",
  "adv-proc",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "adv-core"
-version = "0.1.157"
+version = "0.1.158"
 dependencies = [
  "flate2",
  "lzma-rust2",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "adv-desktop"
-version = "0.1.157"
+version = "0.1.158"
 dependencies = [
  "adv-cli",
  "adv-core",
@@ -57,14 +57,14 @@ dependencies = [
 
 [[package]]
 name = "adv-proc"
-version = "0.1.157"
+version = "0.1.158"
 dependencies = [
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "adv-session"
-version = "0.1.157"
+version = "0.1.158"
 dependencies = [
  "adv-core",
  "flate2",

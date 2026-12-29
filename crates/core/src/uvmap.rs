@@ -49,7 +49,7 @@ pub fn uv_png(g: &Geometry, side: u32) -> Result<Vec<u8>> {
     }
     let n = side as usize;
     let mut px = vec![0u8; n * n * 4];
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         p.copy_from_slice(&[16, 16, 20, 255]);
     }
     let edge = n as i64 - 1;
@@ -67,7 +67,7 @@ pub fn uv_png(g: &Geometry, side: u32) -> Result<Vec<u8>> {
         let clamp = |f: f32| f64::from(f).mul_add(edge as f64, 0.0).clamp(-1e6, 1e6) as i64;
         Some((clamp(uv[0]), clamp(uv[1])))
     };
-    for t in g.indices.chunks_exact(3) {
+    for t in g.indices.as_chunks::<3>().0 {
         let (Some(a), Some(b), Some(c)) = (at(t[0]), at(t[1]), at(t[2])) else {
             continue;
         };

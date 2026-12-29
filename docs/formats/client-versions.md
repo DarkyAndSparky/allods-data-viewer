@@ -24,18 +24,18 @@ Reading the master table:
 
 | Build | game.version | pack.bin in | DB (inflated / resources) | DB version id | Sound ark/bank/stream | Hi-res | Coverage |
 |---|---|---|---|---|---|---|---|
-| 1.0.00.0 | `ver3` 1.0.00.0 | `Bin.pak` | 32-bit, 76.9 MB / 110 662 | family "older" | 144/192/8882 | — | 0 (geoms not located) |
-| 1.0.02.8 | `ver3` 1.0.02.8 | `Bin.pak` | 78.7 MB / 113 509 | "older" | 130/216/10545 | — | 0 |
-| 1.0.03.19 | `ver3` 1.0.03.19 | `Bin.pak` | 80.1 MB / 114 988 | "older" | 132/220/10743 | — | 0 |
-| 1.0.03.26.2 | `ver3` 1.0.03.26.2 | `Bin.pak` | 80.1 MB / 114 988 | "older" | 132/194/9350 | — | 0 |
+| 1.0.00.0 | `ver3` 1.0.00.0 | `Bin.pak` | 32-bit, 76.9 MB / 110 662 | `24205A780B458ABD` "Allods Online 1.0.00" | 144/192/8882 | — | 3 867 / 99.8% |
+| 1.0.02.8 | `ver3` 1.0.02.8 | `Bin.pak` | 78.7 MB / 113 509 | `C44EFE15657AACC3` "Allods Online 1.0.02" | 130/216/10545 | — | 3 967 / 99.8% |
+| 1.0.03.19 | `ver3` 1.0.03.19 | `Bin.pak` | 80.1 MB / 114 988 | `B034DC96B621D943` "Allods Online 1.0.03" | 132/220/10743 | — | 4 020 / 99.8% |
+| 1.0.03.26.2 | `ver3` 1.0.03.26.2 | `Bin.pak` | 80.1 MB / 114 988 | `B034DC96B621D943` (same as 1.0.03.19) | 132/194/9350 | — | 4 020 / 99.8% |
 | 1.0.04.22 | `ver3` 1.0.04.22 | `Bin.pak` | 84.0 MB / 120 286 | `049273DAC63E9749` (registered) | 137/194/6718 | — | 4 163 / 99.8% |
-| 1.1.00.3 | `ver4` 1.1.00.3 | `Bin.pak` | 104.5 MB / 149 533 | "older" | 146/243/8862 | — | 0 |
+| 1.1.00.3 | `ver4` 1.1.00.3 | `Bin.pak` | 104.5 MB / 149 533 | `74332D63CD4AF27D` "Allods Online 1.1.00" | 146/243/8862 | — | 5 185 / 99.8% |
 | 1.1.00.41 | `ver4` 1.1.00.41 | `Bin.pak` | 104.6 MB / 149 706 | `2419FD3C1B6C738A` | 145/238/8913 | — | 5 186 / 99.8% |
 | 1.1.02.0 | `ver4` 1.1.02.0 | `Bin.pak` | 109.0 MB / 155 965 | known | 160/238/7539 | — | 5 809 / 99.5% |
 | 1.1.04.28 | `ver4` 1.1.04.28 | `Bin.pak` | 118.8 MB / 173 075 | `386140C62DB5CE23` (registered) | 208/268/7156 | — | 6 768 / 99.9% |
 | 2.0.4.49 EN | `ver5` 2.0.04.49 | `BaseLoceng.pak` | n/m | `30FBAB7BFB87798C` | 225/318/8601 | — | 9 265 / 99.7% |
-| 2.0.6.42 EN | `ver5` 2.0.06.42 | `BaseLoceng.pak` | n/m | `9CB2D0F2D5BE0A54` (registered) | 232/310/8766 | — | 365 / 99.2% |
-| 2.0.6.65 EN | `ver5` 2.0.06.65.1v6 | `BaseLoceng.pak` | n/m | `9CB2D0F2D5BE0A54` | 232/310/8766 | — | 365 / 99.2% |
+| 2.0.6.42 EN | `ver5` 2.0.06.42 | `BaseLoceng.pak` | n/m | `9CB2D0F2D5BE0A54` "Allods Online 2.0" | 232/310/8766 | — | 9 995 / 99.7% |
+| 2.0.6.65 EN | `ver5` 2.0.06.65.1v6 | `BaseLoceng.pak` | n/m | `9CB2D0F2D5BE0A54` | 232/310/8766 | — | 9 995 / 99.7% |
 | 3.0.0.39 | `ver5` 3.0.00.89 (!) | `System.0.pak` | n/m | `2060B40B8CBE5B8D` "Allods Online 3.0" | 52/361/9769 | — | 11 825 / 99.8% |
 | 3.0.00.89 arabic | `ver5` 3.0.00.89 | `BaseLocae.pak` | n/m | `2060B40B8CBE5B8D` | 237/365/9858 | — | 11 844 / 98.0% |
 | 3.0.2.33 DE | `ver5` 3.0.02.33 | `BaseLocger.pak` | n/m | `945D9BAEBFC555E6` "Allods Online 3.0.02" | 256/432/12910 | — | 12 454 / 99.8% |
@@ -51,6 +51,7 @@ Reading the master table:
 | 10.0.0.40 EN | `ver5` 10.0.00.40.2B | `BaseLoceng_eu.pak` | n/m | `D864DAAF84FF613F` unknown | 897/987/23359 | 162 | 20 754 / 100% |
 | 11.0.12 EN | `ver5` 11.0.00.12.1 | `BaseLoceng_eu.pak` | n/m | n/m | 942/993/23667 | 167 | 21 880 / 100% |
 | Warp (19-02-2020) | `ver5` 11.0.00.37 | n/m | n/m | n/m | 174/1151/27796 | 1 | 5 808 / 100% |
+| Cloud Pirates 1.1.4.11 | n/m | `BaseLoc*.pak` | n/m | `DC1B2B50418B8AF7` Cloud Pirates | n/m | — | 0 |
 | Cloud Pirates 1.1.5.32 | `ver5` 1.5.32 | `BaseLoc*.pak` | n/m | n/m | 94/171/2497 | — | 0 |
 | Cloud Pirates 1.1.7.7 | `ver5` 1.7.7 | `BaseLoc*.pak` | n/m | n/m | 221/154/2263 | — | 0 |
 | Пираты Штурм небес ПТС 1.2.3.0 | `ver5` 0.T.1220058 | `BaseLoc*.pak` | n/m | n/m | 91/51/962 | — | 0 |
@@ -113,18 +114,22 @@ Three element layouts cover every readable build (details:
 | Client50 | 5.0 | 128 B | **+172** (one 8-byte field dropped from the Geometry head) | +84 | same as Client30 |
 | V7_0 | 7.0–11, warp, CP | 120 B | +228 (modelElements) | lod fields [16,12,8,4] | 7.0 layout |
 
-Coverage facts (measured with 0.1.128):
+Coverage facts (measured with 0.1.152; every build of the table now reads):
 
-- 1.0.04.22 → 1.1.04.28: 99.5–99.9%.
-- 2.0.6.x: 365 geometries / 99.2% (element interior still partially unread — see Open questions).
+- 1.0.00.0 → 1.1.04.28: 99.5–99.9%. The earliest builds were opened by registering their version
+  ids — their `Geometry` records match the Client11 offsets exactly (checked on the pointer-fix
+  offsets of `Aidenus.(Geometry)`).
+- 2.0.6.x read 9 995 geometries / 99.7%. They spent a while at "365 / 99.2%" because the 2.0
+  version id was registered as Client11: under the 112-byte element size 9 630 of 9 995 records
+  failed the element-array plausibility check. The reader now names the offending `bytes` and
+  `elem` values in that error, which is what exposed the mis-registration.
 - **3.0.0.39 opened with the Client30 family: 11 825 geometries / 99.8%**. 4.0.2.42: 14 754 / 99.8%.
 - 7.0–11, warp: 100% (except 7.0.0.73 EN = 41.9%, missing hi-res paks, see above).
 - 5.0.2.55 needed its own family: the 5.0 `Geometry` head drops one 8-byte field, so
   `modelElements` sits at +172 (the record's pointer fixes move 180/204/224 → 172/196/216);
   18 042 geometries / 99.8 %. 2.0.4.49, 3.0 DE and arabic opened by registering their version
   ids (they share the Client30 layouts).
-- 1.0.00.0–1.0.03.26.2: 0 — no geometry content discovered in their paks (earliest builds may
-  keep models in a different container); the only remaining zeros of the table.
+
 
 ## FX overlay (effect mask)
 
@@ -182,26 +187,27 @@ Campaign root also keeps per-build logs (`*.log`, `*.audio.txt`, `*.census.txt`,
 | `2060B40B8CBE5B8D` | Allods Online 3.0 | 3.0.0.39 |
 | `945D9BAEBFC555E6` | Allods Online 3.0.02 | 3.0.2.33 DE |
 | `142C33C48A1D1EB6` | Allods Online 3.0.05 | 3.0.5.36 DE |
+| `24205A780B458ABD` | Allods Online 1.0.00 | 1.0.00.0 |
+| `C44EFE15657AACC3` | Allods Online 1.0.02 | 1.0.02.8 |
+| `B034DC96B621D943` | Allods Online 1.0.03 | 1.0.03.19 / 1.0.03.26.2 |
+| `74332D63CD4AF27D` | Allods Online 1.1.00 | 1.1.00.3 |
 | `641AD1D48E1FD7EC` | Allods Online 4.0.02 | 4.0.2.42 |
 | `6093DA9A3AD3AF36` | Allods Online 5.0.02 | 5.0.2.55 |
 | `7025BD5027724A6D` | Allods Online 7.0.00 | 7.0.0.76 Revelation |
 | `381A876943E4F76D` | unknown client | 9.0.01.89 FR |
 | `D864DAAF84FF613F` | unknown client | 10.0.0.40 EN |
 
-Registered in `crates/core/src/version.rs` (0.1.128): 1.0.04.22, 1.1.04.28, 2.0, 2.0.04, 3.0.02, 3.0.05, 5.0.02. The rest
+Registered in `crates/core/src/version.rs`: 1.0.00, 1.0.02, 1.0.03, 1.0.04.22, 1.1.00, 1.1.04.28, 2.0, 2.0.04, 3.0.02, 3.0.05, 5.0.02. The rest
 fall back to family rules; unknown ids still parse — the id only picks the family.
 
 ## Open questions
 
-1. **2.0 element interior** — Client30 opens the containers (365 geometries) but most elements
-   still lack a diffuse pointer; the 128-byte element layout needs the same tag-based treatment
-   the 1.1 records got.
-2. **Earliest builds (1.0.00.0–1.0.03.26.2)** — no geometry content discovered at all; find the
-   model container of 1.0.
-4. **15.0/16.0 flat clients** — audio/DB/coverage never scanned (no `data/Packs` in the campaign
+1. **V2 bindings (15.0+)** — no element/binding reader for the 64-bit databases yet, so 15–18
+   have no coverage numbers.
+2. **VisualItem tag→field map** — the DB metadata struct table (chunk 2) should give the
+   field names behind the fix tags; EditorTools C# structs are the reference.
+3. **15.0/16.0 flat clients** — audio/DB/coverage never scanned (no `data/Packs` in the campaign
    script at the time); they parse via the 64-bit V2 reader.
-5. **17.0/18.0 coverage** — DB V2 verified separately ([bin-db.md](bin-db.md)); geometry/binding
-   pass not yet run through `bind-coverage`.
 
 ## Reproducing
 

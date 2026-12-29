@@ -635,6 +635,9 @@ pub struct Session {
     texdbs: Mutex<HashMap<String, Arc<TextureSizes>>>,
     /// Model elements and their textures from the 7.0 pack, by lower-case `…(Geometry).xdb`.
     bindings: Mutex<Option<Arc<ModelBindings>>>,
+    /// The 32-bit resource database with its pointer-fix table (object graph of the Cloud
+    /// Pirates family), loaded on first use.
+    object_db: std::sync::OnceLock<Option<Arc<crate::vessel::ObjectDb>>>,
     /// Every `(Texture).bin` of every archive of the folder, built on first use. A model's
     /// texture may lie in another archive than the model (client 1.1 keeps the default skins in
     /// `BaseLoc*.pak`).
@@ -760,6 +763,7 @@ impl Session {
             base_pak: std::sync::OnceLock::new(),
             texdbs: Mutex::new(HashMap::new()),
             bindings: Mutex::new(None),
+            object_db: std::sync::OnceLock::new(),
             tex_index: std::sync::OnceLock::new(),
             version_pak: std::sync::OnceLock::new(),
         };
@@ -3012,6 +3016,7 @@ impl Session {
 
 pub mod compare;
 pub mod deps;
+// Ships of Cloud Pirates (`adv vessel`).
 pub mod doctor;
 pub mod exportall;
 pub mod hexedit;
@@ -3019,6 +3024,7 @@ pub mod hextemplate;
 pub mod manifest;
 pub mod query;
 pub mod tools;
+pub mod vessel;
 
 #[cfg(test)]
 mod tests {
@@ -4730,6 +4736,7 @@ mod bind_coverage_tests {
     fn element(diffuse: Option<&str>) -> ElementBinding {
         ElementBinding {
             name: "body_0".into(),
+            material: String::new(),
             index_begin: 0,
             index_end: 3,
             vertex_begin: 0,

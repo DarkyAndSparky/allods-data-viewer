@@ -14,8 +14,23 @@ use crate::fixes::PackFix;
 use crate::limits::Limits;
 use crate::material::FixIndex;
 
-/// Byte size of one `Lod` entry (both layouts).
+/// Byte size of one `Lod` entry in the 7.0, 1.1, 3.0 and 5.0 layouts.
 const LOD_SIZE: u64 = 20;
+
+/// Byte size of one `Lod` entry in the Cloud Pirates layout (no leading word).
+const LOD_SIZE_CP: u64 = 16;
+
+/// Which record lies behind `material.params` of an element, and which reader decodes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamsKind {
+    /// The 1.1 family record ([`crate::material::parse_common_material_v11`]).
+    V11,
+    /// The 7.0 record ([`crate::material::parse_common_material`]).
+    V70,
+    /// The Cloud Pirates records: the struct tag at the head of the record picks the layout
+    /// ([`crate::material::parse_material_params_cp`]).
+    CloudPirates,
+}
 
 /// Where the fields of a `Geometry` record and of its `ModelElement` entries lie.
 ///
@@ -31,13 +46,19 @@ pub struct ElementLayout {
     pub name_at: u64,
     /// Element: `lods` array triple.
     pub lods_at: u64,
+    /// Byte size of one `Lod` entry.
+    pub lod_size: u64,
     /// `Lod`: offsets of index begin, index end, vertex begin, vertex end.
     pub lod_fields: [u64; 4],
     /// Element: `material.diffuseTexture` pointer.
     pub diffuse_at: u64,
-    /// Element: `material.params` pointer to a `CommonMaterialParams` record, when that record
-    /// is known for the layout.
+    /// Element: `material.params` pointer to the material record, when that record is known
+    /// for the layout.
     pub params_at: Option<u64>,
+    /// Which material record `params_at` points to.
+    pub params_kind: Option<ParamsKind>,
+    /// Element: `material.name` string; `None` where the layout has no such field.
+    pub material_name_at: Option<u64>,
 }
 
 impl ElementLayout {
@@ -48,9 +69,12 @@ impl ElementLayout {
         element_size: 128,
         name_at: 20,
         lods_at: 96,
+        lod_size: LOD_SIZE,
         lod_fields: [16, 12, 8, 4],
         diffuse_at: 84,
         params_at: Some(80),
+        params_kind: Some(ParamsKind::V11),
+        material_name_at: None,
     };
 
     /// Client 5.0.x: the Client30 element layouts with the `Geometry` head one 8-byte field
@@ -60,9 +84,12 @@ impl ElementLayout {
         element_size: 128,
         name_at: 20,
         lods_at: 96,
+        lod_size: LOD_SIZE,
         lod_fields: [16, 12, 8, 4],
         diffuse_at: 84,
         params_at: Some(80),
+        params_kind: Some(ParamsKind::V11),
+        material_name_at: None,
     };
 
     /// Client 7.0 (`V7_0_00_76` structs): element 120 bytes.
@@ -71,22 +98,45 @@ impl ElementLayout {
         element_size: 120,
         name_at: 88,
         lods_at: 20,
+        lod_size: LOD_SIZE,
         lod_fields: [4, 8, 12, 16],
         diffuse_at: 44,
         params_at: Some(52),
+        params_kind: Some(ParamsKind::V70),
+        material_name_at: None,
     };
 
     /// Client 1.1 (`V1_1_02_0` structs): element 112 bytes. A `Lod` stores vertex end, vertex
-    /// begin, index end and index begin in that order. `material.params` (+80) is not read: the
-    /// layout of its record was not checked.
+    /// begin, index end and index begin in that order.
     pub const CLIENT_1_1: Self = Self {
         elements_at: 180,
         element_size: 112,
         name_at: 20,
         lods_at: 96,
+        lod_size: LOD_SIZE,
         lod_fields: [16, 12, 8, 4],
         diffuse_at: 84,
         params_at: Some(80),
+        params_kind: Some(ParamsKind::V11),
+        material_name_at: None,
+    };
+
+    /// Cloud Pirates (1.1.5, 1.1.7, 1.2.3): `Geometry` 388 bytes with the node table at +184 and
+    /// the elements at +220; element 112 bytes with a 16-byte `Lod` (index begin, index end,
+    /// vertex begin, vertex end) and two strings: the material name and the element name. The
+    /// element name is the group key of the `GeometryPreset` material overrides of a ship part.
+    /// Checked on the three client databases (1 408 + 1 772 + 1 770 Geometry records).
+    pub const CLOUD_PIRATES: Self = Self {
+        elements_at: 220,
+        element_size: 112,
+        name_at: 80,
+        lods_at: 16,
+        lod_size: LOD_SIZE_CP,
+        lod_fields: [0, 4, 8, 12],
+        diffuse_at: 36,
+        params_at: Some(44),
+        params_kind: Some(ParamsKind::CloudPirates),
+        material_name_at: Some(68),
     };
 
     /// The layout for a database of the given family; unknown families use 7.0.
@@ -96,6 +146,7 @@ impl ElementLayout {
             crate::version::Family::Client11 => Self::CLIENT_1_1,
             crate::version::Family::Client30 => Self::CLIENT_3_0,
             crate::version::Family::Client50 => Self::CLIENT_5_0,
+            crate::version::Family::CloudPirates => Self::CLOUD_PIRATES,
             crate::version::Family::Other => Self::V7_0,
         }
     }
@@ -131,6 +182,9 @@ const MAX_ELEMENTS: u64 = 4096;
 pub struct ElementBinding {
     /// Name of the element, such as `hair_3`; empty when it cannot be read.
     pub name: String,
+    /// Name of the material of the element, such as `initialShadingGroup`; empty where the
+    /// layout has no such field or the string cannot be read.
+    pub material: String,
     /// First index of the element in the index buffer.
     pub index_begin: u32,
     /// One past the last index.
@@ -160,6 +214,13 @@ pub struct ElementParams {
     pub shininess: f32,
     /// Specular intensity.
     pub specular_intensity: f32,
+    /// Damage texture resource name (Cloud Pirates `SoloShipsCommonMaterialParams`).
+    pub damage: Option<String>,
+    /// Damage mask texture resource name (Cloud Pirates).
+    pub damage_mask: Option<String>,
+    /// Colour mask texture resource name, the mask the `GeometryPreset` tints go through
+    /// (Cloud Pirates).
+    pub color_mask: Option<String>,
 }
 
 fn word(payload: &[u8], at: u64) -> Option<u32> {
@@ -211,7 +272,10 @@ pub fn read_geometry_with(
     };
     let bytes = u64::from(bytes);
     if bytes % layout.element_size != 0 || bytes / layout.element_size > MAX_ELEMENTS {
-        return Err(Error::format("model element array size is not plausible"));
+        return Err(Error::format(format!(
+            "model element array size is not plausible (bytes={bytes}, elem={})",
+            layout.element_size
+        )));
     }
     let base = u64::from(fix.value);
     let mut out = Vec::new();
@@ -222,19 +286,23 @@ pub fn read_geometry_with(
         else {
             break;
         };
-        let name = fixes
-            .get(e + layout.name_at)
-            .zip(rd(e + layout.name_at + 4))
-            .and_then(|(fix, len)| {
-                let start = usize::try_from(data.checked_add(u64::from(fix.value))?).ok()?;
-                let len = usize::try_from(len).ok().filter(|&n| n <= 256)?;
-                let raw = payload.get(start..start.checked_add(len)?)?;
-                let raw = raw.split(|&c| c == 0).next()?;
-                Some(String::from_utf8_lossy(raw).into_owned())
-            })
+        let text_at = |field: u64| -> Option<String> {
+            let fix = fixes.get(field)?;
+            let len = rd(field + 4)?;
+            let start = usize::try_from(data.checked_add(u64::from(fix.value))?).ok()?;
+            let len = usize::try_from(len).ok().filter(|&n| n <= 256)?;
+            let raw = payload.get(start..start.checked_add(len)?)?;
+            let raw = raw.split(|&c| c == 0).next()?;
+            Some(String::from_utf8_lossy(raw).into_owned())
+        };
+        let name = text_at(e + layout.name_at).unwrap_or_default();
+        let material = layout
+            .material_name_at
+            .and_then(|at| text_at(e + at))
             .unwrap_or_default();
         let mut b = ElementBinding {
             name,
+            material,
             index_begin: 0,
             index_end: 0,
             vertex_begin: 0,
@@ -244,7 +312,7 @@ pub fn read_geometry_with(
         };
         if let (Some(lods), Some(lod_bytes)) =
             (fixes.get(e + layout.lods_at), rd(e + layout.lods_at + 4))
-            && u64::from(lod_bytes) >= LOD_SIZE
+            && u64::from(lod_bytes) >= layout.lod_size
         {
             let l = u64::from(lods.value);
             let [f0, f1, f2, f3] = layout.lod_fields;
@@ -261,32 +329,69 @@ pub fn read_geometry_with(
                 .get(&u64::from(d.value))
                 .map(|n| n.to_ascii_lowercase());
         }
-        if let Some(params_at) = layout.params_at
+        if let (Some(params_at), Some(kind)) = (layout.params_at, layout.params_kind)
             && let Some(p) = fixes.get(e + params_at)
             && p.tag == 0
             && let Some(block) = payload.get(db.data.clone())
-            && let Ok(m) = if layout.params_at == Some(80) {
-                crate::material::parse_common_material_v11(block, fixes, u64::from(p.value))
-            } else {
-                crate::material::parse_common_material(block, fixes, u64::from(p.value))
-            }
         {
-            let name = |v: Option<u32>| {
-                v.and_then(|id| names.get(&u64::from(id)))
-                    .map(|n| n.to_ascii_lowercase())
+            let at = u64::from(p.value);
+            let parsed = match kind {
+                ParamsKind::V11 => crate::material::parse_common_material_v11(block, fixes, at)
+                    .ok()
+                    .map(|m| cp_of(&m)),
+                ParamsKind::V70 => crate::material::parse_common_material(block, fixes, at)
+                    .ok()
+                    .map(|m| cp_of(&m)),
+                ParamsKind::CloudPirates => struct_name_at(db, fixes, at).and_then(|s| {
+                    crate::material::parse_material_params_cp(block, fixes, at, s).ok()
+                }),
             };
-            b.params = Some(ElementParams {
-                bump: name(m.bump_texture),
-                effect_mask: name(m.effect_mask_texture),
-                env_reflection: name(m.env_reflection_texture),
-                env_specular: name(m.env_specular_texture),
-                shininess: m.shininess,
-                specular_intensity: m.specular_intensity,
-            });
+            if let Some(m) = parsed {
+                let name = |v: Option<u32>| {
+                    v.and_then(|id| names.get(&u64::from(id)))
+                        .map(|n| n.to_ascii_lowercase())
+                };
+                b.params = Some(ElementParams {
+                    bump: name(m.bump_texture),
+                    effect_mask: name(m.effect_mask_texture),
+                    env_reflection: name(m.env_reflection_texture),
+                    env_specular: name(m.env_specular_texture),
+                    shininess: m.shininess,
+                    specular_intensity: m.specular_intensity,
+                    damage: name(m.damage_texture),
+                    damage_mask: name(m.damage_mask_texture),
+                    color_mask: name(m.color_mask_texture),
+                });
+            }
         }
         out.push(b);
     }
     Ok(out)
+}
+
+/// Struct name of the object at data-block offset `at`, from the type tag on its head
+/// (tags 2 and 3 carry the index into the struct table).
+fn struct_name_at<'a>(db: &'a Database32, fixes: &FixIndex, at: u64) -> Option<&'a str> {
+    let f = fixes.get(at)?;
+    if !matches!(f.tag, 2 | 3) {
+        return None;
+    }
+    db.structs.get(f.value as usize).map(String::as_str)
+}
+
+/// The 7.0 and 1.1 records expressed in the material fields the element binding carries.
+fn cp_of(m: &crate::material::CommonMaterialParams) -> crate::material::MaterialParams {
+    crate::material::MaterialParams {
+        bump_texture: m.bump_texture,
+        effect_mask_texture: m.effect_mask_texture,
+        env_reflection_texture: m.env_reflection_texture,
+        env_specular_texture: m.env_specular_texture,
+        damage_texture: None,
+        damage_mask_texture: None,
+        color_mask_texture: None,
+        shininess: m.shininess,
+        specular_intensity: m.specular_intensity,
+    }
 }
 
 /// Element bindings of every Geometry resource of a 7.0 pack.
@@ -506,6 +611,137 @@ mod tests {
             ElementLayout::for_family(Family::Other),
             ElementLayout::V7_0
         );
+        assert_eq!(
+            ElementLayout::for_family(Family::CloudPirates),
+            ElementLayout::CLOUD_PIRATES
+        );
+    }
+
+    /// Cloud Pirates image: Geometry at 0 (one element at 400), one 16-byte lod at 600, a Texture
+    /// at 800 and a `SoloShipsCommonMaterialParams` record at 900 (struct index 5).
+    fn synthetic_cloud_pirates() -> (Database32, Vec<u8>, Vec<PackFix>) {
+        let mut d = vec![0u8; 2000];
+        put(&mut d, 224, 112);
+        put(&mut d, 400 + 20, 16);
+        // Lod: index begin, index end, vertex begin, vertex end.
+        put(&mut d, 600, 0);
+        put(&mut d, 604, 4209);
+        put(&mut d, 608, 0);
+        put(&mut d, 612, 1813);
+        // Strings of the element: material name and element name (length at +4 of the field).
+        put(&mut d, 400 + 72, 3);
+        d[1000..1004].copy_from_slice(b"mat\0");
+        put(&mut d, 400 + 84, 4);
+        d[1004..1009].copy_from_slice(b"Base\0");
+        d[900 + 108..900 + 112].copy_from_slice(&60f32.to_le_bytes());
+        let fix = |offset, tag, value| PackFix { offset, tag, value };
+        let fixes = vec![
+            fix(220, 1, 400),
+            fix(400 + 16, 1, 600),
+            fix(400 + 36, 0, 800),
+            fix(400 + 44, 0, 900),
+            fix(400 + 68, 1, 1000),
+            fix(400 + 80, 1, 1004),
+            fix(900, 3, 5),
+            fix(900 + 28, 0, 800),
+            fix(900 + 64, 0, 800),
+        ];
+        let db = Database32 {
+            structs: (0..5)
+                .map(|_| "x".to_owned())
+                .chain(["SoloShipsCommonMaterialParams".to_owned()])
+                .collect(),
+            files: vec![
+                DbFile {
+                    name: "A/B.(Geometry).xdb".into(),
+                    db_id: 0,
+                },
+                DbFile {
+                    name: "A/Skin.(Texture).xdb".into(),
+                    db_id: 800,
+                },
+            ],
+            data: 0..2000,
+            is_7_0: false,
+        };
+        (db, d, fixes)
+    }
+
+    #[test]
+    fn cloud_pirates_layout_reads_lods_names_and_ship_material() {
+        let (db, d, fixes) = synthetic_cloud_pirates();
+        let all = all_geometries_with(
+            &ElementLayout::CLOUD_PIRATES,
+            &db,
+            &d,
+            &fixes,
+            &Limits::default(),
+        )
+        .unwrap();
+        let g = &all["a/b.(geometry).xdb"];
+        assert_eq!(g.len(), 1);
+        assert_eq!(
+            (
+                g[0].index_begin,
+                g[0].index_end,
+                g[0].vertex_begin,
+                g[0].vertex_end
+            ),
+            (0, 4209, 0, 1813)
+        );
+        assert_eq!(g[0].name, "Base");
+        assert_eq!(g[0].material, "mat");
+        assert_eq!(g[0].diffuse.as_deref(), Some("a/skin.(texture).xdb"));
+        let p = g[0].params.as_ref().expect("params");
+        assert_eq!(p.bump.as_deref(), Some("a/skin.(texture).xdb"));
+        assert_eq!(p.effect_mask.as_deref(), Some("a/skin.(texture).xdb"));
+        assert_eq!(p.shininess, 60.0);
+        assert!(p.damage.is_none() && p.damage_mask.is_none() && p.color_mask.is_none());
+        // The 7.0 reader finds nothing in a Cloud Pirates image.
+        assert!(
+            all_geometries(&db, &d, &fixes, &Limits::default())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn cloud_pirates_truncated_image_and_bad_sizes_never_panic() {
+        let (db, d, fixes) = synthetic_cloud_pirates();
+        for cut in 0..d.len() {
+            let _ = all_geometries_with(
+                &ElementLayout::CLOUD_PIRATES,
+                &db,
+                &d[..cut],
+                &fixes,
+                &Limits::default(),
+            );
+        }
+        let mut bad = d.clone();
+        put(&mut bad, 224, 113);
+        assert!(
+            all_geometries_with(
+                &ElementLayout::CLOUD_PIRATES,
+                &db,
+                &bad,
+                &fixes,
+                &Limits::default()
+            )
+            .unwrap()
+            .is_empty()
+        );
+        // A params pointer to a record of another struct leaves the params unread.
+        let mut other = fixes.clone();
+        other[6].value = 2;
+        let all = all_geometries_with(
+            &ElementLayout::CLOUD_PIRATES,
+            &db,
+            &d,
+            &other,
+            &Limits::default(),
+        )
+        .unwrap();
+        assert!(all["a/b.(geometry).xdb"][0].params.is_none());
     }
 
     #[test]

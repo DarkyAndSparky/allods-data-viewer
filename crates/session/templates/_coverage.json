@@ -14,6 +14,9 @@
     "skeletal-animation.md": "pointer tables inside blobs; offsets depend on the file",
     "sound-binding.md": "pointer-driven database records; offsets are relative to a resolved root",
     "svg.md": "text (XML)",
-    "texture-heuristics.md": "how sizes and formats are guessed; no byte layout"
+    "texture-heuristics.md": "how sizes and formats are guessed; no byte layout",
+    "fev-045.md": "a RIFF container over a pointer-driven body (an FMOD Designer project); the wave table is found by its paths, not at a fixed offset",
+    "particles.md": "tables reached through per-record offsets (emitter table, particle table, tracks); no fixed layout to lay over a file",
+    "vessel-composition.md": "object records of the database and how they point at each other; no file layout of its own"
   }
 }
