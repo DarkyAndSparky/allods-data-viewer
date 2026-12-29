@@ -47,4 +47,4 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
-| Process trace for the HEX subsystem: look at the memory of a running program (the game client) in the hex viewer | open; needs a decision: read-only only (never write, inject or attach a debugger), Windows only, a new dependency for the system calls (needs approval and a 2026 release), and a clear rule on what the tool is for (analysis of data formats, not play advantages) |
+| Process memory in the GUI: open a process in the hex viewer (read-only), module list, dump and minidump buttons, strings and stack panels | the CLI exists since 0.1.153 (`adv proc`); the GUI on top comes next, hidden when the system has no process reader; the Windows part still has to be run on a real client |

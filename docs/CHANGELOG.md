@@ -5,6 +5,12 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.153
+
+- CLI first, read-only: `adv proc list | modules | regions | threads | read | dump | strings | stack` looks at the memory of a running process (the game client) to analyse data formats. New crate `adv-proc` (`crates/proc`): a process is opened for query and read only; nothing is written into it, injected, debugged or suspended. `dump` copies a module, an address range or all readable memory as raw bytes or as a minidump (system information, module list, memory ranges) for WinDbg, IDA, x64dbg or Ghidra; `strings` finds ASCII and UTF-16 text; `stack` lists the stack values that point into module code as `module+offset` (a scan, not an exact unwind). Nothing replaces an existing file without `--overwrite`; `--limit-mib` caps a copy.
+- Windows part: `crates/proc/src/windows.rs` (the only file of the project with `unsafe`; the crate has `unsafe_code = "deny"` and the rest of the workspace still `forbid`): tool-help snapshots, `VirtualQueryEx`, `ReadProcessMemory`, stack limits from the thread environment block. New dependency `windows-sys` 0.101.0 (2026-11-30, MIT OR Apache-2.0), only for Windows targets. The Windows part was type-checked and linted on Linux, it has not been run on Windows. Linux part (through `/proc`, also for a Wine process) is tested against a child process.
+- `docs/BACKLOG.md`: the process trace row is done for the CLI; the hex viewer button stays.
+
 ## 0.1.152
 
 - CLI: `adv batch <PLAN.json> [--keep-going] [--dry-run]` runs many commands from one plan (variables `${NAME}`, stops at the first failing step); the console of the app runs it like any command (`crates/cli/src/batch.rs`, tests).

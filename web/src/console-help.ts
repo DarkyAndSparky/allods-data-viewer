@@ -5,6 +5,7 @@
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "batch", "bev", "blobs", "db geometry", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
   "doctor", "extract", "extract-all", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "proc dump", "proc list", "proc modules", "proc read", "proc regions", "proc stack", "proc strings", "proc threads",
   "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "work",
 ] as const;
 
@@ -72,6 +73,14 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "tex convert-all": { usage: "tex convert-all <FOLDER> -o <DIR> [--format png|dds] [--crop] [--overwrite]", examples: ["tex convert-all extracted -o pictures", "tex convert-all extracted -o dds --format dds"] },
   "deps": { usage: "deps <client-folder> <model> [--format text|json|dot]", examples: ['deps "C:\\Games\\Allods" "Data.pak/Models/x.(Geometry).bin" --format dot'] },
   "query": { usage: "query <folder> [--kind K] [--name GLOB] [--min-size N] [--min-width N] [--limit N] [--format text|json]", examples: ['query "C:\\Games\\Allods" --kind texture --min-width 2048', 'query "C:\\Games\\Allods" --name "hero*" --kind model'] },
+  "proc list": { usage: "proc list [--name TEXT]", examples: ["proc list", "proc list --name allods"] },
+  "proc modules": { usage: "proc modules <PID>", examples: ["proc modules 4242"] },
+  "proc regions": { usage: "proc regions <PID> [--readable]", examples: ["proc regions 4242 --readable"] },
+  "proc threads": { usage: "proc threads <PID>", examples: ["proc threads 4242"] },
+  "proc read": { usage: "proc read <PID> <ADDRESS> [SIZE]", examples: ["proc read 4242 0x140000000 64"] },
+  "proc dump": { usage: "proc dump <PID> (--module NAME | --address A --size N | --all) [--minidump] [-o FILE] [--overwrite] [--limit-mib N]", examples: ["proc dump 4242 --module game.exe -o game.bin", "proc dump 4242 --all --minidump -o game.dmp"] },
+  "proc strings": { usage: "proc strings <PID> [--module NAME] [--min-len N] [--grep TEXT] [--limit N]", examples: ["proc strings 4242 --grep .pak --limit 50"] },
+  "proc stack": { usage: "proc stack <PID> [--tid N] [--ptr-size 4|8] [--limit N]", examples: ["proc stack 4242", "proc stack 4242 --tid 7788 --ptr-size 4"] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },
   tree: { usage: "tree <PAK> [--dir DIR] [--depth N]", examples: ["tree T.pak --dir Data --depth 1"] },

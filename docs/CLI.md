@@ -240,6 +240,34 @@ Runs many commands from one file, one after another. The plan is a JSON list of 
 ### `adv work [show | set PATH | default PATH | clear]`
 The work folder is where results go when a command has no `-o` (`audio export`, `tex convert-all`). Order: the environment variable `ADV_WORK_DIR`; the path saved by `adv work set` (alias `default`) in the file `adv-work.txt` next to the program; otherwise the folder `adv-output` next to the program. `show` (the default) prints the folder and where it comes from (`env`, `saved`, `default`); `clear` deletes only the saved path. The desktop app (Settings, work folder) reads and writes the same file, so a folder chosen there is the folder of `adv`, and the other way round. The console of the desktop app runs the same commands, so it shares this folder. **Exit:** 0; 1 when the file cannot be written.
 
+## Process memory
+
+A read-only look at a running program (the game client), to analyse the data formats it holds in memory. Nothing is written into a process, nothing is injected, no debugger is attached and no thread is stopped: a process is opened for query and read only, and results are copies in files of our own (never over an existing file without `--overwrite`). The tool is for reading data formats, not for changing a game. Windows (also a Windows program under Wine on Linux: use the Linux build of `adv` and the Linux process id) and Linux (through `/proc`); elsewhere every command says it is not available. Reading another user's or a protected process needs administrator rights (Windows) or the same user and `kernel.yama.ptrace_scope=0` or root (Linux). A 32-bit `adv` cannot read a 64-bit process.
+
+### `adv proc list [--name TEXT]`
+Process id and program name, one per line (`--name` keeps the names that contain the text, any case).
+
+### `adv proc modules <PID>`
+Address, size, name and path of every loaded program and library. **Exit:** 0; 1 on an error (no such process, access denied).
+
+### `adv proc regions <PID> [--readable]`
+Address, size, protection (`rwx`) and the module or mapping each committed memory region belongs to.
+
+### `adv proc threads <PID>`
+Thread ids with their stack limits (Windows: all threads; Linux: the main thread).
+
+### `adv proc read <PID> <ADDRESS> [SIZE]`
+A hex dump of `SIZE` bytes (default 256, at most 65536) at an address (`0x1000` or decimal). Pages that cannot be read are shown as zeros.
+
+### `adv proc dump <PID> (--module NAME | --address A --size N | --all) [--minidump] [-o FILE] [--overwrite] [--limit-mib N]`
+Copies memory to a file: one module, an address range or all readable regions. Raw bytes by default; `--minidump` writes a Windows minidump (system information, module list and the copied ranges) that WinDbg, IDA, x64dbg and Ghidra can open, so the dump can go to other analysers. Without `-o` the file `proc_PID_what.bin` (`.dmp`) goes to the work folder. `--limit-mib` (default 2048) refuses a bigger copy. Unreadable pages are written as zeros and counted in the message.
+
+### `adv proc strings <PID> [--module NAME] [--min-len N] [--grep TEXT] [--limit N]`
+Text in memory: address, `a` (one byte per character) or `w` (UTF-16), and the string. Default: at least 6 characters, 200 strings, all readable regions.
+
+### `adv proc stack <PID> [--tid N] [--ptr-size 4|8] [--limit N]`
+The values on a thread's stack that point into the code of a module, as `slot  value  module+offset`, from the lowest address (the newest) up. It is a scan, not an exact unwind: the thread is not stopped, and old values left on the stack show up too.
+
 ## Checksum manifests
 
 ### `adv manifest create <DIR> -o <FILE> [--overwrite]`

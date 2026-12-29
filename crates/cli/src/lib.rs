@@ -21,6 +21,7 @@ mod fs;
 mod hex;
 mod hex_carve;
 mod manifest;
+mod proc;
 mod work;
 pub use fs::FsCommand;
 pub use hex::HexCommand;
@@ -150,6 +151,12 @@ pub enum Command {
     Work {
         #[command(subcommand)]
         command: Option<WorkCommand>,
+    },
+    /// Look at the memory of a running process, read-only: modules, regions, strings, stack,
+    /// dumps and minidumps for other analysers (Windows; Linux through /proc).
+    Proc {
+        #[command(subcommand)]
+        command: proc::ProcCommand,
     },
     /// Folder commands of a shell (list, mkdir, move/rename, copy); never deletes.
     Fs {
@@ -3341,6 +3348,7 @@ missing samples:",
         }
         Command::Hex { command } => hex::run_hex(command, out),
         Command::Fs { command } => fs::run_fs(command, out),
+        Command::Proc { command } => proc::run_proc(command, out),
         Command::Work { command } => work::run_work(command, out),
         Command::Batch {
             plan,

@@ -15,6 +15,7 @@ path = "src/main.rs"
 clap.workspace = true
 adv-core.workspace = true
 adv-session.workspace = true
+adv-proc.workspace = true
 serde_json.workspace = true
 
 [lints]

@@ -172,6 +172,15 @@
       "en": "Theora video decoder (.ogv)"
     },
     {
+      "name": "windows-sys",
+      "version": "0.101.0",
+      "license": "MIT OR Apache-2.0",
+      "url": "https://github.com/microsoft/windows-rs",
+      "kind": "rust",
+      "ru": "Системные вызовы Windows для adv proc: чтение памяти процесса (только чтение)",
+      "en": "Windows system calls for adv proc: reading the memory of a process (read-only)"
+    },
+    {
       "name": "zip",
       "version": "9.10.1",
       "license": "MIT",

@@ -15,6 +15,10 @@
     "ru": "SHA-256 для adv hex sum",
     "en": "SHA-256 for adv hex sum"
   },
+  "rust:windows-sys": {
+    "ru": "Системные вызовы Windows для adv proc: чтение памяти процесса (только чтение)",
+    "en": "Windows system calls for adv proc: reading the memory of a process (read-only)"
+  },
   "rust:md-5": {
     "ru": "MD5 для adv hex sum (отпечаток для сравнения файлов)",
     "en": "MD5 for adv hex sum (a fingerprint for comparing files)"
