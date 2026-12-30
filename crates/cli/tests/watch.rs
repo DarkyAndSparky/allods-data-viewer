@@ -45,3 +45,20 @@ fn ends_at_the_timeout_and_refuses_bad_input() {
     assert!(adv(&["watch", "no/such/folder"]).0.is_err());
     assert!(adv(&["watch", d, "--interval", "0"]).0.is_err());
 }
+
+#[test]
+fn a_huge_timeout_does_not_overflow_the_clock() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let d = dir.path().to_str().expect("utf-8");
+    let (code, _) = adv(&[
+        "watch",
+        d,
+        "--interval",
+        "0.01",
+        "--count",
+        "0",
+        "--timeout",
+        "18446744073709551615",
+    ]);
+    assert_eq!(code, Ok(0));
+}

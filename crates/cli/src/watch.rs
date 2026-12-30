@@ -100,7 +100,8 @@ pub fn run_watch(
         return Err("--interval is from 0.01 to 3600 seconds".into());
     }
     let step = Duration::from_secs_f64(interval);
-    let end = Instant::now() + Duration::from_secs(timeout);
+    // A huge timeout must not overflow the clock: cap it at about ten years.
+    let end = Instant::now() + Duration::from_secs(timeout.min(315_360_000));
     let mut last = Snapshot::new();
     scan(folder, 0, &mut last);
     say!(out, "watching {} ({} files)", folder.display(), last.len());

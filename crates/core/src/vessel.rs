@@ -709,13 +709,11 @@ fn collect(g: &Graph<'_>, roots: &[u64], budget: &mut usize) -> Actions {
                     stack.push((t, depth + 1));
                 }
             }
-            _ if is_action(&kind) => {
-                // A script or an action without a layout of its own: follow every pointer of
-                // its record.
-                if depth < MAX_DEPTH {
-                    for t in g.objects_in(id, g.extent(id) - id) {
-                        stack.push((t, depth + 1));
-                    }
+            // A script or an action without a layout of its own: follow every pointer of its
+            // record.
+            _ if is_action(&kind) && depth < MAX_DEPTH => {
+                for t in g.objects_in(id, g.extent(id) - id) {
+                    stack.push((t, depth + 1));
                 }
             }
             _ => {}

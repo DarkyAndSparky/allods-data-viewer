@@ -1,6 +1,7 @@
 import {
   AmbientLight,
   AxesHelper,
+  Box3,
   AnimationAction,
   AnimationMixer,
   Clock,
@@ -290,7 +291,7 @@ export class ModelViewer {
    * Replaces the static mesh with a skinned model from a binary glTF file and plays its first
    * animation (looping unless `setLoop(false)` was called). Throws when the file cannot be read as glTF.
    */
-  async playGlb(buf: ArrayBuffer, keepMaterials = false): Promise<void> {
+  async playGlb(buf: ArrayBuffer, keepMaterials = false, fit = false): Promise<void> {
     const gltf = await new GLTFLoader().parseAsync(buf, "");
     if (keepMaterials) {
       // The loader gives a plain white material for a picture it could not load and says
@@ -316,6 +317,19 @@ export class ModelViewer {
       }
     });
     gltf.scene.position.copy(this.mesh.position);
+    if (fit) {
+      // A model that is not the one the viewer was made for (a composite ship): frame its own box.
+      const box = new Box3().setFromObject(gltf.scene);
+      if (!box.isEmpty()) {
+        const c = box.getCenter(new Vector3());
+        const d = box.getSize(new Vector3());
+        this.center = [c.x, c.y, c.z];
+        this.dims = [d.x, d.y, d.z];
+        this.radius = Math.max(d.length() / 2, 1e-3);
+        gltf.scene.position.set(-c.x, -c.y, -c.z);
+        this.resetView();
+      }
+    }
     this.mesh.visible = false;
     this.pivot.add(gltf.scene);
     this.animated = gltf.scene;

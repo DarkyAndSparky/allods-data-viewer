@@ -319,6 +319,23 @@ pub enum Command {
         /// Print a JSON document instead of the listing
         #[arg(long)]
         json: bool,
+        /// Export the ship into DIR: `<name>.glb`, `manifest.json`, `import_ship.py` (Blender),
+        /// `sounds/` (WAV) and `fx/` (JSON)
+        #[arg(long, value_name = "DIR")]
+        export: Option<PathBuf>,
+        /// A visual state whose textures the parts use (for example `Color_02`)
+        #[arg(long, value_name = "STATE")]
+        paint: Option<String>,
+        /// Replace the files of an earlier export
+        #[arg(long)]
+        overwrite: bool,
+        /// Assemble only this equipment item (repeat the option; default: all items); with
+        /// `--glb` or `--export`
+        #[arg(long = "item", value_name = "ITEM")]
+        items: Vec<String>,
+        /// Write only the assembled model as a binary glTF file (no manifest, sounds or effects)
+        #[arg(long, value_name = "FILE")]
+        glb: Option<PathBuf>,
     },
     Db {
         #[command(subcommand)]
@@ -2243,7 +2260,7 @@ fn audio_wave(job: &WaveJob, out: &mut dyn std::io::Write) -> Result<u8, String>
             p.peak,
             p.clipped
         );
-        for l in adv_core::wavepeaks::ascii(&p, job.rows) {
+        for l in adv_core::wavepeaks::ascii(&p, job.rows.min(200)) {
             say!(out, "{l}");
         }
     }
@@ -2433,12 +2450,30 @@ fn cmd_fx(a: (PathBuf, bool), out: &mut dyn std::io::Write) -> Result<u8, String
     Ok(0)
 }
 
+/// The words of adv vessel.
+struct VesselArgs {
+    folder: PathBuf,
+    name: Option<String>,
+    json: bool,
+    export: Option<PathBuf>,
+    paint: Option<String>,
+    overwrite: bool,
+    items: Vec<String>,
+    glb: Option<PathBuf>,
+}
+
 #[inline(never)]
-fn cmd_vessel(
-    a: (PathBuf, Option<String>, bool),
-    out: &mut dyn std::io::Write,
-) -> Result<u8, String> {
-    let (folder, name, json) = a;
+fn cmd_vessel(a: VesselArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
+    let VesselArgs {
+        folder,
+        name,
+        json,
+        export,
+        paint,
+        overwrite,
+        items,
+        glb,
+    } = a;
     use adv_session::Session;
     let session = Session::open(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let Some(name) = name else {
@@ -2446,6 +2481,61 @@ fn cmd_vessel(
         say!(out, "{}", vessels.join("\n"));
         return Ok(0);
     };
+    let chosen = (!items.is_empty()).then_some(items.as_slice());
+    if let Some(file) = glb {
+        let ship = session
+            .ship_assemble(&name, chosen, paint.as_deref())
+            .map_err(|e| e.to_string())?;
+        if file.exists() && !overwrite {
+            return Err(format!(
+                "{}: exists; --overwrite replaces it",
+                file.display()
+            ));
+        }
+        std::fs::write(&file, &ship.glb).map_err(|e| format!("{}: {e}", file.display()))?;
+        say!(
+            out,
+            "{}  ({} bytes, {} parts, {} animations)",
+            file.display(),
+            ship.glb.len(),
+            ship.parts,
+            ship.animations
+        );
+        for note in &ship.notes {
+            say!(out, "  note: {note}");
+        }
+        return Ok(0);
+    }
+    if let Some(dir) = export {
+        let started = std::time::Instant::now();
+        let ship = session
+            .ship_assemble(&name, chosen, paint.as_deref())
+            .map_err(|e| e.to_string())?;
+        let files = adv_session::ship_export::write_ship_export(&dir, &ship, overwrite)
+            .map_err(|e| e.to_string())?;
+        say!(out, "{}", dir.display());
+        say!(
+            out,
+            "  {}.glb  ({} bytes, {} parts, {} animations)",
+            ship.name,
+            ship.glb.len(),
+            ship.parts,
+            ship.animations
+        );
+        say!(out, "  manifest.json, import_ship.py (Blender)");
+        say!(out, "  sounds/  {} waves", ship.sounds.len());
+        say!(out, "  fx/      {} effects", ship.effects.len());
+        for note in &ship.notes {
+            say!(out, "  note: {note}");
+        }
+        say!(
+            out,
+            "{} files, {:.1} s",
+            files.len(),
+            started.elapsed().as_secs_f64()
+        );
+        return Ok(0);
+    }
     let ship = session.ship(&name).map_err(|e| e.to_string())?;
     if json {
         say!(out, "{}", adv_session::vessel::ship_json(&ship));
@@ -2799,7 +2889,28 @@ pub fn run(
             },
             out,
         ),
-        Command::Vessel { folder, name, json } => cmd_vessel((folder, name, json), out),
+        Command::Vessel {
+            folder,
+            name,
+            json,
+            export,
+            paint,
+            overwrite,
+            items,
+            glb,
+        } => cmd_vessel(
+            VesselArgs {
+                folder,
+                name,
+                json,
+                export,
+                paint,
+                overwrite,
+                items,
+                glb,
+            },
+            out,
+        ),
         Command::BindCoverage { folder, samples } => {
             use adv_session::Session;
             let session =

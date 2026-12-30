@@ -642,6 +642,9 @@ pub struct Session {
     /// texture may lie in another archive than the model (client 1.1 keeps the default skins in
     /// `BaseLoc*.pak`).
     tex_index: std::sync::OnceLock<TextureIndex>,
+    /// Every entry of every archive of the folder as an `archive/entry` path, by lower-case entry
+    /// path; built on first use to find the file of a database resource (`adv vessel --export`).
+    entry_index: std::sync::OnceLock<HashMap<String, String>>,
     /// What `Version.pak` says about the client, read on first use.
     version_pak: std::sync::OnceLock<Option<adv_core::clientid::VersionPakInfo>>,
     /// The video the player is reading (virtual path and decoder), so frames come in order.
@@ -765,6 +768,7 @@ impl Session {
             bindings: Mutex::new(None),
             object_db: std::sync::OnceLock::new(),
             tex_index: std::sync::OnceLock::new(),
+            entry_index: std::sync::OnceLock::new(),
             version_pak: std::sync::OnceLock::new(),
         };
         if let Some(name) = &session.only {
@@ -3016,14 +3020,16 @@ impl Session {
 
 pub mod compare;
 pub mod deps;
-// Ships of Cloud Pirates (`adv vessel`).
 pub mod doctor;
 pub mod exportall;
 pub mod hexedit;
 pub mod hextemplate;
 pub mod manifest;
 pub mod query;
+// A ship of Cloud Pirates as files for Blender (`adv vessel --export`).
+pub mod ship_export;
 pub mod tools;
+// Ships of Cloud Pirates (`adv vessel`).
 pub mod vessel;
 
 #[cfg(test)]

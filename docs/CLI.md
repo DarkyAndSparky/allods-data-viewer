@@ -39,7 +39,7 @@ Searches the text stored in the data image of a database (names, paths, identifi
 
 ## `adv db summary <pack.bin> [--json]`
 How many resources each struct type has (a table of the database), most frequent first.
-## `adv vessel <client-folder> [name] [--json]`
+## `adv vessel <client-folder> [name] [--json] [--item ITEM]… [--paint STATE] [--glb FILE | --export DIR] [--overwrite]`
 
 A ship of Cloud Pirates as the client's database assembles it (added in 0.1.158): every equipment item of
 the ship (`VesselItem`, with its class such as `vessel_weapon_boards` or `vessel_device_engine`), every part
@@ -50,8 +50,10 @@ smoke) and the sounds it plays (FMOD event, project, `.bev` and `.bsb` banks, th
 `name` is the `VesselResource` to show or a part of its name, for example `Ship1`; without a name the
 vessels of the client are listed. `--json` prints the same as a document (`schema: adv.vessel/1`). Works for
 the Cloud Pirates family (1.1.5, 1.1.7, 1.2.3). Which slots a device item occupies is game logic that the
-database does not state; the item class is printed instead. **Exit:** 0; 1 on an error (unknown ship, client
-without a 32-bit database).
+database does not state; the item class is printed instead.
+
+`--glb FILE` writes the assembled ship as one binary glTF file: every part hangs under the bone (slot) of the part it names, the clips of all parts are merged into one animation per kind, and a weapon attached to the root is added once per mount point of the hull. `--export DIR` writes the same model as `<name>.glb` with `manifest.json` (parts, slots, textures, clips, sounds, effects, notes), `import_ship.py` (a Blender script that builds the scene from the manifest), `sounds/` (WAV) and `fx/` (the particle tracks as JSON). `--item ITEM` (repeat it) assembles only the equipment items of that name, for example one hull variant instead of all of them; `--paint STATE` (for example `Color_02`) makes the parts that have that visual state use its textures. Existing files are not replaced unless `--overwrite` is given. The same assembly is shown in the window "Composite ships" (Ctrl+Shift+V). **Exit:** 0; 1 on an error (unknown ship or item, client
+without a 32-bit database, file exists).
 
 ## `adv db visual-item <pack.bin> [--filter <wildcard>]`
 

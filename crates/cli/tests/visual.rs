@@ -77,3 +77,27 @@ fn audio_wave_refuses_what_it_cannot_read() {
         Some(1)
     );
 }
+
+#[test]
+fn absurd_sizes_are_refused_or_capped() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let g = dir.path().join("m.(Geometry).bin");
+    std::fs::write(&g, geometry()).expect("write");
+    let png = dir.path().join("uv.png");
+    let (g_s, p_s) = (g.to_str().expect("utf-8"), png.to_str().expect("utf-8"));
+    assert_eq!(
+        adv(&[
+            "geom",
+            "uv",
+            g_s,
+            "-o",
+            p_s,
+            "--size",
+            "4294967295",
+            "--stride",
+            "32"
+        ])
+        .0,
+        Some(1)
+    );
+}

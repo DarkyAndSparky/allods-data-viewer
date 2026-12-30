@@ -475,6 +475,9 @@ export function makeApi(invoke: Invoke) {
     animatedGlb: (path: string, clip: string) => invoke<ArrayBuffer>("get_animated_glb", { path, clip }),
     texturedGlb: (path: string, clip: string | null, texture: string | null) =>
       invoke<ArrayBuffer>("get_textured_glb", { path, clip, texture }),
+    vesselList: () => invoke<string[]>("vessel_list", undefined),
+    vesselJson: (name: string) => invoke<string>("vessel_json", { name }),
+    vesselGlb: (name: string, items: string[] | null, paint: string | null) => invoke<ArrayBuffer>("vessel_glb", { name, items, paint }),
     modelParts: (path: string) => invoke<ModelPart[]>("get_model_parts", { path }),
     assembledGlb: (path: string, clip: string | null, assembly: Assembly) =>
       invoke<ArrayBuffer>("get_assembled_glb", { path, clip, assembly }),

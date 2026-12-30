@@ -1,5 +1,6 @@
 import { showPropSearch } from "./propsearch";
 import { showProcPanel } from "./procpanel";
+import { showShipsPanel } from "./shipspanel";
 import { showPalette } from "./palette";
 import { showNotice } from "./notice";
 import { showSettings } from "./settings";
@@ -194,6 +195,7 @@ function runAction(id: ActionId, ui: ShortcutUi, focus: (selector: string) => vo
     case "help": return done(), showHelp(ui), true;
     case "propSearch": return done(), showPropSearch(ui), true;
     case "proc": return done(), showProcPanel(ui), true;
+    case "ships": return done(), showShipsPanel(ui), true;
     case "palette": return done(), showPalette(ui, (a) => void runAction(a, ui, focus, new KeyboardEvent("keydown"))), true;
     case "settings": {
       if (!ui.relanguage || !ui.lang) return false;

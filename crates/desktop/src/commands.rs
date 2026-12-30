@@ -1490,6 +1490,51 @@ async fn get_textured_glb(
     Ok(Response::new(bytes))
 }
 
+/// The composite ships (`VesselResource` names) of the opened client.
+#[tauri::command]
+async fn vessel_list(
+    state: State<'_, AppState>,
+    side: Option<String>,
+) -> Result<Vec<String>, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || s.vessels().map_err(AppError::from)).await
+}
+
+/// One ship as the JSON document of `adv vessel <client> <name> --json`.
+#[tauri::command]
+async fn vessel_json(
+    state: State<'_, AppState>,
+    name: String,
+    side: Option<String>,
+) -> Result<String, AppError> {
+    let s = state.session(side.as_deref())?;
+    blocking(move || {
+        let ship = s.ship(&name).map_err(AppError::from)?;
+        Ok(adv_session::vessel::ship_json(&ship))
+    })
+    .await
+}
+
+/// A ship assembled from the chosen equipment items and paint job as a binary glTF file (the
+/// same model as `adv vessel <client> <name> --glb`).
+#[tauri::command]
+async fn vessel_glb(
+    state: State<'_, AppState>,
+    name: String,
+    items: Option<Vec<String>>,
+    paint: Option<String>,
+    side: Option<String>,
+) -> Result<Response, AppError> {
+    let s = state.session(side.as_deref())?;
+    let bytes = blocking(move || {
+        s.ship_assemble(&name, items.as_deref(), paint.as_deref())
+            .map(|e| e.glb)
+            .map_err(AppError::from)
+    })
+    .await?;
+    Ok(Response::new(bytes))
+}
+
 /// A part of a model for the assembly panel.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2291,6 +2336,9 @@ pub fn run() {
             export_bank,
             export_folder,
             model_deps,
+            vessel_list,
+            vessel_json,
+            vessel_glb,
             query_files,
             work_dir_get,
             work_dir_set,

@@ -334,7 +334,7 @@ impl Scene {
                 attrs.push_str(&format!(
                     r#","JOINTS_0":{acc_joints},"WEIGHTS_0":{acc_weights}"#
                 ));
-                skin_json = format!(r#""skin":{},"#, self.skins.len());
+                skin_json = format!(r#","skin":{}"#, self.skins.len());
                 self.skins.push(format!(
                     r#"{{"name":"{}","inverseBindMatrices":{acc_ibm},"joints":[{}],"skeleton":{skeleton_node}}}"#,
                     clean(m.name),
@@ -350,7 +350,7 @@ impl Scene {
                         String::new()
                     };
                     self.nodes[bone_node(i)] = format!(
-                        r#"{{"name":"{}","translation":[{}],"rotation":[{}]{}"#,
+                        r#"{{"name":"{}","translation":[{}],"rotation":[{}]{}}}"#,
                         clean(&b.name),
                         nums(t),
                         nums(&q),
@@ -582,6 +582,14 @@ impl Scene {
             ));
         }
         let roots: Vec<String> = roots.iter().map(ToString::to_string).collect();
+        // The documents are glued from text pieces; a node that is not a JSON object must not
+        // reach a viewer.
+        if let Some(bad) = self.nodes.iter().find(|b| !b.ends_with('}')) {
+            return Err(Error::format(format!(
+                "scene node is not a JSON object: {}",
+                &bad[..bad.len().min(80)]
+            )));
+        }
         let nodes: Vec<String> = self
             .nodes
             .iter()
@@ -592,7 +600,7 @@ impl Scene {
                 } else {
                     let list: Vec<String> = kids.iter().map(ToString::to_string).collect();
                     format!(
-                        r#"{}"children":[{}]}}"#,
+                        r#"{},"children":[{}]}}"#,
                         &body[..body.len() - 1],
                         list.join(",")
                     )
@@ -768,8 +776,21 @@ mod tests {
         assert!(scene.add_clip("x", &[(&c, &hull.bones)]).is_err());
         let glb = scene.finish(&[hull.group]).expect("glb");
         let json_len = u32::from_le_bytes(glb[12..16].try_into().expect("4")) as usize;
+        let doc: serde_json::Value =
+            serde_json::from_slice(&glb[20..20 + json_len]).expect("a JSON document");
+        let names: Vec<&str> = doc["nodes"]
+            .as_array()
+            .expect("nodes")
+            .iter()
+            .map(|n| n["name"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(&names[..4], ["Hull", "Skeleton", "Root", "Arm"]);
+        assert!(
+            doc["skins"]
+                .as_array()
+                .is_some_and(|s| s[0]["name"] == "Hull")
+        );
         let text = String::from_utf8_lossy(&glb[20..20 + json_len]).into_owned();
-        assert!(text.contains(r#""skins":[{"name":"Hull""#));
         assert!(
             text.contains(r#""skins":[{"name":"Hull""#)
                 && text.contains(r#""name":"Part","inverseBindMatrices""#)

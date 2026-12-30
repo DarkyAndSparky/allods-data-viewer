@@ -48,3 +48,11 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 | Idea | Note |
 |---|---|
 | Process memory: open a process region inside the hex viewer itself (now the window prints a hex dump as text), live refresh | the CLI is `adv proc` (0.1.153) and the window is Ctrl+Shift+M (0.1.154); the Windows part still has to be run on a real client |
+
+## Composite ships (Cloud Pirates)
+
+| Idea | Note |
+|---|---|
+| Ships in the window | done in 0.1.159: list, equipment choice, paint job, 3D assembly; open: save the glTF from the window (use `adv vessel --glb` in the console), a view of the slots and mount points as markers, clip choice and playback |
+| Cannons at the mount points | the hull points (`CannonLeftDown01…`) come from a class rule; the database names them only by class, the game logic is not decoded |
+| Sounds of a ship | 3 sounds of `Ship6` are not matched to a wave yet |

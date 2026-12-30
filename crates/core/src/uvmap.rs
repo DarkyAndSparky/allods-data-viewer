@@ -7,7 +7,10 @@ use crate::texture::write_png;
 
 const MAX_SIDE: u32 = 8192;
 
-fn line(px: &mut [u8], side: usize, a: (i64, i64), b: (i64, i64)) {
+/// Most pixels drawn for one picture: a mesh with wild coordinates cannot stall the program.
+const PIXEL_BUDGET: u64 = 200_000_000;
+
+fn line(px: &mut [u8], side: usize, a: (i64, i64), b: (i64, i64), budget: &mut u64) {
     let (mut x0, mut y0) = a;
     let (x1, y1) = b;
     let dx = (x1 - x0).abs();
@@ -16,6 +19,10 @@ fn line(px: &mut [u8], side: usize, a: (i64, i64), b: (i64, i64)) {
     let sy = if y0 < y1 { 1 } else { -1 };
     let mut err = dx + dy;
     loop {
+        if *budget == 0 {
+            return;
+        }
+        *budget -= 1;
         if x0 >= 0 && y0 >= 0 && (x0 as usize) < side && (y0 as usize) < side {
             let o = (y0 as usize * side + x0 as usize) * 4;
             px[o..o + 4].copy_from_slice(&[255, 255, 255, 255]);
@@ -64,16 +71,20 @@ pub fn uv_png(g: &Geometry, side: u32) -> Result<Vec<u8>> {
         if !uv[0].is_finite() || !uv[1].is_finite() {
             return None;
         }
-        let clamp = |f: f32| f64::from(f).mul_add(edge as f64, 0.0).clamp(-1e6, 1e6) as i64;
-        Some((clamp(uv[0]), clamp(uv[1])))
+        // Far outside the unit square nothing is drawn: such edges are skipped.
+        let c = |f: f32| f64::from(f) * edge as f64;
+        let (x, y) = (c(uv[0]), c(uv[1]));
+        let far = 3.0 * n as f64;
+        (x.abs() <= far && y.abs() <= far).then_some((x as i64, y as i64))
     };
+    let mut budget = PIXEL_BUDGET;
     for t in g.indices.as_chunks::<3>().0 {
         let (Some(a), Some(b), Some(c)) = (at(t[0]), at(t[1]), at(t[2])) else {
             continue;
         };
-        line(&mut px, n, a, b);
-        line(&mut px, n, b, c);
-        line(&mut px, n, c, a);
+        line(&mut px, n, a, b, &mut budget);
+        line(&mut px, n, b, c, &mut budget);
+        line(&mut px, n, c, a, &mut budget);
     }
     write_png(side, side, &px)
 }
@@ -111,5 +122,20 @@ mod tests {
         let mut bad = tri();
         bad.indices = vec![0, 1, 99];
         assert!(uv_png(&bad, 8).is_ok());
+    }
+
+    #[test]
+    fn wild_coordinates_are_skipped_and_cost_little() {
+        let mut g = tri();
+        let mut vd = Vec::new();
+        for uv in [[-1e30f32, 5.0], [1e30, 1e30], [f32::NAN, 0.5]] {
+            for f in [0.0f32, 0.0, 0.0, uv[0], uv[1], 0.0, 0.0, 0.0] {
+                vd.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        g.vertex_data = vd;
+        let t = std::time::Instant::now();
+        assert!(uv_png(&g, 4096).is_ok());
+        assert!(t.elapsed().as_secs() < 5);
     }
 }
