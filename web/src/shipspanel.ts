@@ -5,11 +5,17 @@ import { ModelViewer, VIEW_SIDES, type ViewSide } from "./viewer";
 import { withExtension } from "./dialogs";
 import { copyPng } from "./snapshot-copy";
 import { showNotice } from "./notice";
-import { setPanelKind } from "./layout";
-import { tf } from "./i18n";
+import { iconBtn, panelState, setPanelKind, setPanels } from "./layout";
+import { tf, type Key } from "./i18n";
 
 /** One part of an equipment item: what it is called, the slot it hangs on and its model. */
 export interface ShipPart { name: string; slot: string | null; model: string | null }
+/** The short name of a database file: `Solo/…/CannonHeavy2.(VesselItem).xdb` is `CannonHeavy2`. */
+export function shortName(path: string): string {
+  const last = path.split("/").pop() ?? path;
+  return last.split(".(")[0]?.replace(/\.xdb$/i, "") ?? last;
+}
+
 /** One equipment item of a ship (a hull variant, a cannon set, an engine, sails…). */
 export interface ShipItem { name: string; cls: string; parts: ShipPart[]; states: string[] }
 /** What the panel needs of `adv vessel <client> <name> --json`. */
@@ -42,12 +48,13 @@ export function chooseOnly(items: ShipItem[], chosen: Set<string>, only: string)
 }
 
 /** What the ships view needs of the application window. */
-export type ShipsUi = Pick<Ui, "tr" | "api" | "lang" | "notice" | "dialogs"> & Pick<Ui, "view" | "closeViewer" | "viewer" | "stopAudio" | "previewSeq" | "folderView" | "clearError">;
+export type ShipsUi = Pick<Ui, "tr" | "api" | "lang" | "notice" | "dialogs" | "host"> & Pick<Ui, "view" | "closeViewer" | "viewer" | "stopAudio" | "previewSeq" | "folderView" | "clearError">;
 
 /**
- * Ctrl+Shift+V: composite ships, in the main area like any other view (not a floating window).
- * The list comes from the database, the equipment and the paint job are chosen in lists and the
- * model is assembled in the same 3D viewer the model preview uses, with the same switches.
+ * Ctrl+Shift+V: composite ships, like any other preview: the list of ships and the 3D scene in the
+ * middle with the viewer's switches, and the right panel with the composition (equipment items as
+ * spoilers with their parts, grouped by class like the streams of a sound bank) and the scene
+ * settings (paint job, animation, effects, bones).
  */
 export function showShips(ui: ShipsUi): void {
   if (!ui.api) return;
@@ -57,47 +64,68 @@ export function showShips(ui: ShipsUi): void {
   ui.stopAudio();
   ui.closeViewer();
   ui.clearError();
-  setPanelKind("model");
+  setPanelKind("ships");
   let viewer: ModelViewer | null = null;
   let last: ArrayBuffer | null = null;
+  const btn = (text: string, tip = ""): HTMLButtonElement => h("button", { class: "btn", text, attrs: { type: "button", title: tip } });
+  const check = (label: string, on = false): [HTMLLabelElement, HTMLInputElement] => {
+    const cb = h("input", { attrs: { type: "checkbox" } });
+    cb.checked = on;
+    return [h("label", { class: "ships-check" }, cb, ` ${label}`), cb];
+  };
   const filter = h("input", { class: "proc-in", attrs: { type: "text", placeholder: ui.tr("shipsFilter"), spellcheck: "false" } });
-  const status = h("p", { class: "muted", attrs: { role: "status" } });
+  const status = h("p", { class: "muted ships-status", attrs: { role: "status" } });
   const list = h("div", { class: "ships-list" });
-  const itemsBox = h("div", { class: "ships-items" });
-  const partsOut = h("pre", { class: "proc-out" });
-  const paintSel = h("select", { attrs: { "aria-label": ui.tr("shipsPaint"), title: ui.tr("shipsPaint") } });
   const stage = h("div", { class: "stage" });
-  const title = h("h2", { class: "file-title" });
-  const wire = h("input", { attrs: { type: "checkbox" } });
-  const zup = h("input", { attrs: { type: "checkbox" } });
-  const flat = h("input", { attrs: { type: "checkbox" } });
+  const title = h("h2", { class: "file-title", text: ui.tr("shipsTitle") });
+  const sub = h("p", { class: "muted" });
+  const compo = h("div", { class: "ships-compo" });
+  const paintSel = h("select", { attrs: { "aria-label": ui.tr("shipsPaint"), title: ui.tr("shipsPaint") } });
+  const animSel = h("select", { attrs: { "aria-label": ui.tr("shipsAnim"), title: ui.tr("shipsAnim") } });
+  const [wireL, wire] = check(ui.tr("wireframe"));
+  const [zupL, zup] = check(ui.tr("zUp"), true);
+  const [flatL, flat] = check(ui.tr("flatShading"));
+  const [fxL, fx] = check(ui.tr("shipsEffects"), true);
+  const [bonesL, bones] = check(ui.tr("bonesShow"));
   const sides = h("select", { attrs: { "aria-label": ui.tr("viewFrom"), title: ui.tr("viewFrom") } }, h("option", { text: ui.tr("viewFrom"), attrs: { value: "" } }));
   for (const v of VIEW_SIDES) sides.append(h("option", { text: ui.tr(`view_${v}`), attrs: { value: v } }));
-  const btn = (text: string, tip = ""): HTMLButtonElement => h("button", { class: "btn", text, attrs: { type: "button", title: tip } });
   const reset = btn(ui.tr("resetView"));
   const shot = btn(ui.tr("screenshot"), ui.tr("screenshotTip"));
   const copyShot = btn(ui.tr("copyShot"), ui.tr("copyShotTip"));
   const saveGlb = btn(ui.tr("saveGlb"));
-  const bar = h("div", { class: "toolbar" }, h("label", {}, wire, ui.tr("wireframe")), h("label", {}, zup, ui.tr("zUp")), h("label", {}, flat, ui.tr("flatShading")), sides, paintSel, reset, shot, copyShot, saveGlb);
-  const detail = h("div", { class: "ships-detail" }, title, bar, stage, h("h3", { text: ui.tr("shipsItems") }), itemsBox, h("h3", { text: ui.tr("shipsParts") }), partsOut);
-  detail.hidden = true;
+  const bar = h("div", { class: "toolbar compact" }, wireL, zupL, flatL, sides, reset, shot, copyShot, saveGlb);
+  const scene = h("div", { class: "ships-scene" },
+    h("label", {}, `${ui.tr("shipsPaint")} `, paintSel), h("label", {}, `${ui.tr("shipsAnim")} `, animSel), fxL, bonesL);
+  const center = h("div", { class: "ships-center" }, bar, stage, status);
+  center.hidden = true;
+  const empty = h("p", { class: "muted", text: ui.tr("shipsPick") });
   let all: string[] = [];
   let ship: ShipInfo | null = null;
   let chosen = new Set<string>();
   let timer = 0;
   const fail = (e: unknown): void => { status.textContent = ui.tr("shipsFailed").replace("{error}", toAppError(e).detail); };
-  const showParts = (): void => {
-    const lines: string[] = [];
+  const later = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => void assemble(), 250); };
+  const drawCompo = (): void => {
+    compo.replaceChildren();
+    let lastCls: string | null = null;
     for (const i of ship?.items ?? []) {
-      if (!chosen.has(i.name)) continue;
-      lines.push(`${i.name}${i.cls ? ` [${i.cls}]` : ""}`);
-      for (const p of i.parts) lines.push(`  ${p.name}${p.slot ? ` @ ${p.slot}` : ""}${p.model ? ` — ${p.model}` : ""}`);
+      if (i.cls !== lastCls) { lastCls = i.cls; compo.append(h("div", { class: "ships-group", text: i.cls || "—" })); }
+      const cb = h("input", { attrs: { type: "checkbox" } });
+      cb.checked = chosen.has(i.name);
+      cb.addEventListener("click", (e) => e.stopPropagation());
+      cb.addEventListener("change", () => { if (cb.checked) chosen.add(i.name); else chosen.delete(i.name); later(); });
+      const only = btn(ui.tr("shipsOnly"));
+      only.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); chosen = chooseOnly(ship?.items ?? [], chosen, i.name); drawCompo(); later(); });
+      const sum = h("summary", { class: "ships-item" }, cb, h("span", { class: "name", text: shortName(i.name), attrs: { title: i.name } }), h("span", { class: "muted", text: `${i.parts.length}` }), only);
+      const body = h("div", { class: "ships-parts" });
+      for (const p of i.parts) {
+        body.append(h("div", { class: "ships-part", attrs: { title: p.model ?? "" } }, h("span", { text: shortName(p.name) }), h("span", { class: "muted", text: p.slot ? ` @ ${p.slot}` : "" }), h("span", { class: "muted", text: p.model ? ` — ${shortName(p.model)}` : "" })));
+      }
+      compo.append(h("details", { class: "ships-spoiler" }, sum, body));
     }
-    partsOut.textContent = lines.join("\n");
   };
   const assemble = async (): Promise<void> => {
     if (!ship) return;
-    showParts();
     status.textContent = ui.tr("shipsBuilding");
     try {
       const buf = await api.vesselGlb(ship.vessel, [...chosen], paintSel.value === "" ? null : paintSel.value);
@@ -111,21 +139,30 @@ export function showShips(ui: ShipsUi): void {
         }
         ui.viewer = viewer;
         const v = viewer;
+        v.setZUp(true);
         wire.addEventListener("change", () => v.setWireframe(wire.checked));
         flat.addEventListener("change", () => v.setFlat(flat.checked));
         zup.addEventListener("change", () => v.setZUp(zup.checked));
+        fx.addEventListener("change", () => v.setEffects(fx.checked));
+        bones.addEventListener("change", () => { if (v.setBones(bones.checked) === 0 && bones.checked) status.textContent = ui.tr("bonesNone"); });
+        animSel.addEventListener("change", () => v.playClip(animSel.value === "" ? null : animSel.value));
         reset.addEventListener("click", () => v.resetView());
         sides.addEventListener("change", () => { if (sides.value !== "") v.viewFrom(sides.value as ViewSide); sides.value = ""; });
         copyShot.addEventListener("click", async () => {
           showNotice(ui.notice, ui.tr((await copyPng(await v.snapshotPng())) ? "copied" : "copyFailed"), ui.tr("close"));
         });
         shot.addEventListener("click", async () => {
-          const dest = await ui.dialogs?.saveTo(withExtension(ship?.vessel.split("/").pop()?.split(".")[0] ?? "ship", "png"), [{ name: ui.tr("filterPng"), extensions: ["png"] }]);
+          const dest = await ui.dialogs?.saveTo(withExtension(shortName(ship?.vessel ?? "ship"), "png"), [{ name: ui.tr("filterPng"), extensions: ["png"] }]);
           if (!dest) return;
           try { await api.saveScreenshot(dest, await v.snapshotPng()); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
         });
       }
+      const keep = animSel.value;
       await viewer.playGlb(buf, true, true);
+      viewer.setEffects(fx.checked);
+      if (bones.checked) viewer.setBones(true);
+      animSel.replaceChildren(h("option", { text: ui.tr("shipsNoAnim"), attrs: { value: "" } }), ...viewer.clipNames().map((n) => h("option", { text: n, attrs: { value: n } })));
+      if (viewer.clipNames().includes(keep)) { animSel.value = keep; viewer.playClip(keep); }
       status.textContent = "";
     } catch (e) {
       fail(e);
@@ -133,52 +170,49 @@ export function showShips(ui: ShipsUi): void {
   };
   saveGlb.addEventListener("click", async () => {
     if (!last || !ship) return;
-    const dest = await ui.dialogs?.saveTo(withExtension(ship.vessel.split("/").pop()?.split(".")[0] ?? "ship", "glb"), [{ name: ui.tr("filterGlb"), extensions: ["glb"] }]);
+    const dest = await ui.dialogs?.saveTo(withExtension(shortName(ship.vessel), "glb"), [{ name: ui.tr("filterGlb"), extensions: ["glb"] }]);
     if (!dest) return;
     try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
   });
-  const later = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => void assemble(), 250); };
-  const drawItems = (): void => {
-    itemsBox.replaceChildren();
-    let lastCls: string | null = null;
-    for (const i of ship?.items ?? []) {
-      if (i.cls !== lastCls) { lastCls = i.cls; itemsBox.append(h("div", { class: "ships-group", text: i.cls || "—" })); }
-      const cb = h("input", { attrs: { type: "checkbox" } });
-      cb.checked = chosen.has(i.name);
-      cb.addEventListener("change", () => { if (cb.checked) chosen.add(i.name); else chosen.delete(i.name); later(); });
-      const only = btn(ui.tr("shipsOnly"));
-      only.addEventListener("click", () => { chosen = chooseOnly(ship?.items ?? [], chosen, i.name); drawItems(); later(); });
-      itemsBox.append(h("div", { class: "ships-row" }, h("label", {}, cb, h("span", { text: ` ${i.name}` })), only));
-    }
-  };
   const choose = async (name: string): Promise<void> => {
     status.textContent = ui.tr("loading");
     try { ship = parseShip(await api.vesselJson(name)); } catch (e) { fail(e); return; }
     chosen = new Set(ship.items.map((i) => i.name));
-    title.textContent = name.split("/").pop()?.split(".")[0] ?? name;
+    title.textContent = shortName(name);
+    sub.textContent = ui.tr("shipsSummary").replace("{items}", String(ship.items.length)).replace("{parts}", String(ship.items.reduce((n, i) => n + i.parts.length, 0)));
     paintSel.replaceChildren(h("option", { text: ui.tr("shipsOwnPaint"), attrs: { value: "" } }), ...ship.paints.map((p) => h("option", { text: p, attrs: { value: p } })));
-    detail.hidden = false;
-    drawItems();
+    for (const b of list.querySelectorAll("button")) b.classList.toggle("active", b.title === name);
+    center.hidden = false;
+    empty.hidden = true;
+    drawCompo();
     await assemble();
   };
   const draw = (): void => {
     const q = filter.value.trim().toLowerCase();
     const names = all.filter((n) => q === "" || n.toLowerCase().includes(q));
-    status.textContent = all.length === 0 ? ui.tr("shipsNone") : ui.tr("shipsCount").replace("{n}", String(names.length));
     list.replaceChildren(...names.map((n) => {
-      const b = h("button", { class: "node file", attrs: { type: "button" } }, h("span", { class: "name", text: n.split("/").pop()?.split(".")[0] ?? n }));
-      b.title = n;
+      const b = h("button", { class: "node file", attrs: { type: "button", title: n } }, h("span", { class: "name", text: shortName(n) }));
       b.addEventListener("click", () => void choose(n));
       return b;
     }));
+    if (all.length === 0) status.textContent = ui.tr("shipsNone");
   };
   paintSel.addEventListener("change", later);
   filter.addEventListener("input", draw);
-  const side = h("div", { class: "ships-side" }, h("h2", { text: ui.tr("shipsTitle") }), h("p", { class: "muted", text: ui.tr("shipsNote") }), filter, status, list);
-  ui.view.replaceChildren(h("div", { class: "ships-layout model fill" }, side, detail));
+  const side = h("div", { class: "ships-side" }, filter, list);
+  const middle = h("div", { class: "view-body preview-workspace ships-view" }, side, h("div", { class: "ships-main" }, empty, center));
+  const section = (key: Key, open: boolean, ...kids: HTMLElement[]): HTMLElement => {
+    const d = h("details", { class: "info-section" }, h("summary", { text: ui.tr(key) }), h("div", { class: "info-body" }, ...kids));
+    d.open = open;
+    return d;
+  };
+  const info = h("aside", { class: "infopanel" }, title, sub, section("shipsScene", true, scene), section("shipsItems", true, compo));
+  const handle = iconBtn("\u203A", ui.tr("infoHide"), "info");
+  handle.classList.add("info-handle");
+  handle.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { info: !panelState().info }));
+  ui.view.replaceChildren(h("div", { class: "view-split" }, middle, info, handle));
   filter.focus();
   void (async () => {
-    status.textContent = ui.tr("loading");
     try { all = await api.vesselList(); } catch (e) { fail(e); return; }
     draw();
   })();

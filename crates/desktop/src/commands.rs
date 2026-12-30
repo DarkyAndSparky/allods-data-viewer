@@ -1983,6 +1983,11 @@ async fn save_as(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
+        if format == "avi" {
+            // Written to the file piece by piece: an uncompressed video is far too big for memory.
+            s.video_avi(&path, &target)?;
+            return Ok(());
+        }
         let bytes: Vec<u8> = match format.as_str() {
             "raw" => s.read(&path)?,
             "png" => match s.preview(&path, Options { texture_index })? {

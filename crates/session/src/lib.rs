@@ -2978,6 +2978,48 @@ impl Session {
         Ok(out)
     }
 
+    /// Writes a video as an uncompressed AVI file (24-bit pictures, 16-bit PCM sound when the
+    /// video has any) and gives the number of frames written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the video cannot be decoded, the file cannot be written or the AVI would pass
+    /// 4 GiB (AVI cannot hold more; a long video is saved as it is instead).
+    pub fn video_avi(&self, vpath: &str, dest: &std::path::Path) -> Result<u64, SessionError> {
+        let fail = |e: adv_core::Error| SessionError::Failed(format!("{vpath}: {e}"));
+        let data = self.read(vpath)?;
+        let mut stream = adv_core::video::VideoStream::open(&data, &self.limits).map_err(fail)?;
+        let meta = stream.meta();
+        let wav = preview::video_audio_wav(&data, &self.limits).unwrap_or_default();
+        let sound = adv_core::avi::parse_wav(&wav).ok();
+        let file = std::fs::File::create(dest)
+            .map_err(|e| SessionError::Failed(format!("{}: {e}", dest.display())))?;
+        let mut avi = adv_core::avi::AviWriter::new(
+            std::io::BufWriter::new(file),
+            meta,
+            sound.map(|(f, _)| f),
+        )
+        .map_err(fail)?;
+        // The sound is cut into one piece per picture, the last piece takes what is left.
+        let (block, per_frame) = sound.map_or((1usize, 0usize), |(f, _)| {
+            let block = (u32::from(f.channels) * u32::from(f.bits / 8)).max(1) as usize;
+            let secs = f64::from(meta.fps_den.max(1)) / f64::from(meta.fps_num.max(1));
+            (block, (f64::from(f.rate) * secs) as usize * block)
+        });
+        let mut given = 0usize;
+        let mut frames = 0u64;
+        while let Some(frame) = stream.next_frame().map_err(fail)? {
+            let pcm = sound.map_or(&[][..], |(_, d)| d);
+            let end = (given + per_frame).min(pcm.len());
+            let end = given + (end - given) / block * block;
+            avi.frame(&frame, &pcm[given..end]).map_err(fail)?;
+            given = end;
+            frames += 1;
+        }
+        avi.finish().map_err(fail)?;
+        Ok(frames)
+    }
+
     /// The soundtrack of a video as WAV (empty when the video has no sound).
     ///
     /// # Errors

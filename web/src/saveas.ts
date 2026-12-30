@@ -14,7 +14,7 @@ export function saveButton(
   label: Key,
   filter: Key,
   ext: string,
-  format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml" | "csv",
+  format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "avi" | "txt" | "html" | "xml" | "csv",
   path: string,
   extra: { textureIndex?: number; index?: number; name?: string } = {},
 ): HTMLElement {
@@ -98,7 +98,7 @@ export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | 
 }
 
 /** "Export folder with sub-folders" (files as stored) or "All textures as PNG" for the folder on screen. */
-export function exportFolderButton(ctx: Ui, path: string, mode: "raw" | "png" | "dds" | "glb" | "obj" | "video"): HTMLElement {
-  const key = { raw: "exportTree", png: "exportTreePng", dds: "exportTreeDds", glb: "exportTreeGlb", obj: "exportTreeObj", video: "exportTreeVideo" } as const;
+export function exportFolderButton(ctx: Ui, path: string, mode: "raw" | "png" | "dds" | "glb" | "obj" | "video" | "avi"): HTMLElement {
+  const key = { raw: "exportTree", png: "exportTreePng", dds: "exportTreeDds", glb: "exportTreeGlb", obj: "exportTreeObj", video: "exportTreeVideo", avi: "exportTreeAvi" } as const;
   return exportButton(ctx, key[mode], "exportTreeTip", (api, dir) => api.exportFolder(path, dir, mode));
 }

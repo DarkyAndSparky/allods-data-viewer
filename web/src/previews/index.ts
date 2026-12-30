@@ -78,6 +78,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       );
       if (/\.loc$/i.test(path)) actions.append(saveButton(ui, "saveCsv", "filterCsv", "csv", "csv", path));
     }
+    if (p.kind === "video") actions.append(saveButton(ui, "saveAvi", "filterAvi", "avi", "avi", path));
     if (p.kind === "model") {
       actions.append(
         saveButton(ui, "saveGlb", "filterGlb", "glb", "glb", path),

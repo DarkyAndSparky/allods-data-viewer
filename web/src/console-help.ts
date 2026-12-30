@@ -87,7 +87,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "proc stack": { usage: "proc stack <PID> [--tid N] [--ptr-size 4|8] [--limit N]", examples: ["proc stack 4242", "proc stack 4242 --tid 7788 --ptr-size 4"] },
   "fx info": { usage: "fx info <FILE> [--json]", examples: ["fx info Cannon_Shot01.(ParticleAnimation).bin", "fx info HitBody_Grade01.(ParticleAnimation).bin --json"] },
   vessel: { usage: "vessel <client-folder> [name] [--json] [--item ITEM] [--paint STATE] [--glb FILE | --export DIR]", examples: ['vessel "C:\\Games\\Cloud Pirates" Ship1 --glb D:\\out\\ship1.glb', 'vessel "C:\\Games\\Cloud Pirates" Ship1 --export D:\\out --paint Color_02', 'vessel "C:\\Games\\Cloud Pirates"', 'vessel "C:\\Games\\Cloud Pirates" Board_small_00 --json'] },
-  "export-all": { usage: "export-all <folder> <path> --mode raw|png|dds|glb|obj|video -o <dir>", examples: ['export-all "C:\\Games\\Allods" Packs/Creatures.p3.pak --mode glb -o D:\\out'] },
+  "export-all": { usage: "export-all <folder> <path> --mode raw|png|dds|glb|obj|video|avi -o <dir>", examples: ['export-all "C:\\Games\\Allods" Packs/Creatures.p3.pak --mode glb -o D:\\out'] },
   "watch": { usage: "watch <folder> [--interval S] [--count N] [--timeout S] [--verify]", examples: ['watch "C:\\Games\\Allods\\Packs" --verify --count 1'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },

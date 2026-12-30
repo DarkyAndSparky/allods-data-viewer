@@ -184,7 +184,7 @@ pub enum Command {
         folder: PathBuf,
         /// The virtual folder inside it ("" for the whole client).
         path: String,
-        /// What to write: `raw`, `png`, `dds` (textures), `glb`, `obj` (models) or `video`.
+        /// What to write: `raw`, `png`, `dds` (textures), `glb`, `obj` (models), `video` or `avi`.
         #[arg(long, default_value = "raw")]
         mode: String,
         /// The folder the new folder is made in.

@@ -3,7 +3,10 @@ import {
   AxesHelper,
   Box3,
   AnimationAction,
+  AdditiveBlending,
+  AnimationClip,
   AnimationMixer,
+  DoubleSide,
   Clock,
   Object3D,
   BufferAttribute,
@@ -95,6 +98,8 @@ export class ModelViewer {
   private frame = 0;
   private clock = new Clock();
   private mixer: AnimationMixer | null = null;
+  private clips: AnimationClip[] = [];
+  private fxMeshes: ThreeMesh[] = [];
   private bones: SkeletonHelper | null = null;
   private bonesOn = false;
   private animated: Object3D | null = null;
@@ -335,6 +340,30 @@ export class ModelViewer {
         this.resetView();
       }
     }
+    this.clips = gltf.animations;
+    this.fxMeshes = [];
+    if (fit) {
+      // Effects (nodes named `fx:`) glow: additive light, no depth, both sides.
+      gltf.scene.traverse((o) => {
+        const m = o as ThreeMesh;
+        if (!m.isMesh) return;
+        for (let n: Object3D | null = m; n; n = n.parent) {
+          if (n.name.startsWith("fx:")) {
+            const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => {
+              const c = x.clone();
+              c.blending = AdditiveBlending;
+              c.transparent = true;
+              c.depthWrite = false;
+              c.side = DoubleSide;
+              return c;
+            });
+            m.material = Array.isArray(m.material) ? mats : (mats[0] as typeof m.material);
+            this.fxMeshes.push(m);
+            break;
+          }
+        }
+      });
+    }
     this.mesh.visible = false;
     this.pivot.add(gltf.scene);
     this.animated = gltf.scene;
@@ -378,6 +407,31 @@ export class ModelViewer {
     this.scene.add(helper);
   }
 
+  /** The names of the animations of the glTF model on show. */
+  clipNames(): string[] {
+    return this.clips.map((c) => c.name);
+  }
+
+  /** Plays the animation of that name (looping unless `setLoop(false)`), or stands in the assembled pose for `null`. */
+  playClip(name: string | null): void {
+    this.mixer?.stopAllAction();
+    this.mixer = null;
+    this.action = null;
+    const clip = name === null ? undefined : this.clips.find((c) => c.name === name);
+    if (!clip || !this.animated) return;
+    this.mixer = new AnimationMixer(this.animated);
+    this.action = this.mixer.clipAction(clip);
+    this.action.clampWhenFinished = true;
+    this.applyLoop();
+    this.action.play();
+  }
+
+  /** Shows or hides the effects (flames, glows) of the model on show; gives how many effect meshes it has. */
+  setEffects(on: boolean): number {
+    for (const m of this.fxMeshes) m.visible = on;
+    return this.fxMeshes.length;
+  }
+
   /** Back to the static mesh. */
   stopAnimation(): void {
     this.mixer?.stopAllAction();
@@ -385,6 +439,8 @@ export class ModelViewer {
     this.action = null;
     if (this.animated) this.pivot.remove(this.animated);
     this.animated = null;
+    this.clips = [];
+    this.fxMeshes = [];
     this.syncBones();
     this.mesh.visible = true;
   }

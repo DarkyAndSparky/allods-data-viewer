@@ -239,12 +239,19 @@ impl Session {
                     }
                     _ => vec![(parent, placement)],
                 };
+                // Effects (flames, glows) are marked in the name: a viewer draws them with
+                // additive light instead of as solid models.
+                let node_name = if attach.model.geometry.contains("/FX/") {
+                    format!("fx:{}", stem(&attach.model.geometry))
+                } else {
+                    stem(&attach.model.geometry).to_owned()
+                };
                 let mut instance_json = Vec::new();
                 let mut first: Option<AddedModel> = None;
                 for (parent, placement) in instances {
                     let added = scene
                         .add_model(&ModelInput {
-                            name: stem(&attach.model.geometry),
+                            name: &node_name,
                             geometry: &g,
                             parts: &mesh_parts,
                             parent,

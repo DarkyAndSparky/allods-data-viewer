@@ -377,7 +377,7 @@ export function makeApi(invoke: Invoke) {
     compareContent: (path: string, left = "a", right = "b", offset = 0) => invoke<{ checked: number; different: string[]; identical: string[]; skipped: number; remaining: number }>("compare_content", { path, left, right, offset }),
     saveAs: (args: {
       path: string;
-      format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "txt" | "html" | "xml" | "csv";
+      format: "raw" | "png" | "wav" | "mp3" | "obj" | "glb" | "avi" | "txt" | "html" | "xml" | "csv";
       dest: string;
       textureIndex?: number;
       index?: number;
@@ -439,7 +439,7 @@ export function makeApi(invoke: Invoke) {
     modelDeps: (path: string) => invoke<ModelDep[]>("model_deps", { path }),
     workDirGet: () => invoke<{ dir: string; source: string }>("work_dir_get", undefined),
     workDirSet: (dir: string) => invoke<void>("work_dir_set", { dir }),
-    exportFolder: (path: string, dir: string, mode: "raw" | "png" | "dds" | "glb" | "obj" | "video") => invoke<BankExport>("export_folder", { path, dir, mode }),
+    exportFolder: (path: string, dir: string, mode: "raw" | "png" | "dds" | "glb" | "obj" | "video" | "avi") => invoke<BankExport>("export_folder", { path, dir, mode }),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     completeEntry: (archive: string, prefix: string) => invoke<string[]>("complete_entry", { archive, prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),

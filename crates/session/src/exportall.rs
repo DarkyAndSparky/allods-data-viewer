@@ -191,7 +191,10 @@ impl Session {
         dir: &Path,
         mode: &str,
     ) -> Result<BankExport, SessionError> {
-        if !matches!(mode, "raw" | "png" | "dds" | "glb" | "obj" | "video") {
+        if !matches!(
+            mode,
+            "raw" | "png" | "dds" | "glb" | "obj" | "video" | "avi"
+        ) {
             return Err(SessionError::Failed(format!(
                 "{vpath}: unknown export mode {mode:?}"
             )));
@@ -244,7 +247,7 @@ impl Session {
             let wanted = match mode {
                 "raw" => None,
                 "glb" | "obj" => Some(adv_core::browse::FileKind::Model),
-                "video" => Some(adv_core::browse::FileKind::Video),
+                "video" | "avi" => Some(adv_core::browse::FileKind::Video),
                 _ => Some(adv_core::browse::FileKind::Texture),
             };
             if wanted.is_some_and(|k| item.kind != k) {
@@ -256,6 +259,11 @@ impl Session {
                 .and_then(|()| {
                     if mode == "raw" || mode == "video" {
                         self.copy_out(&child, target).map(|_| ())
+                    } else if mode == "avi" {
+                        let stem = item.name.rsplit_once('.').map_or(&*item.name, |(s, _)| s);
+                        let dest =
+                            unique_path(target, &format!("{}.avi", safe_name(stem, "video")));
+                        self.video_avi(&child, &dest).map(|_| ())
                     } else if mode == "glb" || mode == "obj" {
                         let stem = item.name.rsplit_once('.').map_or(&*item.name, |(s, _)| s);
                         let stem = stem.split(".(").next().unwrap_or(stem);

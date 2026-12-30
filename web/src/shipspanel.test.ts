@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseOnly, parseShip } from "./shipspanel";
+import { chooseOnly, parseShip, shortName } from "./shipspanel";
 
 const doc = JSON.stringify({
   vessel: "Solo/Vessels/Ship1",
@@ -28,5 +28,10 @@ describe("the ships panel", () => {
     const s = parseShip(doc);
     const all = new Set(s.items.map((i) => i.name));
     expect([...chooseOnly(s.items, all, "Hull/V_1_2")].sort()).toEqual(["Cannon", "Hull/V_1_2"]);
+  });
+
+  it("shortens database names", () => {
+    expect(shortName("Solo/Mechanics/Vessels/Devices/V1/Cannons/CannonHeavy2.(VesselItem).xdb")).toBe("CannonHeavy2");
+    expect(shortName("plain")).toBe("plain");
   });
 });

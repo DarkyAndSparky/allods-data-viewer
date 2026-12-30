@@ -8,6 +8,7 @@
 
 pub mod animation;
 pub mod archive;
+pub mod avi;
 pub mod bev;
 pub mod binding;
 pub mod blob;
