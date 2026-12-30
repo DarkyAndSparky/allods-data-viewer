@@ -4,7 +4,7 @@
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "audio wave", "batch", "bev", "blobs", "db geometry", "db grep", "db summary", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
-  "doctor", "extract", "extract-all", "fx info", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
+  "doctor", "export-all", "extract", "extract-all", "fx info", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "proc dump", "proc list", "proc modules", "proc read", "proc regions", "proc stack", "proc strings", "proc threads",
   "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "vessel", "watch", "work",
 ] as const;
@@ -87,6 +87,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "proc stack": { usage: "proc stack <PID> [--tid N] [--ptr-size 4|8] [--limit N]", examples: ["proc stack 4242", "proc stack 4242 --tid 7788 --ptr-size 4"] },
   "fx info": { usage: "fx info <FILE> [--json]", examples: ["fx info Cannon_Shot01.(ParticleAnimation).bin", "fx info HitBody_Grade01.(ParticleAnimation).bin --json"] },
   vessel: { usage: "vessel <client-folder> [name] [--json] [--item ITEM] [--paint STATE] [--glb FILE | --export DIR]", examples: ['vessel "C:\\Games\\Cloud Pirates" Ship1 --glb D:\\out\\ship1.glb', 'vessel "C:\\Games\\Cloud Pirates" Ship1 --export D:\\out --paint Color_02', 'vessel "C:\\Games\\Cloud Pirates"', 'vessel "C:\\Games\\Cloud Pirates" Board_small_00 --json'] },
+  "export-all": { usage: "export-all <folder> <path> --mode raw|png|dds|glb|obj|video -o <dir>", examples: ['export-all "C:\\Games\\Allods" Packs/Creatures.p3.pak --mode glb -o D:\\out'] },
   "watch": { usage: "watch <folder> [--interval S] [--count N] [--timeout S] [--verify]", examples: ['watch "C:\\Games\\Allods\\Packs" --verify --count 1'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },

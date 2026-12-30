@@ -23,6 +23,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  SkeletonHelper,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -94,6 +95,8 @@ export class ModelViewer {
   private frame = 0;
   private clock = new Clock();
   private mixer: AnimationMixer | null = null;
+  private bones: SkeletonHelper | null = null;
+  private bonesOn = false;
   private animated: Object3D | null = null;
   private action: AnimationAction | null = null;
   private looping = true;
@@ -319,6 +322,8 @@ export class ModelViewer {
     gltf.scene.position.copy(this.mesh.position);
     if (fit) {
       // A model that is not the one the viewer was made for (a composite ship): frame its own box.
+      gltf.scene.position.set(0, 0, 0);
+      gltf.scene.updateMatrixWorld(true);
       const box = new Box3().setFromObject(gltf.scene);
       if (!box.isEmpty()) {
         const c = box.getCenter(new Vector3());
@@ -333,7 +338,8 @@ export class ModelViewer {
     this.mesh.visible = false;
     this.pivot.add(gltf.scene);
     this.animated = gltf.scene;
-    const clip = gltf.animations[0];
+    // A fitted model (a ship) stands in its assembled pose: its clips (a death, a sail) would fly the parts apart.
+    const clip = fit ? undefined : gltf.animations[0];
     if (clip) {
       this.mixer = new AnimationMixer(gltf.scene);
       this.action = this.mixer.clipAction(clip);
@@ -342,6 +348,34 @@ export class ModelViewer {
       this.action.play();
     }
     this.paused = false;
+    this.syncBones();
+  }
+
+  /** True while a glTF model (textured or animated) is on show. */
+  hasGlb(): boolean {
+    return this.animated !== null;
+  }
+
+  /** Shows or hides the bones of the glTF model on show; gives how many bones it has (0: none, nothing is drawn). */
+  setBones(on: boolean): number {
+    this.bonesOn = on;
+    this.syncBones();
+    return this.bones?.bones.length ?? 0;
+  }
+
+  private syncBones(): void {
+    if (this.bones) {
+      this.scene.remove(this.bones);
+      this.bones.dispose();
+      this.bones = null;
+    }
+    if (!this.bonesOn || !this.animated) return;
+    const helper = new SkeletonHelper(this.animated);
+    if (helper.bones.length === 0) return;
+    (helper.material as LineBasicMaterial).depthTest = false;
+    helper.renderOrder = 10;
+    this.bones = helper;
+    this.scene.add(helper);
   }
 
   /** Back to the static mesh. */
@@ -351,6 +385,7 @@ export class ModelViewer {
     this.action = null;
     if (this.animated) this.pivot.remove(this.animated);
     this.animated = null;
+    this.syncBones();
     this.mesh.visible = true;
   }
 

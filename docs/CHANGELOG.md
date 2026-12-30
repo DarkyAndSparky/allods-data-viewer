@@ -5,6 +5,20 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## 0.1.160
+
+- Composite ships are a view in the main area (Ctrl+Shift+V), not a floating window: the list of ships on the left, the 3D viewer of the model preview with its switches (wireframe, Z up, flat shading, view from, reset, snapshot, copy snapshot, save glTF), the paint job list, the equipment check boxes with "Only this" and the parts below. The viewer does not play the clips of an assembled ship (a death clip flew the parts apart) and frames the box of the model after the matrices are updated (the camera went off along a diagonal). Particle effects are not shown.
+- The snapshot buttons of the 3D pane sit with the save buttons; a button "Copy folder path" is added to the actions of a file.
+- "Show all" is offered from the first page of every long list; the "show more" and "show all" buttons stand on a row of their own; the Preview/HEX/Information bar is lower.
+- Folder export also writes every model as glTF or OBJ (modes `glb`, `obj`) and every video as stored (`video`) into a new folder with the sub-folders repeated (`Session::export_folder`, buttons in the folder view). The CLI equivalent for textures is `adv tex convert-all`; models and videos are exported from the window or with `adv extract`.
+- A check box "Bones" in the model toolbar draws the skeleton of the glTF model (`ModelViewer.setBones`); a model without a skeleton says so.
+- The dock: the waveform has a row of its own under the controls (it was squeezed into the row), with a check box "Waveform" that is remembered.
+- Parts and textures: a texture of a part whose sharp level is too large or unreadable now falls back to the normal level instead of leaving the part bare; several quick changes load one model each and only the last is shown; a choice that cannot be built keeps the model on show (with its textures) and reports the error instead of dropping to the plain mesh.
+- `adv export-all <folder> <path> --mode raw|png|dds|glb|obj|video -o DIR`: the same as the export buttons of the folder view, from the console.
+- The information panel got a section "Details" with what the preview knows: picture size and format, vertices and triangles, bones, frames and length, streams, entries, lines (`web/src/infofacts.ts`); it was only the name, the kind and the path.
+- The 3D stage keeps at least 42% of the window height when the parts panel is open (it was squeezed to a strip by the toolbar and the list of parts); the list of parts is lower and its selects are narrower.
+- Sounds and the sound of videos that were opened are kept in memory (up to 256 MiB, oldest out first), so playing them again does not wait for the archive (`web/src/ramcache.ts`).
+
 ## 0.1.159
 
 - Composite ships in the window: "Composite ships" (Ctrl+Shift+V, also in the command palette): a list of the vessels of the opened Cloud Pirates client, the equipment items of the chosen ship as check boxes grouped by class (a button "Only this" swaps one item for the others of its class, for example another hull variant), a list of paint jobs (the visual states of the parts) and the ship assembled in 3D from the choices (`web/src/shipspanel.ts`; desktop commands `vessel_list`, `vessel_json`, `vessel_glb`). The 3D view frames the box of the assembled model (`ModelViewer.playGlb(…, fit)`). The desktop commands were not compiled in the build environment.

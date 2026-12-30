@@ -179,7 +179,7 @@ impl Session {
 
     /// Writes a folder with everything below it (also inside `.pak` archives) into a new folder
     /// `dir/<folder name>_<mode>`, repeating the sub-folders. `mode` is `raw` (every file as stored)
-    /// `png` (every texture as a picture) or `dds` (every texture with all its levels); other files are left out. A file that cannot be read
+    /// `png` (every texture as a picture) or `dds` (every texture with all its levels), `glb` or `obj` (every model) or `video` (every video as stored); other files are left out. A file that cannot be read
     /// or converted is listed in `failed` and the rest are still written.
     ///
     /// # Errors
@@ -191,7 +191,7 @@ impl Session {
         dir: &Path,
         mode: &str,
     ) -> Result<BankExport, SessionError> {
-        if !matches!(mode, "raw" | "png" | "dds") {
+        if !matches!(mode, "raw" | "png" | "dds" | "glb" | "obj" | "video") {
             return Err(SessionError::Failed(format!(
                 "{vpath}: unknown export mode {mode:?}"
             )));
@@ -241,15 +241,36 @@ impl Session {
                 }
                 continue;
             }
-            if mode != "raw" && item.kind != adv_core::browse::FileKind::Texture {
+            let wanted = match mode {
+                "raw" => None,
+                "glb" | "obj" => Some(adv_core::browse::FileKind::Model),
+                "video" => Some(adv_core::browse::FileKind::Video),
+                _ => Some(adv_core::browse::FileKind::Texture),
+            };
+            if wanted.is_some_and(|k| item.kind != k) {
                 continue;
             }
             *seen += 1;
             let one = std::fs::create_dir_all(target)
                 .map_err(|e| SessionError::Failed(format!("{}: {e}", target.display())))
                 .and_then(|()| {
-                    if mode == "raw" {
+                    if mode == "raw" || mode == "video" {
                         self.copy_out(&child, target).map(|_| ())
+                    } else if mode == "glb" || mode == "obj" {
+                        let stem = item.name.rsplit_once('.').map_or(&*item.name, |(s, _)| s);
+                        let stem = stem.split(".(").next().unwrap_or(stem);
+                        let dest =
+                            unique_path(target, &format!("{}.{mode}", safe_name(stem, "model")));
+                        let bytes = if mode == "glb" {
+                            self.glb(&child)
+                        } else {
+                            self.obj(&child).map(String::into_bytes)
+                        };
+                        bytes.and_then(|b| {
+                            std::fs::write(&dest, b).map_err(|e| {
+                                SessionError::Failed(format!("{}: {e}", dest.display()))
+                            })
+                        })
                     } else if mode == "dds" {
                         self.texture_dds(&child).and_then(|bytes| {
                             let stem = item.name.rsplit_once('.').map_or(&*item.name, |(s, _)| s);
@@ -325,6 +346,21 @@ mod tests {
             .expect("export");
         assert_eq!(r.written, 0);
         assert!(session.export_folder("a", out.path(), "zip").is_err());
+        std::fs::write(src.path().join("a/clip.ogv"), b"OggS").expect("write");
+        for mode in ["glb", "obj"] {
+            assert_eq!(
+                session
+                    .export_folder("a", out.path(), mode)
+                    .expect(mode)
+                    .written,
+                0
+            );
+        }
+        let v = session
+            .export_folder("a", out.path(), "video")
+            .expect("video");
+        assert_eq!(v.written, 1, "{:?}", v.failed);
+        assert!(v.folder.join("clip.ogv").is_file());
         assert_eq!(
             session
                 .export_folder("a", out.path(), "dds")

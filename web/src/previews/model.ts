@@ -41,7 +41,10 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
   /** The choice made in the parts panel; null until the panel is opened. */
   let assembly: { shown: Set<number>; textures: Map<number, string>; hires: boolean; fx: boolean } | null = null;
   /** Shows the model the way the two switches ask: plain mesh, textured, animated, or both. */
+  let latest = 0;
   const refresh = async (): Promise<void> => {
+    // Several changes in a row (a click on each part) load one model each; only the last one is shown.
+    const mine = ++latest;
     paused = false;
     play.textContent = ui.tr("animPause");
     status.textContent = "";
@@ -63,11 +66,19 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
             })
           : await api.texturedGlb(path, clip, texSelect.value === "" ? null : texSelect.value)
         : await api.animatedGlb(path, clip ?? "");
+      if (mine !== latest || !ui.isCurrent(viewer)) return;
       await viewer.playGlb(buf, tex.checked);
+      if (mine !== latest) return;
       if (clip === null) play.setAttribute("disabled", "");
       else play.removeAttribute("disabled");
       status.textContent = "";
     } catch (e) {
+      if (mine !== latest) return;
+      if (tex.checked && viewer.hasGlb()) {
+        // A choice that cannot be built (a bad texture) keeps the model that is on show, textures included.
+        status.textContent = tf(ui.lang, "texFailed", { error: String(e) });
+        return;
+      }
       viewer.stopAnimation();
       play.setAttribute("disabled", "");
       if (tex.checked) {
@@ -85,6 +96,19 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
     void refresh();
   });
   bar.append(h("label", {}, tex, ui.tr("texApply")));
+  const bones = h("input", { attrs: { type: "checkbox", id: "bones" } });
+  bones.addEventListener("change", async () => {
+    try {
+      if (bones.checked && !viewer.hasGlb()) await viewer.playGlb(await api.texturedGlb(path, null, null), false);
+      const n = viewer.setBones(bones.checked);
+      status.textContent = bones.checked && n === 0 ? ui.tr("bonesNone") : "";
+    } catch (e) {
+      bones.checked = false;
+      status.textContent = ui.tr("bonesNone");
+      console.error(e);
+    }
+  });
+  bar.append(h("label", {}, bones, ui.tr("bonesShow")));
   const onParts = (state: { shown: Set<number>; textures: Map<number, string>; hires: boolean; fx: boolean }): void => {
     assembly = state;
     if (!tex.checked) tex.checked = true;
@@ -126,6 +150,8 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
       select.value = "";
       loop.checked = true;
       viewer.setLoop(true);
+      bones.checked = false;
+      viewer.setBones(false);
       const fresh = ui.partsPanel(path, onParts);
       parts.replaceWith(fresh);
       parts = fresh;

@@ -31,16 +31,14 @@ describe("paged list", () => {
 
 describe("paging controls", () => {
   const row = (n: number): HTMLElement => Object.assign(document.createElement("div"), { textContent: String(n), className: "r" });
-  it("offers 'show all' only after two clicks on 'show more'", () => {
+  it("offers 'show all' from the first page", () => {
     const box = paged(Array.from({ length: 100 }, (_, i) => i), 10, row, (n) => `more ${n}`);
     const more = box.querySelector<HTMLButtonElement>(".more-rows");
     const all = box.querySelector<HTMLButtonElement>(".more-all");
-    expect(all?.hasAttribute("hidden")).toBe(true);
-    more?.click();
-    expect(all?.hasAttribute("hidden")).toBe(true);
-    more?.click();
     expect(all?.hasAttribute("hidden")).toBe(false);
-    expect(all?.textContent).toContain("70");
+    expect(all?.textContent).toContain("90");
+    more?.click();
+    expect(all?.textContent).toContain("80");
     all?.click();
     expect(box.querySelectorAll(".r").length).toBe(100);
     expect(all?.hasAttribute("hidden")).toBe(true);

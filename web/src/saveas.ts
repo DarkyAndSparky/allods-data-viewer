@@ -98,6 +98,7 @@ export function exportBankButton(ctx: Ui, path: string, format: "wav" | "mp3" | 
 }
 
 /** "Export folder with sub-folders" (files as stored) or "All textures as PNG" for the folder on screen. */
-export function exportFolderButton(ctx: Ui, path: string, mode: "raw" | "png" | "dds"): HTMLElement {
-  return exportButton(ctx, mode === "raw" ? "exportTree" : mode === "png" ? "exportTreePng" : "exportTreeDds", "exportTreeTip", (api, dir) => api.exportFolder(path, dir, mode));
+export function exportFolderButton(ctx: Ui, path: string, mode: "raw" | "png" | "dds" | "glb" | "obj" | "video"): HTMLElement {
+  const key = { raw: "exportTree", png: "exportTreePng", dds: "exportTreeDds", glb: "exportTreeGlb", obj: "exportTreeObj", video: "exportTreeVideo" } as const;
+  return exportButton(ctx, key[mode], "exportTreeTip", (api, dir) => api.exportFolder(path, dir, mode));
 }

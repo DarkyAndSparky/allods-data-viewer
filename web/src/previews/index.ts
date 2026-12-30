@@ -13,6 +13,7 @@ import { crumbs } from "../folder";
 import { iconBtn, setPanelKind, setPanels, panelState } from "../layout";
 import { save, saved } from "../state";
 import { copyPng } from "../snapshot-copy";
+import { copyPath } from "../shortcuts";
 import { showNotice } from "../notice";
 import { locViewer } from "./loc";
 import { imagePane } from "./image";
@@ -24,6 +25,7 @@ import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
 import { clipPicker, partsPanel, siblingTextures, type ModelUi } from "./model";
 import { KIND_KEYS } from "../search";
+import { previewFacts } from "../infofacts";
 import type { Ui } from "../ctx";
 import { inWorkDir } from "../workdir";
 
@@ -83,11 +85,16 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       );
     }
     actions.classList.add("actions");
+    const folderCopy = h("button", { class: "btn", text: ui.tr("copyFolderPath"), attrs: { type: "button", title: ui.tr("copyFolderPath") } });
+    folderCopy.addEventListener("click", () => void copyPath(ui, path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ""));
+    actions.append(folderCopy);
     let body = await previewBody(ui, path, p, focusId, () => seq === ui.previewSeq);
     if (seq !== ui.previewSeq) return;
+    // The snapshot buttons of the 3D pane sit with the save buttons.
+    for (const b of Array.from(body.querySelectorAll(".snap-move"))) actions.append(b);
     // The info panel to the right: the file name, its kind and the export buttons.
     const kindKey = KIND_KEYS[previewKind(p.kind)];
-    const sections = infoSections(path, kindKey ? ui.tr(kindKey) : "");
+    const sections = infoSections(path, kindKey ? ui.tr(kindKey) : "", previewFacts(p));
     const info = h(
       "aside",
       { class: "infopanel" },
@@ -387,7 +394,8 @@ async function modelPane(
   const resetAll = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });
   const shot = h("button", { class: "btn", text: ui.tr("screenshot"), attrs: { type: "button", title: ui.tr("screenshotTip") } });
   shot.disabled = !ui.dialogs;
-  const copyShot = h("button", { class: "btn", text: ui.tr("copyShot"), attrs: { type: "button", title: ui.tr("copyShotTip") } });
+  shot.classList.add("snap-move");
+  const copyShot = h("button", { class: "btn snap-move", text: ui.tr("copyShot"), attrs: { type: "button", title: ui.tr("copyShotTip") } });
   bar.append(
     h("label", {}, wire, ui.tr("wireframe")),
     h("label", {}, zup, ui.tr("zUp")),

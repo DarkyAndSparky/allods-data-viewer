@@ -177,6 +177,20 @@ pub enum Command {
         #[arg(long)]
         verify: bool,
     },
+    /// Write everything of one kind below a folder (also inside `.pak` archives) into a new
+    /// folder with the sub-folders repeated; nothing is replaced, game files are only read.
+    ExportAll {
+        /// The client folder (or any folder with data).
+        folder: PathBuf,
+        /// The virtual folder inside it ("" for the whole client).
+        path: String,
+        /// What to write: `raw`, `png`, `dds` (textures), `glb`, `obj` (models) or `video`.
+        #[arg(long, default_value = "raw")]
+        mode: String,
+        /// The folder the new folder is made in.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Folder commands of a shell (list, mkdir, move/rename, copy); never deletes.
     Fs {
         #[command(subcommand)]
@@ -2545,6 +2559,27 @@ fn cmd_vessel(a: VesselArgs, out: &mut dyn std::io::Write) -> Result<u8, String>
     Ok(0)
 }
 
+#[inline(never)]
+fn cmd_export_all(
+    folder: &std::path::Path,
+    path: &str,
+    mode: &str,
+    output: &std::path::Path,
+    out: &mut dyn std::io::Write,
+) -> Result<u8, String> {
+    let session =
+        adv_session::Session::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    std::fs::create_dir_all(output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let r = session
+        .export_folder(path, output, mode)
+        .map_err(|e| e.to_string())?;
+    say!(out, "{}  ({} files written)", r.folder.display(), r.written);
+    for f in &r.failed {
+        say!(out, "  failed: {f}");
+    }
+    Ok(u8::from(!r.failed.is_empty()))
+}
+
 fn cmd_deps(a: DepsArgs, out: &mut dyn std::io::Write) -> Result<u8, String> {
     let DepsArgs {
         folder,
@@ -4027,6 +4062,12 @@ missing samples:",
         Command::Hex { command } => hex::run_hex(command, out),
         Command::Fs { command } => fs::run_fs(command, out),
         Command::Proc { command } => proc::run_proc(command, out),
+        Command::ExportAll {
+            folder,
+            path,
+            mode,
+            output,
+        } => cmd_export_all(&folder, &path, &mode, &output, out),
         Command::Watch {
             folder,
             interval,

@@ -250,6 +250,10 @@ Lists what a model refers to: every part (element) of the Geometry file and the 
 
 ## Watching
 
+### `adv export-all <FOLDER> <PATH> --mode raw|png|dds|glb|obj|video -o <DIR>`
+
+Writes everything of one kind below a virtual folder `PATH` (`""` for the whole client; also inside `.pak` archives) into a new folder `<DIR>/<name>_<mode>` with the sub-folders repeated: `raw` every file as stored, `png` or `dds` the textures, `glb` or `obj` the models, `video` the videos as stored. A name that is taken gets `_2`, `_3`; game files are only read. A file that fails is listed and the rest are still written. **Exit:** 0; 1 when some file failed or on an error. The same as the export buttons of the folder view.
+
 ### `adv watch <FOLDER> [--interval SECONDS] [--count N] [--timeout SECONDS] [--verify]`
 Looks at a folder (everything below it, symbolic links not followed) every `--interval` seconds (default 2) and prints what changed: `added`, `changed` or `removed`, a tab and the path. With `--verify` every added or changed `.pak` is read entry by entry and a line `verified<TAB><path><TAB>N entries, M problem(s)` follows (problems go to the error output), so a copy that is still being written, or a damaged one, shows at once. It ends after `--count` reports or `--timeout` seconds (default 600), so it cannot hang a console for ever. **Exit:** 0; 1 when a verified archive had problems or on an error.
 

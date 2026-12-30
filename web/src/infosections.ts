@@ -33,8 +33,9 @@ function rows(ui: Ui, data: Array<[Key, string, boolean?]>): HTMLElement {
 }
 
 /** The sections for a file: what it is, where it is, and (read on demand) its size and checksums. */
-export function infoSections(path: string, kindLabel: string): InfoSection[] {
+export function infoSections(path: string, kindLabel: string, facts: Array<[Key, string]> = []): InfoSection[] {
   const sections = baseSections(path, kindLabel);
+  if (facts.length > 0) sections.splice(1, 0, { id: "facts", title: "infoSecFacts", open: true, build: (ui) => rows(ui, facts) });
   // A model also shows the textures its parts use (the same list as `adv deps`).
   if (/\.\(geometry\)\.bin$/i.test(path)) sections.splice(2, 0, linksSection(path));
   return sections;

@@ -8,6 +8,7 @@ import { exportBankButton, saveButton } from "../saveas";
 import { rememberBank, rememberStream } from "../mediakeys";
 import { PAGE_SIZE, pageRows } from "../paging";
 import { wavePeaks } from "../wavepeaks";
+import { save, saved } from "../state";
 
 /** Draws the waveform of the sound in the dock; a click on it jumps to that place. */
 export function drawWave(ui: Ui, wav: ArrayBuffer): void {
@@ -18,8 +19,16 @@ export function drawWave(ui: Ui, wav: ArrayBuffer): void {
       const d = ui.dockAudio.duration;
       if (Number.isFinite(d) && d > 0) ui.dockAudio.currentTime = (e.offsetX / cv!.clientWidth) * d;
     });
-    ui.dock.append(cv);
+    // The wave takes a row of its own under the controls; the box switches it off (and the choice is kept).
+    const on = h("input", { attrs: { type: "checkbox", "aria-label": ui.tr("waveToggle") } });
+    on.checked = saved("adv.dockWave") !== "0";
+    const canvas = cv;
+    const apply = (): void => { canvas.hidden = !on.checked; };
+    on.addEventListener("change", () => { save("adv.dockWave", on.checked ? "1" : "0"); apply(); });
+    apply();
+    ui.dock.append(h("label", { class: "dock-wave-toggle", attrs: { title: ui.tr("waveToggle") } }, on, ui.tr("waveToggle")), cv);
   }
+  if (cv.hidden) return;
   const ctx = cv.getContext("2d");
   if (!ctx) return;
   ctx.clearRect(0, 0, cv.width, cv.height);

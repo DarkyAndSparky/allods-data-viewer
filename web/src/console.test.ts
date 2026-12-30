@@ -19,7 +19,7 @@ describe("splitArgs", () => {
 
 describe("completeCommand", () => {
   it("completes word by word and ignores a leading adv", () => {
-    expect(completeCommand("ex")).toEqual(["extract", "extract-all"]);
+    expect(completeCommand("ex")).toEqual(["export-all", "extract", "extract-all"]);
     expect(completeCommand("adv tex c")).toEqual(["tex convert", "tex convert-all"]);
     expect(completeCommand("doctor")).toEqual([]);
   });

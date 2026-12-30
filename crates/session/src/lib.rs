@@ -2481,13 +2481,19 @@ impl Session {
                 cache
                     .entry(path.clone())
                     .or_insert_with(|| {
-                        match self
-                            .preview_with(&path, Options::default(), assembly.hires)
-                            .ok()?
-                        {
-                            Preview::Image { png, .. } if png.len() <= MAX_TEXTURE_PNG => Some(png),
-                            _ => None,
-                        }
+                        // The sharp level can be too large for the file (or unreadable): the part
+                        // then gets the normal level instead of staying bare.
+                        [assembly.hires, false]
+                            .into_iter()
+                            .take(if assembly.hires { 2 } else { 1 })
+                            .find_map(|hires| {
+                                match self.preview_with(&path, Options::default(), hires).ok()? {
+                                    Preview::Image { png, .. } if png.len() <= MAX_TEXTURE_PNG => {
+                                        Some(png)
+                                    }
+                                    _ => None,
+                                }
+                            })
                     })
                     .clone()
             });

@@ -1083,6 +1083,7 @@ body.busy::before {
 /* The sound player stays at the bottom of the window, above the status bar */
 .dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   padding: 0.4rem 1rem;
@@ -1172,7 +1173,7 @@ main.split.info-hidden .infopanel { display: none; }
 .fill .video { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .fill .video-stage { flex: 1; min-height: 0; display: flex; }
 .fill .video-canvas { flex: 1; width: 100%; height: 100%; min-height: 0; }
-.fill .stage { flex: 1; height: auto; min-height: 10rem; margin-top: 0; }
+.fill .stage { flex: 1 0 auto; height: auto; min-height: max(10rem, 42vh); margin-top: 0; }
 .fill details.parts { flex: none; }
 .infopanel { overflow-x: hidden; scrollbar-width: none; }
 .infopanel::-webkit-scrollbar { display: none; }
@@ -1611,7 +1612,20 @@ dialog::-webkit-scrollbar-track { margin: 10px 0; }
 .proc-out { max-height: 20rem; overflow: auto; white-space: pre; font-family: var(--mono, monospace); font-size: 0.8rem; margin: 0.5rem 0 0; }
 .grid-in { width: 3.5rem; }
 .dock-wave { width: 100%; height: 48px; color: var(--accent, #6aa9ff); cursor: pointer; display: block; }
-.ships-view { width: 100%; height: 22rem; background: var(--panel, #16181d); }
+.ships-layout { display: flex; gap: 0.75rem; align-items: stretch; min-height: 0; }
+.ships-side { flex: 0 0 16rem; display: flex; flex-direction: column; min-height: 0; }
+.ships-list { overflow: auto; flex: 1; display: flex; flex-direction: column; }
+.ships-detail { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; }
+.ships-detail .stage { min-height: 22rem; flex: 1; }
 .ships-items { max-height: 12rem; overflow: auto; }
 .ships-group { font-weight: 600; margin: 0.4rem 0 0.1rem; }
 .ships-row { display: flex; gap: 0.5rem; align-items: center; }
+.more-rows, .more-all { display: block; margin: 0.5rem 0 0.25rem; }
+.more-rows-item { grid-column: 1 / -1; list-style: none; }
+.preview-modebar .btn { min-width: 0; padding-block: 0.15rem; }
+.preview-modebar { min-height: 0; }
+.dock-wave { flex: 1 1 100%; order: 10; }
+.dock-wave[hidden] { display: none; }
+.dock-wave-toggle { white-space: nowrap; }
+.parts .partlist { max-height: 11rem; }
+.parts .partrow select { max-width: 20rem; min-width: 0; }

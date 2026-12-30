@@ -44,7 +44,7 @@ describe("Tab completion", () => {
     expect(completeLine("audio ", []).options).toEqual(["export", "list", "scan", "wave"]);
     expect(completeLine("audio l", []).line).toBe("audio list ");
     expect(completeLine("adv tex c", []).line).toBe("adv tex convert");
-    expect(completeLine("ex", []).line).toBe("extract");
+    expect(completeLine("ext", []).line).toBe("extract");
   });
 
   it("completes the options of a command", () => {

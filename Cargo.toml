@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/cli", "crates/session", "crates/proc", "crates/desktop"]
 
 [workspace.package]
-version = "0.1.159"
+version = "0.1.160"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -13,7 +13,7 @@ repository = "https://github.com/DarkyAndSparky/allods-data-viewer"
 flate2 = "1.1.11"
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz", "optimization"] }
 sevenz-rust2 = { version = "0.30.0", default-features = false }
-rusty_mp3 = "=1.8.1"
+rusty_mp3 = "=1.7.1"
 # MP3 decoder for the MP3 frames inside FSB4 banks (MPL-2.0, 0.6.1 published 2026-08-13, pre-1.0: exact version)
 symphonia-core = "=0.6.1"
 symphonia-bundle-mp3 = "=0.6.1"
@@ -26,10 +26,10 @@ md-5 = "0.11.0"
 regex = "1.13.2"
 zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2"] }
 clap = { version = "4", features = ["derive"] }
-adv-cli = { path = "crates/cli", version = "0.1.159" }
-adv-core = { path = "crates/core", version = "0.1.159" }
-adv-session = { path = "crates/session", version = "0.1.159" }
-adv-proc = { path = "crates/proc", version = "0.1.159" }
+adv-cli = { path = "crates/cli", version = "0.1.160" }
+adv-core = { path = "crates/core", version = "0.1.160" }
+adv-session = { path = "crates/session", version = "0.1.160" }
+adv-proc = { path = "crates/proc", version = "0.1.160" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

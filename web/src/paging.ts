@@ -5,8 +5,8 @@ import { saved, save } from "./state";
 /** The page sizes the settings offer; 0 turns paging off (every row at once). */
 export const PAGE_SIZES = [100, 300, 1000, 3000, 0] as const;
 
-/** After this many clicks on "show more" the list also offers "show all". */
-export const SHOW_ALL_AFTER = 2;
+/** From the first page on (after this many clicks on "show more") the list also offers "show all". */
+export const SHOW_ALL_AFTER = 0;
 
 const storedPage = (): number => {
   const raw = saved("adv.pageSize");

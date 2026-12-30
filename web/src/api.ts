@@ -1,5 +1,7 @@
 /** Typed access to the desktop app commands. Only this file knows the command names. */
 
+import { cached } from "./ramcache";
+
 export type Kind = "text" | "texture" | "model" | "animation" | "audio" | "video" | "database" | "other";
 
 export interface Item {
@@ -437,7 +439,7 @@ export function makeApi(invoke: Invoke) {
     modelDeps: (path: string) => invoke<ModelDep[]>("model_deps", { path }),
     workDirGet: () => invoke<{ dir: string; source: string }>("work_dir_get", undefined),
     workDirSet: (dir: string) => invoke<void>("work_dir_set", { dir }),
-    exportFolder: (path: string, dir: string, mode: "raw" | "png" | "dds") => invoke<BankExport>("export_folder", { path, dir, mode }),
+    exportFolder: (path: string, dir: string, mode: "raw" | "png" | "dds" | "glb" | "obj" | "video") => invoke<BankExport>("export_folder", { path, dir, mode }),
     completePath: (prefix: string) => invoke<string[]>("complete_path", { prefix }),
     completeEntry: (archive: string, prefix: string) => invoke<string[]>("complete_entry", { archive, prefix }),
     findKind: (kind: string) => invoke<string[]>("find_kind", { kind }),
@@ -481,9 +483,9 @@ export function makeApi(invoke: Invoke) {
     modelParts: (path: string) => invoke<ModelPart[]>("get_model_parts", { path }),
     assembledGlb: (path: string, clip: string | null, assembly: Assembly) =>
       invoke<ArrayBuffer>("get_assembled_glb", { path, clip, assembly }),
-    audio: (path: string, index: number) => invoke<ArrayBuffer>("get_audio", { path, index }),
+    audio: (path: string, index: number) => cached(`a:${path}:${index}`, () => invoke<ArrayBuffer>("get_audio", { path, index })),
     videoOpen: (path: string) => invoke<VideoInfo>("video_open", { path }),
-    videoAudio: (path: string) => invoke<ArrayBuffer>("video_audio", { path }),
+    videoAudio: (path: string) => cached(`v:${path}`, () => invoke<ArrayBuffer>("video_audio", { path })),
     videoFrames: (path: string, start: number, count: number) =>
       invoke<ArrayBuffer>("video_frames", { path, start, count }),
   };

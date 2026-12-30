@@ -20,7 +20,7 @@
     },
     {
       "name": "i18next",
-      "version": "27.2.16",
+      "version": "27.2.17",
       "license": "MIT",
       "url": "https://github.com/i18next/i18next",
       "kind": "npm",
