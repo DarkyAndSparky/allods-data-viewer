@@ -339,7 +339,7 @@ export async function officePane(
       zoomLayer.append(odf(files, kind));
       status.textContent = ui.tr("officeOdt");
     } else if (kind === "ods") {
-      stage.append(odf(files, kind));
+      zoomLayer.append(odf(files, kind));
       status.textContent = ui.tr("officeOds");
     } else {
       const slides = Array.from(odf(files, kind).children);
@@ -359,7 +359,7 @@ export async function officePane(
     }
   } catch (error) {
     if (!isCurrent()) return root;
-    stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
+    zoomLayer.replaceChildren(el("p", "office-error", toAppError(error).detail));
     status.textContent = ui.tr("officeCouldNotOpen");
   }
   return root;
