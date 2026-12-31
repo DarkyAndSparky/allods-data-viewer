@@ -38,11 +38,36 @@ async function unzip(b: Uint8Array): Promise<Map<string, Uint8Array>> {
     const dataAt = offset + 30 + v.getUint16(offset + 26, true) + v.getUint16(offset + 28, true);
     if (dataAt + packedSize > b.length) throw new Error("Truncated ZIP entry.");
     const packed = b.slice(dataAt, dataAt + packedSize);
-    const data = method === 0 ? packed : new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    const data = method === 0 ? packed : await inflateBounded(packed, size);
     if (data.length !== size) throw new Error("ZIP entry size mismatch: " + name);
     out.set(name, data);
   }
   return out;
+}
+async function inflateBounded(packed: Uint8Array, expected: number): Promise<Uint8Array> {
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.length;
+      if (total > expected || total > MAX_ENTRY) {
+        await reader.cancel();
+        throw new Error("ZIP entry expands beyond its declared or permitted size.");
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total !== expected) throw new Error("ZIP entry size mismatch after decompression.");
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+  return output;
 }
 function parse(files: Map<string, Uint8Array>, name: string): Document {
   const bytes = files.get(name);
@@ -51,7 +76,7 @@ function parse(files: Map<string, Uint8Array>, name: string): Document {
   if (doc.querySelector("parsererror")) throw new Error("Could not parse Office XML part: " + name);
   return doc;
 }
-function els(root: ParentNode, local: string): Element[] { return Array.from(root.querySelectorAll("*|" + local)); }
+function els(root: ParentNode, local: string): Element[] { return Array.from(root.querySelectorAll("*")).filter((e) => e.localName === local); }
 function txt(root: ParentNode, local: string): string { return els(root, local).map((e) => e.textContent ?? "").join(""); }
 function el(tag: string, cls = "", value?: string): HTMLElement {
   const e = document.createElement(tag); if (cls) e.className = cls; if (value !== undefined) e.textContent = value; return e;
