@@ -88,7 +88,7 @@ jobs:
               | map(last)')
             count=$(jq 'length' <<< "$selected")
             echo "Quality workflows for $HEAD_SHA ($attempt/60):"
-            jq -r '.[] | "  (.name): (.status) / (.conclusion // "pending")"' <<< "$selected"
+            jq -r '.[] | [.name, .status, (.conclusion // "pending")] | @tsv' <<< "$selected"
             if [[ "$count" -eq 4 ]] && jq -e 'all(.[]; .status == "completed" and .conclusion == "success")' >/dev/null <<< "$selected"; then
               echo "All quality workflows passed for $HEAD_SHA"
               exit 0
