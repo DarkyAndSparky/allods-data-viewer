@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyChannel, drawGrid } from "./channels";
+import { applyChannel, drawGrid, imageMime } from "./channels";
 
 describe("applyChannel", () => {
   const px = () => new Uint8ClampedArray([10, 20, 30, 40, 1, 2, 3, 4]);
@@ -32,5 +32,20 @@ describe("drawGrid", () => {
     expect(at(2, 1)).toEqual([255, 64, 64, 255]);
     expect(at(1, 1)).toEqual([0, 0, 0, 0]);
     expect(at(3, 3)).toEqual([255, 64, 64, 255]);
+  });
+});
+
+
+describe("imageMime", () => {
+  it("uses the source MIME for pass-through raster formats", () => {
+    expect(imageMime("JPEG")).toBe("image/jpeg");
+    expect(imageMime("JPG")).toBe("image/jpeg");
+    expect(imageMime("GIF")).toBe("image/gif");
+    expect(imageMime("BMP")).toBe("image/bmp");
+  });
+  it("keeps generated and game texture images as PNG", () => {
+    expect(imageMime("PNG")).toBe("image/png");
+    expect(imageMime("DXT5")).toBe("image/png");
+    expect(imageMime("RGB565")).toBe("image/png");
   });
 });
