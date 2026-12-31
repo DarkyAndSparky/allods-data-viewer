@@ -33,3 +33,20 @@ export function wavePeaks(wav: ArrayBuffer, buckets: number): Array<[number, num
   }
   return [];
 }
+
+
+/** Draws the shared PCM waveform used by both the game-sound dock and standalone audio. */
+export function drawWaveform(canvas: HTMLCanvasElement, wav: ArrayBuffer): boolean {
+  const peaks = wavePeaks(wav, canvas.width);
+  const ctx = canvas.getContext("2d");
+  if (!ctx || peaks.length === 0) return false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const mid = canvas.height / 2;
+  ctx.fillStyle = getComputedStyle(canvas).color || "#888";
+  for (const [i, [lo, hi]] of peaks.entries()) {
+    const y1 = mid - (hi / 32768) * mid;
+    const y2 = mid - (lo / 32768) * mid;
+    ctx.fillRect(i, y1, 1, Math.max(1, y2 - y1));
+  }
+  return true;
+}
