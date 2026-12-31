@@ -1,0 +1,57 @@
+name: Media viewers patch validation
+
+on:
+  push:
+    branches:
+      - work/media-viewers-patch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Run web tests
+        working-directory: web
+        run: npm test
+
+      - name: Build web app
+        working-directory: web
+        run: npm run build
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check Rust workspace
+        run: cargo check --workspace
+
+      - name: Create patch against agreed base
+        run: |
+          git diff --binary 4a76efa775e796ff36b6c59bf95a31457d6d1756...HEAD -- . ':!.github/workflows/media-viewers-patch.yml' > allods-data-viewer-media-viewers.patch
+          test -s allods-data-viewer-media-viewers.patch
+
+      - name: Upload patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: allods-data-viewer-media-viewers-patch
+          path: allods-data-viewer-media-viewers.patch
+          if-no-files-found: error
+          retention-days: 14
