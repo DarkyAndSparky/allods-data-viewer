@@ -84,10 +84,11 @@ export function textureTools(ui: Ui, bytes: ArrayBuffer, mime: string, img: HTML
   const bgNames = { checker: "bgChecker", dark: "bgDark", light: "bgLight" } as const;
   const channel = h("select", { attrs: { "aria-label": ui.tr("channelLabel"), title: ui.tr("channelLabel") } });
   for (const m of CHANNEL_MODES) channel.append(h("option", { text: ui.tr(names[m]), attrs: { value: m } }));
+  channel.value = "rgba";
   const original = img.src;
   let request = 0;
-  const cols = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "×", "aria-label": ui.tr("gridCols"), title: ui.tr("gridCols") } });
-  const rows = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "↕", "aria-label": ui.tr("gridRows"), title: ui.tr("gridRows") } });
+  const cols = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "4", "aria-label": ui.tr("gridCols"), title: ui.tr("gridCols") } });
+  const rows = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "4", "aria-label": ui.tr("gridRows"), title: ui.tr("gridRows") } });
   const cells = (): [number, number] | null => {
     const c = Math.trunc(Number(cols.value));
     const r = Math.trunc(Number(rows.value));
@@ -112,10 +113,20 @@ export function textureTools(ui: Ui, bytes: ArrayBuffer, mime: string, img: HTML
   rows.addEventListener("change", refresh);
   const bg = h("select", { attrs: { "aria-label": ui.tr("backgroundLabel"), title: ui.tr("backgroundLabel") } });
   for (const b of BACKGROUNDS) bg.append(h("option", { text: ui.tr(bgNames[b]), attrs: { value: b } }));
+  bg.value = "checker";
   const paint = (): void => {
     for (const b of BACKGROUNDS) wrap.classList.toggle(`bg-${b}`, bg.value === b);
   };
   bg.addEventListener("change", paint);
   paint();
-  return [channel, bg, cols, rows];
+  const channelControl = h("label", { class: "image-tool" },
+    h("span", { class: "image-tool-label", text: ui.tr("channelLabel") }), channel);
+  const backgroundControl = h("label", { class: "image-tool" },
+    h("span", { class: "image-tool-label", text: ui.tr("backgroundLabel") }), bg);
+  const gridControl = h("div", { class: "image-tool image-grid-tool" },
+    h("span", { class: "image-tool-label", text: ui.tr("gridLabel") }),
+    h("label", {}, h("span", { class: "sr-only", text: ui.tr("gridCols") }), cols),
+    h("span", { class: "muted" }, "×"),
+    h("label", {}, h("span", { class: "sr-only", text: ui.tr("gridRows") }), rows));
+  return [channelControl, backgroundControl, gridControl];
 }
