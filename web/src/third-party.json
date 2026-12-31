@@ -19,6 +19,15 @@
       "en": "Calling native dialogs from the interface"
     },
     {
+      "name": "pdfjs-dist",
+      "version": "6.5.438",
+      "license": "Apache-2.0",
+      "url": "https://github.com/mozilla/pdf.js",
+      "kind": "npm",
+      "ru": "Локальный просмотр PDF: страницы, масштабирование и поиск текста",
+      "en": "Local PDF preview: pages, zoom and text search"
+    },
+    {
       "name": "i18next",
       "version": "27.2.17",
       "license": "MIT",

@@ -84,6 +84,7 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 | `@tauri-apps/cli` | 2.12.4 | 2026-10-21 | Apache-2.0 OR MIT | building the application (in the project) |
 | `i18next` | | | MIT | translations of the interface (in the project) |
 | `@tauri-apps/plugin-dialog` | | | Apache-2.0 OR MIT | the file dialog (in the project) |
+| `pdfjs-dist` | 6.5.438 | 2026-11-01 | Apache-2.0 | local PDF rendering, page navigation and text search (in the project) |
 | `@playwright/test` | 1.65.0 | 2026-11-05 | Apache-2.0 | screen checks by snapshots (not in the project yet) |
 
 ## External programs (not build dependencies)
