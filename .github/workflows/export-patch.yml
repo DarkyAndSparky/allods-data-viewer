@@ -79,15 +79,15 @@ jobs:
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")
-            selected=$(jq -c --arg sha "$HEAD_SHA" --argjson required "$required" '
+            selected=$(jq -c --arg sha "$HEAD_SHA" '
               [.workflow_runs[]
                 | select(.head_sha == $sha)
-                | select(.name as $n | ($required | index($n)) != null)]
+                | select((.name == "CI") or (.name == "Security") or (.name == "CodeQL") or (.name == "Gitleaks"))]
               | sort_by(.created_at)
               | group_by(.name)
               | map(last)')
             count=$(jq 'length' <<< "$selected")
-            echo "Quality workflows for $HEAD_SHA ($attempt/60):"
+            echo "Quality workflows for $HEAD_SHA ($attempt/60; found $count/4):"
             jq -r '.[] | [.name, .status, (.conclusion // "pending")] | @tsv' <<< "$selected"
             if [[ "$count" -eq 4 ]] && jq -e 'all(.[]; .status == "completed" and .conclusion == "success")' >/dev/null <<< "$selected"; then
               echo "All quality workflows passed for $HEAD_SHA"
