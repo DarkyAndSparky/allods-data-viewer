@@ -11,7 +11,7 @@ The program is offline, with no network and no accounts. The main risk is **untr
 | No. | Threat | Vector | Consequence | Countermeasure |
 | --- | --- | --- | --- | --- |
 | T-01 | Writing outside the folder on extraction (zip-slip) | an entry name `../../x`, an absolute path, `C:\...`, a name with `\` | files of the user are overwritten | `VPath` rejects invalid paths when the archive is opened; before writing it is checked that the final path is inside the output folder; symbolic links are not followed |
-| T-02 | Archive bomb | a 1 MB entry inflates to tens of GB; a double zlib layer | a full disk or memory | limits on the output and on the compression ratio; a total limit per export operation; streaming reads only |
+| T-02 | Archive bomb | a 1 MB entry inflates to tens of GB; a double zlib layer | a full disk or memory | ZIP and inner-zlib output caps, ratio checks on both layers, disk-spooled streaming reads, and cleanup of incomplete temporary outputs |
 | T-03 | Implausible lengths and offsets in formats (`count`, `str_size`, `pos`) | a damaged `.loc`, database, texture | a panic, a read past an array, a huge allocation | range checks, checked arithmetic, no `unsafe`, errors as values, fuzzing |
 | T-04 | An explosion in the number of elements (`count = 4 billion`) | a header with a huge number | out of memory | no `with_capacity` from an unchecked number; `count * record size` must fit in the file |
 | T-05 | Markup injection into the interface (XSS) | text from a `.loc` with `<script>` or `<img onerror>` | code runs in the app window, access to the Tauri commands | output only through `textContent`/`escapeHtml`; a strict CSP; minimal capabilities |
@@ -26,7 +26,7 @@ Outside the model: compromise of the administrator's machine, malicious packs ai
 
 ## 2. Limits
 
-Checked 2026-12-06: `crates/core/src/limits.rs` holds the struct `Limits` with these defaults. A violation gives the error `Limit`, not a panic.
+Checked for 0.1.161: `crates/core/src/limits.rs` holds the struct `Limits` with these defaults. ZIP-layer ratio is checked when the archive is opened; nested zlib ratio is checked while reading/streaming the decoded layer. A violation gives the error `Limit`, not a panic.
 
 | Limit | Default | Reason |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ The order of actions of `adv extract` for every entry (design; the renaming of n
 2. On Windows replace the forbidden characters (`< > : " | ? *`) and the reserved names (`CON`, `NUL`, `COM1` and so on) and write the replacement into the report.
 3. Build the final path = the output folder + the entry path; make sure it is inside the output folder after normalisation.
 4. If the file exists: do not overwrite without `--overwrite`; on a case-insensitive system two paths that differ only by case are a collision, to the report.
-5. Write into a temporary file next to it and rename after the CRC32 check.
+5. Stream into an exclusively-created temporary sibling file; validate ZIP CRC and any inner zlib stream before publishing it by rename. Temporary names are unique per process/run and are never opened by truncating an existing path.
 6. Do not create symbolic links and do not follow them.
 
 ## 4. The Tauri app
