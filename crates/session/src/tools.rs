@@ -455,11 +455,12 @@ pub fn pack_from_manifest(
         }
         return Err(at(output, &e));
     }
-    writer.get_ref().sync_all().map_err(|e| {
-        let _ = std::fs::remove_file(&temp_path);
-        at(&temp_path, &e)
-    })?;
+    let sync_result = writer.get_ref().sync_all();
     drop(writer);
+    if let Err(e) = sync_result {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(at(&temp_path, &e));
+    }
     // hard_link is an atomic create-new publication: it never replaces an existing output.
     if let Err(e) = std::fs::hard_link(&temp_path, output) {
         let _ = std::fs::remove_file(&temp_path);
