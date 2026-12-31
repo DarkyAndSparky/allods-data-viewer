@@ -196,7 +196,11 @@ fn roughness(rgba: &[u8], w: usize, h: usize) -> Option<f64> {
             ny += 1;
         }
     }
-    (nx > 0 && ny > 0).then(|| sx as f64 / nx as f64 + sy as f64 / ny as f64)
+    if nx > 0 && ny > 0 {
+        Some(sx as f64 / nx as f64 + sy as f64 / ny as f64)
+    } else {
+        None
+    }
 }
 
 /// Picks among equally sized candidates by decoding a mid-sized mip level with each and keeping

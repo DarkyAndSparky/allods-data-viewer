@@ -14,13 +14,21 @@ pub const MAX_OFFICE_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 /// Content and metadata returned to the desktop shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfficePreview {
+    /// Canonical extension without a leading dot (for example, `doc` or `xlsx`).
     pub format: String,
+    /// Human-readable format name supplied by the parser.
     pub format_name: String,
+    /// Document title, when present in its metadata.
     pub title: Option<String>,
+    /// Document author, when present in its metadata.
     pub author: Option<String>,
+    /// Number of parsed pages, sheets, slides, or document sections.
     pub sections: usize,
+    /// Number of embedded resources detected in the source.
     pub resources: usize,
+    /// Bounded Markdown representation of the document content.
     pub markdown: String,
+    /// Bounded plain-text representation of the document content.
     pub text: String,
 }
 
