@@ -65,17 +65,18 @@ function paintWave(canvas: HTMLCanvasElement, peaks: Array<[number, number]>, pr
   const mid = height / 2;
   const playhead = Math.max(0, Math.min(width, progress * width));
   const style = getComputedStyle(canvas);
-  const played = style.getPropertyValue("--gold").trim() || "#d4a84f";
-  const unplayed = style.getPropertyValue("--muted").trim() || "#888";
+  // Keep the entire waveform visible; playback position is a thin cursor, not a solid fill.
+  const cursor = style.getPropertyValue("--gold").trim() || "#d4a84f";
+  const wave = style.getPropertyValue("--muted").trim() || "#888";
+  ctx.fillStyle = wave;
   peaks.forEach(([lo, hi], i) => {
     const x = (i / peaks.length) * width;
-    ctx.fillStyle = x < playhead ? played : unplayed;
     const top = mid - hi * mid;
     const bottom = mid - lo * mid;
     ctx.fillRect(x, top, Math.max(1, width / peaks.length), Math.max(1, bottom - top));
   });
-  ctx.fillStyle = played;
-  ctx.fillRect(playhead, 0, 2, height);
+  ctx.fillStyle = cursor;
+  ctx.fillRect(Math.max(0, Math.min(width - 2, playhead - 1)), 0, 2, height);
 }
 
 /** Plays an ordinary media file with the codecs available in the embedded WebView2/Chromium. */
@@ -137,7 +138,7 @@ export async function mediaPane(
       duration.textContent = clock(total);
       const progress = total > 0 ? Math.round((at / total) * 1000) / 10 : 0;
       seek.value = String(Math.round(progress * 10));
-      timeline.style.background = `linear-gradient(to right, var(--gold) 0%, var(--gold) ${progress}%, var(--control) ${progress}%, var(--control) 100%)`;
+      timeline.style.background = "var(--control)";
       play.textContent = player.paused ? "Play" : "Pause";
       if (canvas) paintWave(canvas, peaks, total > 0 ? at / total : 0);
     };

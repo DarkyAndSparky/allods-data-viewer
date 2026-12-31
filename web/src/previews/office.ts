@@ -2,6 +2,7 @@ import { toAppError } from "../api";
 import { h } from "../dom";
 import { tf } from "../i18n";
 import type { Ui } from "../ctx";
+import { nextZoom, wireCtrlWheelZoom } from "./panzoom";
 
 export type OfficeKind = "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "legacy";
 const TYPES: Record<string, OfficeKind> = { docx:"docx", xlsx:"xlsx", pptx:"pptx", odt:"odt", ods:"ods", odp:"odp", doc:"legacy", xls:"legacy", ppt:"legacy" };
@@ -286,6 +287,20 @@ export async function officePane(
   isCurrent: () => boolean = () => true,
 ): Promise<HTMLElement> {
   const root = el("div", "office-viewer"), toolbar = el("div", "toolbar office-toolbar"), status = el("span", "muted"), stage = el("div", "office-stage");
+  const zoomLayer = el("div", "office-zoom-layer");
+  let zoom = 100;
+  const zoomLabel = el("span", "muted", "100%");
+  const applyZoom = (value: number): void => {
+    zoom = Math.max(50, Math.min(300, value));
+    zoomLayer.style.zoom = String(zoom / 100);
+    zoomLabel.textContent = `${zoom}%`;
+  };
+  const zoomOut = button("−", () => applyZoom(nextZoom(zoom, 1)), "Zoom out");
+  const zoomIn = button("+", () => applyZoom(nextZoom(zoom, -1)), "Zoom in");
+  const zoomReset = button("100%", () => applyZoom(100), "Reset zoom");
+  toolbar.append(zoomOut, zoomIn, zoomReset, zoomLabel);
+  stage.append(zoomLayer);
+  wireCtrlWheelZoom(stage, () => zoomLayer, () => zoom, applyZoom);
   root.append(toolbar, status, stage);
   if (!ui.api) { status.textContent = ui.tr("officeUnavailable"); return root; }
   // DOC/DOCX/XLS/XLSX/PPT/PPTX are parsed in Rust. ODF keeps its current reader temporarily.
@@ -303,14 +318,14 @@ export async function officePane(
         ? markdownView(parsed.markdown, ui, isCurrent)
         : el("article", "office-document", parsed.text || ui.tr("officeNoContent"));
       content.setAttribute("aria-label", parsed.format_name + " content");
-      stage.replaceChildren(heading, meta, content);
+      zoomLayer.replaceChildren(heading, meta, content);
       status.textContent = parsed.format.toUpperCase() + (parsed.resources ? " · " + parsed.resources + " embedded resource(s)" : "");
       if (parsed.resources) {
-        stage.append(el("p", "muted", ui.tr("officeEmbedded")));
+        zoomLayer.append(el("p", "muted", ui.tr("officeEmbedded")));
       }
     } catch (error) {
       if (!isCurrent()) return root;
-      stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
+      zoomLayer.replaceChildren(el("p", "office-error", toAppError(error).detail));
       status.textContent = ui.tr("officeCouldNotOpen");
     }
     return root;
@@ -321,7 +336,7 @@ export async function officePane(
     const files = await unzip(bytes, isCurrent);
     if (!isCurrent()) return root;
     if (kind === "odt") {
-      stage.append(odf(files, kind));
+      zoomLayer.append(odf(files, kind));
       status.textContent = ui.tr("officeOdt");
     } else if (kind === "ods") {
       stage.append(odf(files, kind));
@@ -331,12 +346,13 @@ export async function officePane(
       if (!slides.length) throw new Error(ui.tr("officeNoSlides"));
       let active = 0;
       const render = (): void => {
-        stage.replaceChildren(slides[active]!);
+        zoomLayer.replaceChildren(slides[active]!);
         status.textContent = tf(ui.lang, "officeSlideStatus", { current: active + 1, total: slides.length });
         toolbar.replaceChildren(
           button("←", () => { active = Math.max(0, active - 1); render(); }, ui.tr("officePreviousSlide")),
           button("→", () => { active = Math.min(slides.length - 1, active + 1); render(); }, ui.tr("officeNextSlide")),
           button(ui.tr("officeFullscreen"), () => { void stage.requestFullscreen?.(); }),
+          zoomOut, zoomIn, zoomReset, zoomLabel,
         );
       };
       render();

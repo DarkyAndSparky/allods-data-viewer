@@ -4,6 +4,7 @@ import { h } from "../dom";
 import type { Ui } from "../ctx";
 import { toAppError } from "../api";
 import { tf } from "../i18n";
+import { wireCtrlWheelZoom } from "./panzoom";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -41,8 +42,9 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
   const zoomIn = h("button", { class: "btn", text: "+", attrs: { type: "button", "aria-label": ui.tr("pdfZoomIn") } }) as HTMLButtonElement;
   const pageInput = h("input", { class: "pdf-page-input", attrs: { type: "number", min: "1", step: "1", value: "1", "aria-label": ui.tr("pdfPageNumber") } }) as HTMLInputElement;
   const count = h("span", { class: "muted" });
+  const zoomLabel = h("span", { class: "muted", text: "100%" });
   const find = h("button", { class: "btn", text: ui.tr("pdfFind"), attrs: { type: "button" } }) as HTMLButtonElement;
-  toolbar.append(previous, next, pageInput, count, zoomOut, zoomIn, search, find, status);
+  toolbar.append(previous, next, pageInput, count, zoomOut, zoomIn, zoomLabel, search, find, status);
   root.append(toolbar, pages);
   if (!ui.api) { status.textContent = ui.tr("pdfUnavailable"); return root; }
   let pdf: Awaited<PdfTask["promise"]> | null = null;
@@ -71,6 +73,7 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
+      canvas.style.maxWidth = scale <= 1 ? "100%" : "none";
       canvas.setAttribute("aria-label", `PDF page ${page}`);
       const context = canvas.getContext("2d");
       if (!context) throw new Error(ui.tr("pdfCanvasUnavailable"));
@@ -84,6 +87,12 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
       if (token === renderToken && current === generation) status.textContent = toAppError(error).detail;
     }
   };
+  const setScale = async (percent: number): Promise<void> => {
+    scale = Math.max(0.5, Math.min(3, Math.round(percent) / 100));
+    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    await render();
+  };
+  wireCtrlWheelZoom(pages, () => pages.querySelector("canvas"), () => scale * 100, setScale);
   previous.addEventListener("click", () => { page--; void render(); });
   next.addEventListener("click", () => { page++; void render(); });
   pageInput.addEventListener("change", () => {
@@ -91,8 +100,8 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
     page = Number.isFinite(requested) ? Math.floor(requested) : 1;
     void render();
   });
-  zoomOut.addEventListener("click", () => { scale = Math.max(0.5, Math.round((scale - 0.1) * 10) / 10); void render(); });
-  zoomIn.addEventListener("click", () => { scale = Math.min(3, Math.round((scale + 0.1) * 10) / 10); void render(); });
+  zoomOut.addEventListener("click", () => { void setScale((scale - 0.1) * 100); });
+  zoomIn.addEventListener("click", () => { void setScale((scale + 0.1) * 100); });
   const runSearch = async (): Promise<void> => {
     if (!pdf) return;
     const request = ++searchToken;

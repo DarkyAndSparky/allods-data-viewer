@@ -5,6 +5,12 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## Patch on 0.1.161 (base 1b2ed12)
+
+- Audio waveform now remains visible across the full duration; playback position is shown as a thin cursor instead of a solid gold played-area fill.
+- PDF, Word, Excel and PowerPoint viewers support Ctrl + mouse-wheel zoom around the pointer. Office viewers also expose zoom controls and a reset-to-100% action.
+- Fixed PNG/JPG zoom: the image's base max-width constraint no longer prevents enlarging it beyond the viewport. The natural image width is used once it has loaded.
+
 ## Patch on 0.1.161 (base d922839)
 
 - Standalone audio preview now mounts its native playback element before optional waveform decoding. Audio playback remains available if Web Audio analysis fails; the waveform is drawn in the seek timeline and follows the existing `adv.dockWave` preference.
