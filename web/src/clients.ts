@@ -153,6 +153,7 @@ export function clientsPane(ui: Ui): HTMLElement {
     let searchSeq = 0;
     let previewSeq = 0;
     let rootSeq = 0;
+    let opening = false;
     const input = h("input", { class: "path", attrs: { type: "text", placeholder: ui.tr("paneBPath"), "aria-label": ui.tr("paneBPath"), spellcheck: "false" } }) as HTMLInputElement;
     const up = h("button", { class: "btn", text: ui.tr("paneBUp"), attrs: { type: "button" } }) as HTMLButtonElement;
     const title = h("span", { class: "clients-title", text: side === "a" ? ui.tr("clientsA") : ui.tr("clientsB") });
@@ -182,19 +183,26 @@ export function clientsPane(ui: Ui): HTMLElement {
       ));
     /** Fills the tile with its picture when it scrolls into view (pictures only). */
     const watch = (tile: HTMLElement, box: HTMLElement, full: string, dir: string, model: boolean): void => {
+      const root = st.root;
       (tile as HTMLElement & { load?: () => void }).load = () => {
         void queue
           .add(async () => {
-            if (st.dir !== dir || !api) return null;
-            if (!model) return ui.blobUrl(await api.image(full), "image/png");
+            if (st.dir !== dir || st.root !== root || !api) return null;
+            if (!model) {
+              const bytes = await api.image(full);
+              if (st.dir !== dir || st.root !== root) return null;
+              return ui.blobUrl(bytes, "image/png");
+            }
             ui.snapshot ??= new ModelSnapshot();
-            const blob = await ui.snapshot.render(await api.mesh(full));
-            if (!blob) return null;
+            const mesh = await api.mesh(full);
+            if (st.dir !== dir || st.root !== root) return null;
+            const blob = await ui.snapshot.render(mesh);
+            if (!blob || st.dir !== dir || st.root !== root) return null;
             const u = URL.createObjectURL(blob);
             ui.urls.push(u);
             return u;
           })
-          .then((url) => (url ? st.dir === dir && box.replaceChildren(h("img", { attrs: { src: url, alt: "", loading: "lazy" } })) : void (box.textContent = ui.tr("thumbNone"))))
+          .then((url) => (url ? st.dir === dir && st.root === root && box.replaceChildren(h("img", { attrs: { src: url, alt: "", loading: "lazy" } })) : void (box.textContent = ui.tr("thumbNone"))))
           .catch(() => (box.textContent = ui.tr("thumbNone")));
       };
       if (typeof IntersectionObserver === "undefined") (tile as HTMLElement & { load?: () => void }).load?.();
@@ -307,21 +315,36 @@ export function clientsPane(ui: Ui): HTMLElement {
 
     const openRoot = (): void => {
       const p = input.value.trim();
-      if (p === "" || !api) return;
+      if (p === "" || !api || opening) return;
+      opening = true;
+      input.disabled = true;
+      open.disabled = true;
       const request = ++rootSeq;
       navigationSeq++;
       searchSeq++;
       previewSeq++;
       markSeq++;
-      api.openPath(p).then((r) => {
-        if (request !== rootSeq) return;
-        Object.assign(st, { root: r, dir: "", chosen: "" });
-        rememberState();
-        peek.replaceChildren();
-        q.value = "";
-        stopSearch();
-        return showDir("");
-      }, fail);
+      void api.openPath(p)
+        .then((r) => {
+          if (request !== rootSeq) return;
+          Object.assign(st, { root: r, dir: "", chosen: "" });
+          reopen[side] = false;
+          rememberState();
+          peek.replaceChildren();
+          q.value = "";
+          stopSearch();
+          return showDir("");
+        })
+        .catch((error: unknown) => {
+          if (request === rootSeq) fail(error);
+        })
+        .finally(() => {
+          if (request === rootSeq) {
+            opening = false;
+            input.disabled = false;
+            open.disabled = false;
+          }
+        });
     };
     const open = h("button", { class: "btn", text: ui.tr("paneBOpen"), attrs: { type: "button" } });
     open.addEventListener("click", openRoot);
@@ -419,18 +442,44 @@ export function clientsPane(ui: Ui): HTMLElement {
     setView(views[side]);
     const parts: HTMLElement[] = [head, pathRow, bar2, bar3, body];
     if (st.root !== "" && api) {
-      // after a restart the client has to be opened again; if its folder is gone the column starts empty
-      const ready = reopen[side] ? api.openPath(st.root).then(() => undefined) : Promise.resolve();
+      // Restore the saved client before allowing another open; stale restores must not win a race.
+      const root = st.root;
+      const dir = st.dir;
+      const chosen = st.chosen;
+      const request = ++rootSeq;
+      const shouldReopen = reopen[side];
       reopen[side] = false;
-      ready
-        .then(() => showDir(st.dir))
-        .then(() => (st.chosen !== "" ? choose(st.chosen, false) : undefined))
-        .catch(() => showDir("").catch(() => {
-          Object.assign(st, { root: "", dir: "", chosen: "" });
-          input.value = "";
-          pathRow.hidden = false;
-          here.textContent = label();
-        }));
+      if (shouldReopen) {
+        opening = true;
+        input.disabled = true;
+        open.disabled = true;
+      }
+      const ready = shouldReopen ? api.openPath(root).then(() => undefined) : Promise.resolve();
+      void ready
+        .then(() => {
+          if (request !== rootSeq || st.root !== root) return;
+          return showDir(dir).then(() => {
+            if (request !== rootSeq || st.root !== root) return;
+            return chosen !== "" ? choose(chosen, false) : undefined;
+          });
+        })
+        .catch(() => {
+          if (request !== rootSeq) return;
+          return showDir("").catch(() => {
+            if (request !== rootSeq) return;
+            Object.assign(st, { root: "", dir: "", chosen: "" });
+            input.value = "";
+            pathRow.hidden = false;
+            here.textContent = label();
+          });
+        })
+        .finally(() => {
+          if (request === rootSeq && shouldReopen) {
+            opening = false;
+            input.disabled = false;
+            open.disabled = false;
+          }
+        });
     }
     return { el: h("section", { class: "clients-col" }, ...parts), goto, openDir: showDir, api: () => api, root: () => st.root };
   };
@@ -462,12 +511,14 @@ export function clientsPane(ui: Ui): HTMLElement {
   const cmp = h("button", { class: "btn", text: ui.tr("clientsCompare"), attrs: { type: "button" } });
   cmp.addEventListener("click", () => {
     const [pa, pb] = [where.a.chosen, where.b.chosen];
+    const [rootA, rootB] = [where.a.root, where.b.root];
     if (pa === "") return showNotice(ui.notice, ui.tr("paneBNoA"), ui.tr("close"));
     if (pb === "" || !apiB) return showNotice(ui.notice, ui.tr("paneBNoB"), ui.tr("close"));
     load(apiA, pa).then((side) => {
-      const m: Marked = { name: baseName(pa), source: where.a.root, side, path: pa, api: apiA };
+      if (where.a.root !== rootA || where.b.root !== rootB || where.a.chosen !== pa || where.b.chosen !== pb) return;
+      const m: Marked = { name: baseName(pa), source: rootA, side, path: pa, api: apiA };
       markForCompare(m);
-      return showCompare(ui, m, pb, { api: apiB, label: where.b.root, side: TAB_SIDES[1] });
+      return showCompare(ui, m, pb, { api: apiB, label: rootB, side: TAB_SIDES[1] });
     }, fail);
   });
   const tools = clientTools(ui, apiA, {
