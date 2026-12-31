@@ -5,6 +5,9 @@ on:
     branches:
       - work/media-viewers-patch
       - work/media-wave-streaming
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
