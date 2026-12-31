@@ -13,7 +13,6 @@ const AUDIO_MIME: Record<string, string> = {
   flac: "audio/flac",
   m4a: "audio/mp4",
   aac: "audio/aac",
-  mp4: "audio/mp4",
   wma: "audio/x-ms-wma",
 };
 
