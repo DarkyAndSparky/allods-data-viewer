@@ -64,14 +64,17 @@ function paintWave(canvas: HTMLCanvasElement, peaks: Array<[number, number]>, pr
   ctx.clearRect(0, 0, width, height);
   const mid = height / 2;
   const playhead = Math.max(0, Math.min(width, progress * width));
+  const style = getComputedStyle(canvas);
+  const played = style.getPropertyValue("--gold").trim() || "#d4a84f";
+  const unplayed = style.getPropertyValue("--muted").trim() || "#888";
   peaks.forEach(([lo, hi], i) => {
     const x = (i / peaks.length) * width;
-    ctx.fillStyle = x < playhead ? "var(--wave-played)" : "var(--wave-unplayed)";
+    ctx.fillStyle = x < playhead ? played : unplayed;
     const top = mid - hi * mid;
     const bottom = mid - lo * mid;
     ctx.fillRect(x, top, Math.max(1, width / peaks.length), Math.max(1, bottom - top));
   });
-  ctx.fillStyle = "var(--gold)";
+  ctx.fillStyle = played;
   ctx.fillRect(playhead, 0, 2, height);
 }
 
