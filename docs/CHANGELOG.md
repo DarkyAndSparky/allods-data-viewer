@@ -5,6 +5,15 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
+## Patch on 0.1.161 (base d922839)
+
+- Standalone audio preview now mounts its native playback element before optional waveform decoding. Audio playback remains available if Web Audio analysis fails; the waveform is drawn in the seek timeline and follows the existing `adv.dockWave` preference.
+- Standalone media read ceiling increased from 256 MiB to 512 MiB. This remains a bounded whole-file IPC transfer, not range/streaming playback.
+- CRC verification now lists entries skipped by the archive reader; archive-directory enumeration errors are no longer silently ignored.
+- Extract-all and pack refuse duplicate non-directory ZIP entry names rather than risking a manifest that aliases distinct records.
+- Pack output safety resolves the nearest existing path ancestor before checking the client `data/Packs` restriction.
+- The file information panel receives a larger top inset.
+
 ## 0.1.161
 
 - Archive access now uses per-archive locks and a 12-entry LRU cache: unrelated .pak files can be processed concurrently, and idle archive handles are evicted instead of accumulating for the whole session.

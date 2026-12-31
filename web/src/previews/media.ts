@@ -135,7 +135,9 @@ export async function mediaPane(
       const at = Number.isFinite(player.currentTime) ? player.currentTime : 0;
       current.textContent = clock(at);
       duration.textContent = clock(total);
-      seek.value = String(total > 0 ? Math.round((at / total) * 1000) : 0);
+      const progress = total > 0 ? Math.round((at / total) * 1000) / 10 : 0;
+      seek.value = String(Math.round(progress * 10));
+      timeline.style.background = `linear-gradient(to right, var(--gold) 0%, var(--gold) ${progress}%, var(--control) ${progress}%, var(--control) 100%)`;
       play.textContent = player.paused ? "Play" : "Pause";
       if (canvas) paintWave(canvas, peaks, total > 0 ? at / total : 0);
     };

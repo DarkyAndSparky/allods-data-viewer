@@ -853,6 +853,27 @@ mod tests {
     }
 
     #[test]
+    fn extract_all_refuses_duplicate_entry_names_without_creating_output() {
+        use zip::write::SimpleFileOptions;
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("duplicates.pak");
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zw.start_file("same.bin", opts).expect("first entry");
+        std::io::Write::write_all(&mut zw, b"first").expect("first payload");
+        zw.start_file("same.bin", opts).expect("duplicate entry");
+        std::io::Write::write_all(&mut zw, b"second").expect("second payload");
+        zw.finish().expect("finish");
+
+        let output = dir.path().join("unpacked");
+        let mut progress = |_: u32, _: u32, _: &str| {};
+        let error = extract_all_archive(&pak, &output, &mut progress, &Cancel::new())
+            .expect_err("duplicate names must be rejected before extraction");
+        assert!(error.contains("duplicate entry name"), "{error}");
+        assert!(!output.exists(), "no partial extraction should be created");
+    }
+
+    #[test]
     fn cancelled_extraction_removes_partial_output_and_counts_unwritten_entries() {
         let dir = tempfile::tempdir().expect("tmp");
         let pak = dir.path().join("t.pak");
