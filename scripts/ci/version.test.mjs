@@ -41,3 +41,7 @@ test('the README and the plan pages carry no project version', () => {
   assert.ok(NO_VERSION_DOCS.includes('README.md') && NO_VERSION_DOCS.includes('README.ru.md'));
   assert.deepEqual(docProblems(), []);
 });
+
+test('current release has a final changelog section', () => {
+  assert.deepEqual(releaseProblems(), []);
+});

@@ -31,8 +31,8 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 | `windows-sys` | 0.101.0 | 2026-11-30 | MIT OR Apache-2.0 | system calls of `adv proc` (read a process: tool-help snapshots, `VirtualQueryEx`, `ReadProcessMemory`), Windows targets only, in the crate `adv-proc` and nowhere else; features `Win32_Foundation`, `Win32_System_Diagnostics_Debug`, `Win32_System_Diagnostics_ToolHelp`, `Win32_System_Memory`, `Win32_System_Threading`, `Wdk_System_Threading`; approved by the owner 2026-12-28 (the older 0.61.2 is from 2025 and fails the rule) | **in the project** (0.1.153) |
 | `regex` | 1.13.2 | 2026-11-18 | MIT OR Apache-2.0 | regular expressions over bytes for HEX search (already in the lock file through Tauri) | **in the project** |
 | `undoc` | 0.40.0 | 2026-12-29 | MIT | Pure-Rust DOC/DOCX, XLS/XLSX and PPT/PPTX parsing, including legacy binary files and Windows code pages; Rust 1.88 MSRV; raster/FFI/refine features disabled | **in the project** (`adv-core::office`) |
-| `clap` | 4.6.10 | 2026-12-30 | MIT OR Apache-2.0 | argument parsing | **in the project** |
-| `serde` | 1.0.230 | 2026-12-30 | MIT OR Apache-2.0 | serialisation between desktop commands and the UI | **in the project** |
+| `clap` | 4.6.10 | 2026-11-24 | MIT OR Apache-2.0 | argument parsing | **in the project** |
+| `serde` | 1.0.230 | 2026-12-08 | MIT OR Apache-2.0 | serialisation between desktop commands and the UI | **in the project** |
 | `serde_json` | 1.0.157 | 2026-12-07 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
 | `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | parallel export | planned (not in the project: batch export is not written yet) |
 | `indicatif` | 0.18.6 | 2026-07-01 | MIT | console progress | planned |
