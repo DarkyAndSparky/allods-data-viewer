@@ -472,6 +472,8 @@ export function makeApi(invoke: Invoke) {
       invoke<HexDiffResult>("hex_diff", { path, otherPath, offset, limit, otherSide }),
     /** Raw standalone media bytes for the built-in WebView audio/video element. */
     media: (path: string) => invoke<ArrayBuffer>("get_media", { path }),
+    /** Resolves and authorizes one loose file for on-demand media streaming. */
+    mediaPath: (path: string) => invoke<string>("get_media_path", { path }),
     image: (path: string, textureIndex?: number) =>
       invoke<ArrayBuffer>("get_image", { path, textureIndex: textureIndex ?? null }),
     mesh: (path: string) => invoke<ArrayBuffer>("get_mesh", { path }),
