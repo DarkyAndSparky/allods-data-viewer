@@ -126,7 +126,7 @@ where
         let mut word = [0; 4];
         source.read_exact(&mut word)?;
         let directory_at = u64::from(u32::from_le_bytes(word));
-    
+
         let mut order: Vec<usize> = (0..dir.records.len()).collect();
         order.sort_by_key(|&i| dir.records[i].local_offset);
         let starts: Vec<u64> = order
@@ -195,7 +195,7 @@ where
             out.write_all(&packed)?;
             position += (h.len() + packed.len()) as u64;
         }
-    
+
         let mut central = Vec::new();
         for r in &dir.records {
             central.extend(b"PK\x01\x02");
