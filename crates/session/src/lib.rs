@@ -1061,7 +1061,10 @@ impl Session {
                 Ok(bytes)
             }
             Target::Pak { file, inner } => self.with_pak(&file, |open| {
-                let entry = open.pak.entries().iter()
+                let entry = open
+                    .pak
+                    .entries()
+                    .iter()
                     .find(|entry| entry.path.as_str() == inner)
                     .cloned()
                     .ok_or_else(|| SessionError::NotFound(vpath.to_string()))?;
@@ -1071,7 +1074,8 @@ impl Session {
                         entry.size
                     )));
                 }
-                open.pak.read_bounded(&entry, Layer::Decoded, cap)
+                open.pak
+                    .read_bounded(&entry, Layer::Decoded, cap)
                     .map(|(bytes, _)| bytes)
                     .map_err(|error| SessionError::Failed(format!("{vpath}: {error}")))
             }),
