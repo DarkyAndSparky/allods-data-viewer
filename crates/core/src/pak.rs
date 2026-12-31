@@ -389,7 +389,12 @@ impl<R: Read + Seek> PakArchive<R> {
                         && out.len() as u64 <= infl_cap
                         && crc32_slice(&out) == entry.crc32
                     {
-                        check_inner_ratio(out.len() as u64, raw.len() as u64, &self.limits, &entry.path)?;
+                        check_inner_ratio(
+                            out.len() as u64,
+                            raw.len() as u64,
+                            &self.limits,
+                            &entry.path,
+                        )?;
                         // The stored bytes are what the archive holds; hand them back for a
                         // raw read and the inflated content for a decoded one.
                         return if layer == Layer::Raw {
@@ -639,11 +644,19 @@ mod tests {
         assert_eq!(plain, b"plain payload");
 
         let mut raw = Vec::new();
-        assert_eq!(pak.read_to(&entries[1], Layer::Raw, &mut raw).expect("wrapped raw"), Layer::Raw);
+        assert_eq!(
+            pak.read_to(&entries[1], Layer::Raw, &mut raw)
+                .expect("wrapped raw"),
+            Layer::Raw
+        );
         assert_eq!(raw, wrapped);
 
         let mut decoded = Vec::new();
-        assert_eq!(pak.read_to(&entries[1], Layer::Decoded, &mut decoded).expect("decoded"), Layer::Decoded);
+        assert_eq!(
+            pak.read_to(&entries[1], Layer::Decoded, &mut decoded)
+                .expect("decoded"),
+            Layer::Decoded
+        );
         assert_eq!(decoded, expanded);
     }
 
@@ -787,7 +800,11 @@ mod tests {
         assert_eq!(pak.read_to(&e, Layer::Raw, &mut streamed_raw).expect("stream raw"), Layer::Raw);
         assert_eq!(streamed_raw, wrapped);
         let mut streamed_decoded = Vec::new();
-        assert_eq!(pak.read_to(&e, Layer::Decoded, &mut streamed_decoded).expect("stream decoded"), Layer::Decoded);
+        assert_eq!(
+            pak.read_to(&e, Layer::Decoded, &mut streamed_decoded)
+                .expect("stream decoded"),
+            Layer::Decoded
+        );
         assert_eq!(streamed_decoded, inner);
         // A genuinely wrong CRC is still an error.
         bytes[cd + 16..cd + 20].copy_from_slice(&0xdead_beef_u32.to_le_bytes());
