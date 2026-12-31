@@ -7,6 +7,18 @@ export type ChannelMode = (typeof CHANNEL_MODES)[number];
 export const BACKGROUNDS = ["checker", "dark", "light"] as const;
 export type Background = (typeof BACKGROUNDS)[number];
 
+/** MIME of get_image bytes. Raster files can be passed through in their original format. */
+export function imageMime(format: string): string {
+  switch (format.toUpperCase()) {
+    case "JPG":
+    case "JPEG": return "image/jpeg";
+    case "GIF": return "image/gif";
+    case "BMP": return "image/bmp";
+    case "PNG": return "image/png";
+    default: return "image/png"; // Game textures and decoded formats are encoded as PNG.
+  }
+}
+
 /** Rewrites RGBA pixels in place for one view mode (the picture itself is never changed). */
 export function applyChannel(px: Uint8ClampedArray, mode: ChannelMode): void {
   for (let i = 0; i + 3 < px.length; i += 4) {
@@ -44,33 +56,39 @@ export function drawGrid(px: Uint8ClampedArray, width: number, height: number, c
   }
 }
 
-async function render(png: ArrayBuffer, mode: ChannelMode, grid: [number, number] | null = null): Promise<Blob | null> {
+async function render(bytes: ArrayBuffer, mime: string, mode: ChannelMode, grid: [number, number] | null = null): Promise<Blob | null> {
   if (typeof createImageBitmap !== "function") return null;
-  const bmp = await createImageBitmap(new Blob([png], { type: "image/png" }));
-  const canvas = document.createElement("canvas");
-  canvas.width = bmp.width;
-  canvas.height = bmp.height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.drawImage(bmp, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  applyChannel(data.data, mode);
-  if (grid) drawGrid(data.data, canvas.width, canvas.height, grid[0], grid[1]);
-  ctx.putImageData(data, 0, 0);
-  return new Promise((done) => canvas.toBlob(done, "image/png"));
+  const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = bmp.width;
+    canvas.height = bmp.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bmp, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    applyChannel(data.data, mode);
+    if (grid) drawGrid(data.data, canvas.width, canvas.height, grid[0], grid[1]);
+    ctx.putImageData(data, 0, 0);
+    return await new Promise((done) => canvas.toBlob(done, "image/png"));
+  } finally {
+    bmp.close();
+  }
 }
 
 /** Two selects for a picture pane: the channel to show and the background behind it. */
-export function textureTools(ui: Ui, png: ArrayBuffer, img: HTMLImageElement, wrap: HTMLElement): HTMLElement[] {
+export function textureTools(ui: Ui, bytes: ArrayBuffer, mime: string, img: HTMLImageElement, wrap: HTMLElement): HTMLElement[] {
   const names: Record<ChannelMode, "chAll" | "chRgb" | "chR" | "chG" | "chB" | "chA"> = {
     rgba: "chAll", rgb: "chRgb", r: "chR", g: "chG", b: "chB", a: "chA",
   };
   const bgNames = { checker: "bgChecker", dark: "bgDark", light: "bgLight" } as const;
   const channel = h("select", { attrs: { "aria-label": ui.tr("channelLabel"), title: ui.tr("channelLabel") } });
   for (const m of CHANNEL_MODES) channel.append(h("option", { text: ui.tr(names[m]), attrs: { value: m } }));
+  channel.value = "rgba";
   const original = img.src;
-  const cols = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "×", "aria-label": ui.tr("gridCols"), title: ui.tr("gridCols") } });
-  const rows = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "↕", "aria-label": ui.tr("gridRows"), title: ui.tr("gridRows") } });
+  let request = 0;
+  const cols = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "4", "aria-label": ui.tr("gridCols"), title: ui.tr("gridCols") } });
+  const rows = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "4", "aria-label": ui.tr("gridRows"), title: ui.tr("gridRows") } });
   const cells = (): [number, number] | null => {
     const c = Math.trunc(Number(cols.value));
     const r = Math.trunc(Number(rows.value));
@@ -79,13 +97,14 @@ export function textureTools(ui: Ui, png: ArrayBuffer, img: HTMLImageElement, wr
   const refresh = (): void => {
     const mode = channel.value as ChannelMode;
     const grid = cells();
+    const current = ++request;
     if (mode === "rgba" && !grid) {
       img.src = original;
       return;
     }
-    void render(png, mode, grid)
+    void render(bytes, mime, mode, grid)
       .then(async (b) => {
-        if (b) img.src = ui.blobUrl(await b.arrayBuffer(), "image/png");
+        if (b && current === request) img.src = ui.blobUrl(await b.arrayBuffer(), "image/png");
       })
       .catch(() => undefined);
   };
@@ -94,10 +113,20 @@ export function textureTools(ui: Ui, png: ArrayBuffer, img: HTMLImageElement, wr
   rows.addEventListener("change", refresh);
   const bg = h("select", { attrs: { "aria-label": ui.tr("backgroundLabel"), title: ui.tr("backgroundLabel") } });
   for (const b of BACKGROUNDS) bg.append(h("option", { text: ui.tr(bgNames[b]), attrs: { value: b } }));
+  bg.value = "checker";
   const paint = (): void => {
     for (const b of BACKGROUNDS) wrap.classList.toggle(`bg-${b}`, bg.value === b);
   };
   bg.addEventListener("change", paint);
   paint();
-  return [channel, bg, cols, rows];
+  const channelControl = h("label", { class: "image-tool" },
+    h("span", { class: "image-tool-label", text: ui.tr("channelLabel") }), channel);
+  const backgroundControl = h("label", { class: "image-tool" },
+    h("span", { class: "image-tool-label", text: ui.tr("backgroundLabel") }), bg);
+  const gridControl = h("div", { class: "image-tool image-grid-tool" },
+    h("span", { class: "image-tool-label", text: ui.tr("gridLabel") }),
+    h("label", {}, h("span", { class: "sr-only", text: ui.tr("gridCols") }), cols),
+    h("span", { class: "muted" }, "×"),
+    h("label", {}, h("span", { class: "sr-only", text: ui.tr("gridRows") }), rows));
+  return [channelControl, backgroundControl, gridControl];
 }

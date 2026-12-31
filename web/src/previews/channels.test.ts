@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { applyChannel, drawGrid } from "./channels";
+import type { Ui } from "../ctx";
+import { applyChannel, drawGrid, imageMime, textureTools } from "./channels";
 
 describe("applyChannel", () => {
   const px = () => new Uint8ClampedArray([10, 20, 30, 40, 1, 2, 3, 4]);
@@ -32,5 +34,55 @@ describe("drawGrid", () => {
     expect(at(2, 1)).toEqual([255, 64, 64, 255]);
     expect(at(1, 1)).toEqual([0, 0, 0, 0]);
     expect(at(3, 3)).toEqual([255, 64, 64, 255]);
+  });
+});
+
+
+describe("imageMime", () => {
+  it("uses the source MIME for pass-through raster formats", () => {
+    expect(imageMime("JPEG")).toBe("image/jpeg");
+    expect(imageMime("JPG")).toBe("image/jpeg");
+    expect(imageMime("GIF")).toBe("image/gif");
+    expect(imageMime("BMP")).toBe("image/bmp");
+  });
+  it("keeps generated and game texture images as PNG", () => {
+    expect(imageMime("PNG")).toBe("image/png");
+    expect(imageMime("DXT5")).toBe("image/png");
+    expect(imageMime("RGB565")).toBe("image/png");
+  });
+});
+
+
+describe("textureTools UI", () => {
+  it("renders labelled channel, background and atlas controls with safe defaults", () => {
+    const labels: Record<string, string> = {
+      channelLabel: "Канал", backgroundLabel: "Фон", gridLabel: "Сетка атласа",
+      gridCols: "Столбцы", gridRows: "Строки",
+      chAll: "Все каналы", chRgb: "Только цвет", chR: "Красный",
+      chG: "Зелёный", chB: "Синий", chA: "Альфа",
+      bgChecker: "Шахматка", bgDark: "Тёмный", bgLight: "Светлый",
+    };
+    const ui = { tr: (key: string) => labels[key] ?? key, blobUrl: () => "blob:rendered" } as unknown as Ui;
+    const img = document.createElement("img");
+    img.src = "data:image/png;base64,";
+    const wrap = document.createElement("div");
+    const controls = textureTools(ui, new ArrayBuffer(0), "image/png", img, wrap);
+    const host = document.createElement("div");
+    host.append(...controls);
+
+    expect(host.textContent).toContain("Канал");
+    expect(host.textContent).toContain("Фон");
+    expect(host.textContent).toContain("Сетка атласа");
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="Канал"]')?.value).toBe("rgba");
+    const background = host.querySelector<HTMLSelectElement>('[aria-label="Фон"]');
+    expect(background?.value).toBe("checker");
+    expect(wrap.classList.contains("bg-checker")).toBe(true);
+
+    if (background) {
+      background.value = "dark";
+      background.dispatchEvent(new Event("change"));
+    }
+    expect(wrap.classList.contains("bg-dark")).toBe(true);
+    expect(wrap.classList.contains("bg-checker")).toBe(false);
   });
 });

@@ -10,6 +10,9 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 - Audio waveform now remains visible across the full duration; playback position is shown as a thin cursor instead of a solid gold played-area fill.
 - PDF, Word, Excel and PowerPoint viewers support Ctrl + mouse-wheel zoom around the pointer. Office viewers also expose zoom controls and a reset-to-100% action.
 - Fixed PNG/JPG zoom: the image's base max-width constraint no longer prevents enlarging it beyond the viewport. The natural image width is used once it has loaded.
+- Image channel processing now uses the source MIME for pass-through JPEG/GIF/BMP images; generated game textures and decoded formats remain PNG. Added regression tests for MIME selection.
+- Image viewer controls now show explicit channel/background labels and atlas-grid dimensions; checkerboard and dark backgrounds apply to the picture viewport itself.
+- Guessed game textures always expose the Auto size/format reset, even when only one candidate is available.
 
 - Standalone audio preview now mounts its native playback element before optional waveform decoding. Audio playback remains available if Web Audio analysis fails; the waveform is drawn in the seek timeline and follows the existing `adv.dockWave` preference.
 - Standalone media read ceiling increased from 256 MiB to 512 MiB. This remains a bounded whole-file IPC transfer, not range/streaming playback.
