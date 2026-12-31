@@ -3,7 +3,7 @@
 use crate::error::{Error, Result};
 use crate::pak::{Entry, Layer, PakArchive};
 use std::fs;
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
 /// Options for [`extract_entry`].
