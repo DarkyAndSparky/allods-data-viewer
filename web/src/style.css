@@ -1743,3 +1743,18 @@ audio.native-media-player { width: min(100%, 720px); }
 .pdf-page-input { width: 4.5rem; padding: .3rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; }
 .pdf-pages { display: grid; justify-items: center; gap: 1rem; padding: .5rem; overflow: auto; }
 .pdf-pages canvas { display: block; max-width: 100%; height: auto; background: white; box-shadow: 0 2px 12px #0008; }
+
+/* Small-window layout for the new document and comparison tools. */
+.office-code{max-width:100%;overflow:auto;padding:.75rem;background:var(--panel);border:1px solid var(--border);border-radius:5px;white-space:pre}
+.office-list{padding-inline-start:1.5rem}.office-document h1,.office-document h2,.office-document h3,.office-document h4{line-height:1.25;overflow-wrap:anywhere}
+@media(max-width:760px){
+  .clients-cols{grid-template-columns:minmax(0,1fr)}
+  .clients-col{min-width:0}
+  .pdf-toolbar{display:flex;flex-wrap:wrap;align-items:center}
+  .pdf-toolbar .search{flex:1 1 12rem;width:auto;min-width:8rem}
+  .office-toolbar{display:flex;flex-wrap:wrap}
+  .office-stage{padding:.5rem}
+  .office-document{padding:1rem}
+  .tool-row{flex-wrap:wrap}
+  .tool-row .path{min-width:min(100%,12rem)}
+}

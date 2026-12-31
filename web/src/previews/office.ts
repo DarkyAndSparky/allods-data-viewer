@@ -1,5 +1,6 @@
 import { toAppError } from "../api";
 import { h } from "../dom";
+import { tf } from "../i18n";
 import type { Ui } from "../ctx";
 
 export type OfficeKind = "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "legacy";
@@ -159,13 +160,113 @@ function odf(files: Map<string, Uint8Array>, kind: OfficeKind): HTMLElement {
   }
   return out;
 }
-function button(label: string, click: () => void): HTMLButtonElement {
-  const b = el("button", "btn", label) as HTMLButtonElement; b.type = "button"; b.addEventListener("click", click); return b;
+function button(label: string, click: () => void, title?: string): HTMLButtonElement {
+  const b = el("button", "btn", label) as HTMLButtonElement;
+  b.type = "button";
+  if (title) b.setAttribute("aria-label", title);
+  b.addEventListener("click", click);
+  return b;
+}
+
+/** Render the parser's Markdown as safe DOM nodes; source text is never assigned to innerHTML. */
+function markdownView(source: string): HTMLElement {
+  const root = el("article", "office-document");
+  const lines = source.replace(/\\r/g, "").split("\\n");
+  const inline = (target: HTMLElement, value: string): void => {
+    const pattern = /(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|`[^`]+`)/g;
+    let offset = 0;
+    for (const match of value.matchAll(pattern)) {
+      const token = match[0];
+      const index = match.index ?? 0;
+      target.append(document.createTextNode(value.slice(offset, index)));
+      const content = token.slice(token.startsWith("**") ? 2 : 1, token.startsWith("**") ? -2 : -1);
+      const node = token.startsWith("**") ? el("strong") : token.startsWith("*") ? el("em") : el("code");
+      node.textContent = content;
+      target.append(node);
+      offset = index + token.length;
+    }
+    target.append(document.createTextNode(value.slice(offset)));
+  };
+  const cells = (line: string): string[] => line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map((part) => part.trim());
+  const isTableRule = (line: string): boolean => /^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$/.test(line);
+  let i = 0;
+  let list: HTMLElement | null = null;
+  let listKind = "";
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    if (!line.trim()) { list = null; listKind = ""; i++; continue; }
+    if (line.startsWith("```")) {
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !(lines[i] ?? "").startsWith("```")) code.push(lines[i++] ?? "");
+      if (i < lines.length) i++;
+      const pre = el("pre", "office-code");
+      const content = el("code");
+      content.textContent = code.join("\\n");
+      pre.append(content);
+      root.append(pre);
+      list = null;
+      continue;
+    }
+    if (line.includes("|") && isTableRule(lines[i + 1] ?? "")) {
+      const table = el("table", "office-table");
+      const header = el("tr");
+      for (const value of cells(line)) { const th = el("th"); inline(th, value); header.append(th); }
+      const head = el("thead"); head.append(header); table.append(head);
+      i += 2;
+      const body = el("tbody");
+      while (i < lines.length && (lines[i] ?? "").includes("|")) {
+        const row = el("tr");
+        for (const value of cells(lines[i] ?? "")) { const td = el("td"); inline(td, value); row.append(td); }
+        body.append(row);
+        i++;
+      }
+      table.append(body);
+      root.append(table);
+      list = null;
+      continue;
+    }
+    const heading = /^(#{1,6})\\s+(.+)$/.exec(line);
+    if (heading) {
+      const node = el("h" + heading[1]!.length, "office-heading");
+      inline(node, heading[2] ?? "");
+      root.append(node);
+      list = null;
+      i++;
+      continue;
+    }
+    const item = /^\\s*(?:[-*+]\\s+|(\\d+)\\.\\s+)(.+)$/.exec(line);
+    if (item) {
+      const kind = item[1] ? "ol" : "ul";
+      if (!list || listKind !== kind) {
+        list = el(kind, "office-list");
+        root.append(list);
+        listKind = kind;
+      }
+      const li = el("li");
+      inline(li, item[2] ?? "");
+      list.append(li);
+      i++;
+      continue;
+    }
+    list = null;
+    listKind = "";
+    const paragraph = [line.trim()];
+    i++;
+    while (i < lines.length && (lines[i] ?? "").trim() && !/^(#{1,6})\\s|^\\s*(?:[-*+]\\s+|\\d+\\.\\s+)|```/.test(lines[i] ?? "") && !((lines[i] ?? "").includes("|") && isTableRule(lines[i + 1] ?? ""))) {
+      paragraph.push((lines[i] ?? "").trim());
+      i++;
+    }
+    const p = el("p");
+    inline(p, paragraph.join(" "));
+    root.append(p);
+  }
+  return root;
 }
 export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promise<HTMLElement> {
   const root = el("div", "office-viewer"), toolbar = el("div", "toolbar office-toolbar"), status = el("span", "muted"), stage = el("div", "office-stage");
   root.append(toolbar, status, stage);
-  if (!ui.api) { status.textContent = "Desktop file service is unavailable."; return root; }
+  if (!ui.api) { status.textContent = ui.tr("officeUnavailable"); return root; }
   // DOC/DOCX/XLS/XLSX/PPT/PPTX are parsed in Rust. ODF keeps its current reader temporarily.
   if (kind !== "odt" && kind !== "ods" && kind !== "odp") {
     try {
@@ -176,16 +277,18 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
         parsed.author ? " · " + parsed.author : "",
         " · " + parsed.sections + " section(s)",
       ].join(""));
-      const content = el("pre", "office-markdown", parsed.markdown || parsed.text || "No readable content was found.");
+      const content = parsed.markdown
+        ? markdownView(parsed.markdown)
+        : el("article", "office-document", parsed.text || ui.tr("officeNoContent"));
       content.setAttribute("aria-label", parsed.format_name + " content");
       stage.replaceChildren(heading, meta, content);
       status.textContent = parsed.format.toUpperCase() + (parsed.resources ? " · " + parsed.resources + " embedded resource(s)" : "");
       if (parsed.resources) {
-        stage.append(el("p", "muted", "Embedded resources were detected; inline rendering is a follow-up."));
+        stage.append(el("p", "muted", ui.tr("officeEmbedded")));
       }
     } catch (error) {
       stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
-      status.textContent = "Could not open this Office document.";
+      status.textContent = ui.tr("officeCouldNotOpen");
     }
     return root;
   }
@@ -194,28 +297,28 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
     const files = await unzip(bytes);
     if (kind === "odt") {
       stage.append(odf(files, kind));
-      status.textContent = "ODT document";
+      status.textContent = ui.tr("officeOdt");
     } else if (kind === "ods") {
       stage.append(odf(files, kind));
-      status.textContent = "ODS workbook";
+      status.textContent = ui.tr("officeOds");
     } else {
       const slides = Array.from(odf(files, kind).children);
-      if (!slides.length) throw new Error("No presentation slides were found.");
+      if (!slides.length) throw new Error(ui.tr("officeNoSlides"));
       let active = 0;
       const render = (): void => {
         stage.replaceChildren(slides[active]!);
-        status.textContent = "Slide " + (active + 1) + " / " + slides.length;
+        status.textContent = tf(ui.lang, "officeSlideStatus", { current: active + 1, total: slides.length });
         toolbar.replaceChildren(
-          button("←", () => { active = Math.max(0, active - 1); render(); }),
-          button("→", () => { active = Math.min(slides.length - 1, active + 1); render(); }),
-          button("Fullscreen", () => { void stage.requestFullscreen?.(); }),
+          button("←", () => { active = Math.max(0, active - 1); render(); }, ui.tr("officePreviousSlide")),
+          button("→", () => { active = Math.min(slides.length - 1, active + 1); render(); }, ui.tr("officeNextSlide")),
+          button(ui.tr("officeFullscreen"), () => { void stage.requestFullscreen?.(); }),
         );
       };
       render();
     }
   } catch (error) {
     stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
-    status.textContent = "Could not open this office document.";
+    status.textContent = ui.tr("officeCouldNotOpen");
   }
   return root;
 }

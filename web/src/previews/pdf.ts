@@ -3,11 +3,13 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { h } from "../dom";
 import type { Ui } from "../ctx";
 import { toAppError } from "../api";
+import { tf } from "../i18n";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 type PdfTask = ReturnType<typeof pdfjs.getDocument>;
 let activeTask: PdfTask | null = null;
+let activeRender: { cancel: () => void } | null = null;
 let generation = 0;
 
 export function pdfType(path: string): boolean {
@@ -17,6 +19,8 @@ export function pdfType(path: string): boolean {
 /** Cancel PDF.js workers/render tasks when the user selects another file. */
 export function disposePdfViewer(): void {
   generation++;
+  activeRender?.cancel();
+  activeRender = null;
   const task = activeTask;
   activeTask = null;
   if (task) void task.destroy();
@@ -27,26 +31,29 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
   const current = generation;
   const root = h("section", { class: "pdf-viewer" });
   const toolbar = h("div", { class: "toolbar pdf-toolbar" });
-  const status = h("span", { class: "muted", text: "Loading PDF…" });
+  const status = h("span", { class: "muted", text: ui.tr("pdfLoading") });
   const pages = h("div", { class: "pdf-pages" });
-  const search = h("input", { class: "search", attrs: { type: "search", placeholder: "Find text in document", "aria-label": "Find text in document" } }) as HTMLInputElement;
-  const previous = h("button", { class: "btn", text: "Previous", attrs: { type: "button" } }) as HTMLButtonElement;
-  const next = h("button", { class: "btn", text: "Next", attrs: { type: "button" } }) as HTMLButtonElement;
-  const zoomOut = h("button", { class: "btn", text: "−", attrs: { type: "button", "aria-label": "Zoom out" } }) as HTMLButtonElement;
-  const zoomIn = h("button", { class: "btn", text: "+", attrs: { type: "button", "aria-label": "Zoom in" } }) as HTMLButtonElement;
-  const pageInput = h("input", { class: "pdf-page-input", attrs: { type: "number", min: "1", value: "1", "aria-label": "Page number" } }) as HTMLInputElement;
+  const search = h("input", { class: "search", attrs: { type: "search", placeholder: ui.tr("pdfSearchPlaceholder"), "aria-label": ui.tr("pdfSearchPlaceholder") } }) as HTMLInputElement;
+  const previous = h("button", { class: "btn", text: ui.tr("pdfPrevious"), attrs: { type: "button" } }) as HTMLButtonElement;
+  const next = h("button", { class: "btn", text: ui.tr("pdfNext"), attrs: { type: "button" } }) as HTMLButtonElement;
+  const zoomOut = h("button", { class: "btn", text: "−", attrs: { type: "button", "aria-label": ui.tr("pdfZoomOut") } }) as HTMLButtonElement;
+  const zoomIn = h("button", { class: "btn", text: "+", attrs: { type: "button", "aria-label": ui.tr("pdfZoomIn") } }) as HTMLButtonElement;
+  const pageInput = h("input", { class: "pdf-page-input", attrs: { type: "number", min: "1", step: "1", value: "1", "aria-label": ui.tr("pdfPageNumber") } }) as HTMLInputElement;
   const count = h("span", { class: "muted" });
-  const find = h("button", { class: "btn", text: "Find", attrs: { type: "button" } }) as HTMLButtonElement;
+  const find = h("button", { class: "btn", text: ui.tr("pdfFind"), attrs: { type: "button" } }) as HTMLButtonElement;
   toolbar.append(previous, next, pageInput, count, zoomOut, zoomIn, search, find, status);
   root.append(toolbar, pages);
-  if (!ui.api) { status.textContent = "Desktop file service is unavailable."; return root; }
+  if (!ui.api) { status.textContent = ui.tr("pdfUnavailable"); return root; }
   let pdf: Awaited<PdfTask["promise"]> | null = null;
   let page = 1;
   let scale = 1;
   let renderToken = 0;
   let textCache: string[] | null = null;
+  let searchToken = 0;
   const render = async (): Promise<void> => {
     if (!pdf || current !== generation) return;
+    activeRender?.cancel();
+    activeRender = null;
     const token = ++renderToken;
     page = Math.max(1, Math.min(pdf.numPages, page));
     pageInput.value = String(page);
@@ -63,43 +70,69 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
       canvas.height = Math.ceil(viewport.height);
       canvas.setAttribute("aria-label", `PDF page ${page}`);
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("Canvas 2D context is unavailable.");
+      if (!context) throw new Error(ui.tr("pdfCanvasUnavailable"));
       pages.append(canvas);
-      await item.render({ canvas, canvasContext: context, viewport }).promise;
-      if (token === renderToken && current === generation) status.textContent = `Page ${page} of ${pdf.numPages}`;
+      const task = item.render({ canvas, canvasContext: context, viewport });
+      activeRender = task;
+      await task.promise;
+      if (activeRender === task) activeRender = null;
+      if (token === renderToken && current === generation) status.textContent = tf(ui.lang, "pdfPageStatus", { page, total: pdf.numPages });
     } catch (error) {
       if (token === renderToken && current === generation) status.textContent = toAppError(error).detail;
     }
   };
   previous.addEventListener("click", () => { page--; void render(); });
   next.addEventListener("click", () => { page++; void render(); });
-  pageInput.addEventListener("change", () => { page = Number(pageInput.value) || 1; void render(); });
-  zoomOut.addEventListener("click", () => { scale = Math.max(0.5, scale - 0.1); void render(); });
-  zoomIn.addEventListener("click", () => { scale = Math.min(3, scale + 0.1); void render(); });
+  pageInput.addEventListener("change", () => {
+    const requested = Number(pageInput.value);
+    page = Number.isFinite(requested) ? Math.floor(requested) : 1;
+    void render();
+  });
+  zoomOut.addEventListener("click", () => { scale = Math.max(0.5, Math.round((scale - 0.1) * 10) / 10); void render(); });
+  zoomIn.addEventListener("click", () => { scale = Math.min(3, Math.round((scale + 0.1) * 10) / 10); void render(); });
   const runSearch = async (): Promise<void> => {
     if (!pdf) return;
+    const request = ++searchToken;
     const needle = search.value.trim().toLocaleLowerCase();
-    if (!needle) { status.textContent = `Page ${page} of ${pdf.numPages}`; return; }
-    status.textContent = "Searching…";
+    if (!needle) {
+      status.textContent = tf(ui.lang, "pdfPageStatus", { page, total: pdf.numPages });
+      return;
+    }
+    status.textContent = ui.tr("pdfSearching");
     try {
       if (!textCache) {
-        textCache = [];
+        const cache: string[] = [];
+        let characters = 0;
         for (let i = 1; i <= pdf.numPages; i++) {
-          if (current !== generation) return;
+          if (current !== generation || request !== searchToken) return;
           const p = await pdf.getPage(i);
           const content = await p.getTextContent();
-          textCache.push(content.items.map((x) => "str" in x ? x.str : "").join(" "));
+          const text = content.items.map((x) => "str" in x ? x.str : "").join(" ");
+          characters += text.length;
+          if (characters > 16 * 1024 * 1024) {
+            status.textContent = ui.tr("pdfSearchTooLarge");
+            return;
+          }
+          cache.push(text);
         }
+        if (current !== generation || request !== searchToken) return;
+        textCache = cache;
       }
       const start = page;
       for (let offset = 0; offset < pdf.numPages; offset++) {
+        if (current !== generation || request !== searchToken) return;
         const candidate = ((start - 1 + offset) % pdf.numPages) + 1;
         if ((textCache[candidate - 1] ?? "").toLocaleLowerCase().includes(needle)) {
-          page = candidate; await render(); status.textContent = `Found on page ${candidate}`; return;
+          page = candidate;
+          await render();
+          if (current === generation && request === searchToken) status.textContent = tf(ui.lang, "pdfFound", { page: candidate });
+          return;
         }
       }
-      status.textContent = "No matching text found.";
-    } catch (error) { status.textContent = toAppError(error).detail; }
+      if (current === generation && request === searchToken) status.textContent = ui.tr("pdfNoMatch");
+    } catch (error) {
+      if (current === generation && request === searchToken) status.textContent = toAppError(error).detail;
+    }
   };
   find.addEventListener("click", () => void runSearch());
   search.addEventListener("keydown", (event) => { if (event.key === "Enter") void runSearch(); });
@@ -115,7 +148,7 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
   } catch (error) {
     if (current === generation) {
       pages.replaceChildren(h("p", { class: "office-error", text: toAppError(error).detail }));
-      status.textContent = "Could not open this PDF.";
+      status.textContent = ui.tr("pdfCouldNotOpen");
     }
   }
   return root;
