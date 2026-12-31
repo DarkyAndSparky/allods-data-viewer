@@ -94,7 +94,17 @@ pub fn extract_entry<R: Read + Seek>(
         .ok_or_else(|| Error::format("could not allocate a unique extraction temporary file"))??;
     let write_result = pak.read_to(entry, options.layer, &mut file).and_then(|_| file.sync_all().map_err(Into::into));
     drop(file);
-    if let Err(e) = write_result.and_then(|()| fs::rename(&tmp, &target)) {
+    let publish_result = write_result.and_then(|()| {
+        if options.overwrite {
+            fs::rename(&tmp, &target)
+        } else {
+            fs::hard_link(&tmp, &target).and_then(|()| {
+                let _ = fs::remove_file(&tmp);
+                Ok(())
+            })
+        }
+    });
+    if let Err(e) = publish_result {
         let _ = fs::remove_file(&tmp);
         return Err(e.into());
     }
