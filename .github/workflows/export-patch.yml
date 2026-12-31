@@ -1,0 +1,72 @@
+name: Export patch
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Base branch or commit to generate the patch against"
+        required: true
+        default: "main"
+      head_ref:
+        description: "Source branch containing the changes"
+        required: true
+        default: "work/office-viewers"
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    name: Build and verify patch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
+          fetch-depth: 0
+
+      - name: Select base and head commits
+        id: refs
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            echo "base=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_OUTPUT"
+            echo "head=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            git fetch origin "${{ inputs.base_ref }}" "${{ inputs.head_ref }}"
+            echo "base=$(git rev-parse FETCH_HEAD~1 2>/dev/null || git rev-parse origin/${{ inputs.base_ref }})" >> "$GITHUB_OUTPUT"
+            echo "head=$(git rev-parse origin/${{ inputs.head_ref }})" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create binary-safe patch
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base }}
+          HEAD_SHA: ${{ steps.refs.outputs.head }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git diff --binary --full-index "$BASE_SHA" "$HEAD_SHA" > dist/allods-data-viewer-0.1.161-final-audit.patch
+          test -s dist/allods-data-viewer-0.1.161-final-audit.patch
+          git diff --check "$BASE_SHA" "$HEAD_SHA"
+          echo "Patch bytes: $(wc -c < dist/allods-data-viewer-0.1.161-final-audit.patch)"
+
+      - name: Verify patch applies to its declared base
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/patch-base" "$BASE_SHA"
+          git -C "$RUNNER_TEMP/patch-base" apply --check "$GITHUB_WORKSPACE/dist/allods-data-viewer-0.1.161-final-audit.patch"
+
+      - name: Upload patch artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: allods-data-viewer-0.1.161-final-audit
+          path: dist/allods-data-viewer-0.1.161-final-audit.patch
+          if-no-files-found: error
+          retention-days: 30
