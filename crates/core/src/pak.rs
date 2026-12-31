@@ -123,6 +123,18 @@ fn crc32_slice(d: &[u8]) -> u32 {
     c.sum()
 }
 
+fn check_inner_ratio(output: u64, input: u64, limits: &Limits, path: &VPath) -> Result<()> {
+    if output > limits.ratio_floor
+        && output / input.max(1) > limits.max_ratio
+    {
+        return Err(Error::limit(format!(
+            "{}: inner zlib ratio exceeds {}:1 ({} output bytes from {} input bytes)",
+            path, limits.max_ratio, output, input
+        )));
+    }
+    Ok(())
+}
+
 impl<R: Read + Seek> PakArchive<R> {
     /// Opens an archive and validates every entry name and size.
     ///
@@ -305,6 +317,7 @@ impl<R: Read + Seek> PakArchive<R> {
                         && out.len() as u64 <= infl_cap
                         && crc32_slice(&out) == entry.crc32
                     {
+                        check_inner_ratio(out.len() as u64, raw.len() as u64, &self.limits, &entry.path)?;
                         // The stored bytes are what the archive holds; hand them back for a
                         // raw read and the inflated content for a decoded one.
                         return if layer == Layer::Raw {
@@ -337,6 +350,7 @@ impl<R: Read + Seek> PakArchive<R> {
                         entry.path
                     )));
                 }
+                check_inner_ratio(out.len() as u64, raw.len() as u64, &self.limits, &entry.path)?;
                 return Ok((out, Layer::Decoded));
             }
         }
