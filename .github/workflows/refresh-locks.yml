@@ -1,0 +1,46 @@
+name: Refresh dependency lockfiles (temporary)
+
+on:
+  push:
+    branches: [work/office-viewers]
+    paths:
+      - Cargo.toml
+      - rust-toolchain.toml
+      - web/package.json
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: work/office-viewers
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Refresh Cargo.lock
+        run: |
+          cargo update -p flate2 --precise 1.2.0
+          cargo update -p rusty_mp3 --precise 1.8.1
+      - name: Refresh npm lockfile
+        working-directory: web
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Regenerate dependency inventory
+        run: node scripts/ci/deps-table.mjs
+      - name: Commit refreshed lockfiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "Lockfiles already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock web/package-lock.json docs/THIRD-PARTY.md
+          git commit -m "Refresh dependency lockfiles"
+          git push origin HEAD:work/office-viewers

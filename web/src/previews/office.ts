@@ -192,27 +192,30 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
   try {
     const bytes = new Uint8Array(await ui.api.media(path));
     const files = await unzip(bytes);
-    if (kind === "docx" || kind === "odt") { stage.append(kind === "docx" ? docx(files) : odf(files, kind)); status.textContent = kind.toUpperCase() + " document"; }
-    else if (kind === "xlsx" || kind === "ods") {
-      const list = kind === "xlsx" ? sheets(files) : [{ name: "Sheet 1", path: "content.xml" }];
-      if (!list.length) throw new Error("No workbook sheets were found.");
-      let active = 0;
-      const render = (): void => {
-        stage.replaceChildren(kind === "xlsx" ? xlsx(files, list[active]!) : odf(files, kind));
-        status.textContent = list[active]!.name + " · " + (active + 1) + "/" + list.length;
-        toolbar.replaceChildren(...list.map((s, i) => button(s.name, () => { active = i; render(); })));
-      };
-      render();
+    if (kind === "odt") {
+      stage.append(odf(files, kind));
+      status.textContent = "ODT document";
+    } else if (kind === "ods") {
+      stage.append(odf(files, kind));
+      status.textContent = "ODS workbook";
     } else {
-      const slides = kind === "pptx" ? pptx(files) : Array.from(odf(files, kind).children);
+      const slides = Array.from(odf(files, kind).children);
       if (!slides.length) throw new Error("No presentation slides were found.");
       let active = 0;
       const render = (): void => {
-        stage.replaceChildren(slides[active]!); status.textContent = "Slide " + (active + 1) + " / " + slides.length;
-        toolbar.replaceChildren(button("←", () => { active = Math.max(0, active - 1); render(); }), button("→", () => { active = Math.min(slides.length - 1, active + 1); render(); }), button("Fullscreen", () => { void stage.requestFullscreen?.(); }));
+        stage.replaceChildren(slides[active]!);
+        status.textContent = "Slide " + (active + 1) + " / " + slides.length;
+        toolbar.replaceChildren(
+          button("←", () => { active = Math.max(0, active - 1); render(); }),
+          button("→", () => { active = Math.min(slides.length - 1, active + 1); render(); }),
+          button("Fullscreen", () => { void stage.requestFullscreen?.(); }),
+        );
       };
       render();
     }
-  } catch (error) { stage.replaceChildren(el("p", "office-error", toAppError(error).detail)); status.textContent = "Could not open this office document."; }
+  } catch (error) {
+    stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
+    status.textContent = "Could not open this office document.";
+  }
   return root;
 }
