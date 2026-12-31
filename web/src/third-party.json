@@ -207,6 +207,16 @@
       "url": "https://gitlab.xiph.org/xiph/opus/-/tree/d922fe1c",
       "ru": "Декодер CELT (звук FSB5, режим 12): порт на Rust, crates/core/src/celt",
       "en": "CELT decoder (FSB5 sound, mode 12): Rust port, crates/core/src/celt"
+    },
+    {
+      "name": "undoc",
+      "version": "0.40.0",
+      "license": "MIT",
+      "url": "https://github.com/iyulab/undoc",
+      "kind": "rust",
+      "ru": "Нативный разбор DOC/DOCX, XLS/XLSX, PPT/PPTX на Rust, включая старые бинарные форматы и кодировки Windows",
+      "en": "Native Rust parsing of DOC/DOCX, XLS/XLSX and PPT/PPTX, including legacy binary formats and Windows code pages",
+      "purpose": "Native Rust parser for modern and legacy Microsoft Office documents."
     }
   ]
 }
