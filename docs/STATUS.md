@@ -1,6 +1,6 @@
 # Status
 
-Snapshot of what works, per area; UI and preview snapshot refreshed 2026-12-31; rows not retested against real clients keep their earlier level. What changed in each build is in [CHANGELOG.md](CHANGELOG.md), so this page carries no version numbers of its own. Rows not retested against real clients keep their earlier level. The plan is [ROADMAP.md](ROADMAP.md); what was tried on which client generation is
+Snapshot of what works, per area; UI and preview sections refreshed 2026-12-31. Areas not retested against real client files retain their previous verification level. What changed in each build is in [CHANGELOG.md](CHANGELOG.md), so this page carries no version numbers of its own. The plan is [ROADMAP.md](ROADMAP.md); what was tried on which client generation is
 [SUPPORTED-VERSIONS.md](SUPPORTED-VERSIONS.md); the format rules are in [formats/README.md](formats/README.md).
 Words: `verified` = checked on real files; `draft` = implemented, little data; `unchecked` = taken from an older
 document and not rechecked in this pass.

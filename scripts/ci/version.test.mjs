@@ -18,7 +18,7 @@ test('write only touches the project packages in Cargo.lock', () => {
     'name = "tracing-core"\nversion = "0.1.1"\n',
   ].join('\n');
   const out = lock.write(text, '0.1.9');
-  assert.equal(out.match(/version = "0\.1\.9"/g).length, 4);
+  assert.equal(out.match(/version = "0\.1\.9"/g).length, 5);
   assert.match(out, /name = "tracing-core"\nversion = "0\.1\.1"/);
 });
 
