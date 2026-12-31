@@ -18,9 +18,9 @@ const readJson = (p) => JSON.parse(readFileSync(path.join(root, p), 'utf8'));
 const lockText = readFileSync(path.join(root, 'Cargo.lock'), 'utf8');
 const packageRe = /\[\[package\]\]\s*\nname = "([^"]+)"\s*\nversion = "([^"]+)"([\s\S]*?)(?=\n\[\[package\]\]|\n*$)/g;
 const rust = [...lockText.matchAll(packageRe)]
-  .map((m) => ({ name: m[1], version: m[2], source: /source = "([^"]*)"/.exec(m[3])?.[1] ?? '' }))
-  .filter((p) => !p.name.startsWith('adv-'))
-  .sort((a, b) => a.name.localeCompare(b.name));
+  .map((m) => ({ Package: m[1], Version: m[2], source: /source = "([^"]*)"/.exec(m[3])?.[1] ?? '' }))
+  .filter((p) => !p.Package.startsWith('adv-'))
+  .sort((a, b) => a.Package.localeCompare(b.Package));
 
 const npmLock = readJson('web/package-lock.json');
 const purposes = readJson('web/src/third-party.json');
@@ -28,7 +28,7 @@ const purposeOf = new Map(purposes.components.map((c) => [c.name, c.purpose ?? '
 const npmNames = [...new Set(
   Object.keys(npmLock.packages ?? {})
     .filter((k) => k.startsWith('node_modules/'))
-    .map((k) => k.slice('node_modules/'.length).split('/')[0]),
+    .map((k) => { const parts = k.slice('node_modules/'.length).split('/'); return parts[0].startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]; }),
 )];
 const npm = [...npmNames]
   .sort((a, b) => a.localeCompare(b))

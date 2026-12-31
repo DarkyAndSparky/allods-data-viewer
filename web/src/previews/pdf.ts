@@ -65,7 +65,7 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Canvas 2D context is unavailable.");
       pages.append(canvas);
-      await item.render({ canvasContext: context, viewport }).promise;
+      await item.render({ canvas, canvasContext: context, viewport }).promise;
       if (token === renderToken && current === generation) status.textContent = `Page ${page} of ${pdf.numPages}`;
     } catch (error) {
       if (token === renderToken && current === generation) status.textContent = toAppError(error).detail;
@@ -106,7 +106,7 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
   try {
     const bytes = await ui.api.media(path);
     if (current !== generation) return root;
-    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, enableXfa: false });
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), enableXfa: false });
     activeTask = task;
     pdf = await task.promise;
     if (current !== generation) { await task.destroy(); return root; }

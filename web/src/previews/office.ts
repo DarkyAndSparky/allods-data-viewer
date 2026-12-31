@@ -165,7 +165,6 @@ function button(label: string, click: () => void): HTMLButtonElement {
 export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promise<HTMLElement> {
   const root = el("div", "office-viewer"), toolbar = el("div", "toolbar office-toolbar"), status = el("span", "muted"), stage = el("div", "office-stage");
   root.append(toolbar, status, stage);
-  if (kind === "legacy") { status.textContent = "Legacy binary Office files (.doc/.xls/.ppt) are not supported. Convert to DOCX, XLSX or PPTX."; return root; }
   if (!ui.api) { status.textContent = "Desktop file service is unavailable."; return root; }
   // DOC/DOCX/XLS/XLSX/PPT/PPTX are parsed in Rust. ODF keeps its current reader temporarily.
   if (kind !== "odt" && kind !== "ods" && kind !== "odp") {
