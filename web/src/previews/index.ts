@@ -21,7 +21,7 @@ import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { mediaPane, mediaType } from "./media";
 import { officeType, officePane } from "./office";
-import { pdfType, pdfPane, disposePdfViewer } from "./pdf";
+import { pdfType, pdfPane } from "./pdf";
 import { mountHexViewer } from "./hex";
 import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";

@@ -298,7 +298,11 @@ export class App implements Ui {
 
   /** Builds the window. */
   private render(): void {
+    this.previewSeq++;
     disposePreviewResources(this.view);
+    this.stopAudio();
+    this.closeViewer();
+    this.revoke();
     const { lang } = this;
     document.documentElement.lang = lang;
     document.title = "Allods Data Viewer";

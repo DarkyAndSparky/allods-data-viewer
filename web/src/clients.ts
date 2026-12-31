@@ -248,6 +248,11 @@ export function clientsPane(ui: Ui): HTMLElement {
       const request = ++navigationSeq;
       const root = st.root;
       previewSeq++;
+      searchSeq++;
+      if (searching) {
+        searching = false;
+        results.hidden = true;
+      }
       const items = await api.listDir(path);
       if (request !== navigationSeq || root !== st.root) return;
       lists[side] = items;
@@ -259,8 +264,9 @@ export function clientsPane(ui: Ui): HTMLElement {
       void refreshMarks();
     };
     const goDir = async (path: string, propagate: boolean): Promise<void> => {
+      const root = st.root;
       await showDir(path);
-      if (st.dir !== path) return;
+      if (root !== st.root || st.dir !== path) return;
       if (propagate && sync) void other(side)?.openDir(path).catch(() => undefined);
     };
     const markChosen = (): void => {
@@ -282,9 +288,10 @@ export function clientsPane(ui: Ui): HTMLElement {
       await peekFile(ui, api, path, peek, () => request === previewSeq && root === st.root && st.chosen === path);
     };
     const goto = async (path: string, propagate: boolean): Promise<void> => {
+      const root = st.root;
       const parent = parentOf(path);
       await showDir(parent);
-      if (st.dir !== parent) return;
+      if (root !== st.root || st.dir !== parent) return;
       await choose(path, propagate);
     };
     // Up from the file view goes to the hierarchy with the file marked; from a folder it marks the folder just left.
