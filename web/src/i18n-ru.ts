@@ -311,6 +311,7 @@ export const ru = {
   triangleCount_few: "{{count}} треугольника",
   triangleCount_many: "{{count}} треугольников",
   triangleCount_other: "{{count}} треугольника",
+  previewFailed: "Не удалось открыть просмотрщик",
   modelNoteTitle: "О показе модели",
   modelNote:
     "Показана без текстур: как модели ссылаются на текстуры, пока неизвестно. Направления осей угаданы; если модель лежит на боку, включите «Ось Z вверх».",

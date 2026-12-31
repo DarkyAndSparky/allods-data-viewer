@@ -13,7 +13,7 @@ import { crumbs } from "../folder";
 import { iconBtn, setPanelKind, setPanels, panelState } from "../layout";
 import { save, saved } from "../state";
 import { copyPng } from "../snapshot-copy";
-import { showNotice } from "../notice";
+import { showErrorNotice, showNotice } from "../notice";
 import { locViewer } from "./loc";
 import { imagePane } from "./image";
 import { wirePanZoom } from "./panzoom";
@@ -40,6 +40,7 @@ function modelUi(ui: Ui): ModelUi {
     lang: ui.lang,
     isCurrent: (v) => ui.viewer === v,
     tr: (key) => ui.tr(key),
+    reportError: (message) => showErrorNotice(ui.notice, message, ui.tr("close")),
     siblingTextures: (mp) => siblingTextures(ui.api, mp),
     partsPanel: (mp, changed) => partsPanel(modelUi(ui), mp, changed),
   };
@@ -217,7 +218,9 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
             // The HEX workspace is still visible; keep the toggle state in sync with it.
             hexActive = true;
             updateHexButton();
-            ui.showError(toAppError(error));
+            const appError = toAppError(error);
+            ui.showError(appError);
+            showErrorNotice(ui.notice, appError.detail, ui.tr("close"));
           }
           return;
         }
@@ -235,7 +238,9 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
   } catch (e) {
     if (seq === ui.previewSeq) {
       ui.view.replaceChildren();
-      ui.showError(toAppError(e));
+      const appError = toAppError(e);
+      ui.showError(appError);
+      showErrorNotice(ui.notice, appError.detail, ui.tr("close"));
     }
   }
 }
@@ -458,7 +463,13 @@ async function modelPane(
       void picker.then((c) => c?.reset());
     });
   } catch (e) {
-    stage.replaceChildren(h("p", { class: "muted", text: ui.tr("webglMissing") }));
+    const detail = toAppError(e).detail;
+    stage.replaceChildren(h("div", { class: "viewer-stage-error", attrs: { role: "alert" } },
+      h("span", { class: "viewer-stage-error-icon", text: "⚠", attrs: { "aria-hidden": "true" } }),
+      h("strong", { text: ui.tr("previewFailed") }),
+      h("code", { text: detail }),
+    ));
+    showErrorNotice(ui.notice, detail, ui.tr("close"));
     console.error(e);
   }
   return box;

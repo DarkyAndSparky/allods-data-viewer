@@ -10,6 +10,8 @@ export interface ModelUi {
   /** The viewer of the model shown now; a control whose viewer was replaced stops. */
   isCurrent(viewer: ModelViewer): boolean;
   tr(key: Key): string;
+  /** Reports a model-preview failure in the global red error notice. */
+  reportError(message: string): void;
   /** Textures in the folder of a model and its sibling `Textures` folder (at most 300). */
   siblingTextures(modelPath: string): Promise<string[]>;
   /** Opens the "Parts and textures" panel; reports every change as a full assembly state. */
@@ -30,7 +32,7 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
     console.error(e);
   }
   if (!ui.isCurrent(viewer)) return null;
-  const status = h("span", { class: "muted" });
+  const status = h("span", { class: "muted viewer-status", attrs: { role: "status", "aria-live": "polite" } });
   const tex = h("input", { attrs: { type: "checkbox", id: "texApply" } });
   const texSelect = h("select", { attrs: { "aria-label": ui.tr("texPick") } });
   texSelect.append(h("option", { text: ui.tr("texAuto"), attrs: { value: "" } }));
@@ -45,9 +47,12 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
   const refresh = async (): Promise<void> => {
     // Several changes in a row (a click on each part) load one model each; only the last one is shown.
     const mine = ++latest;
+    // A parse already in flight must not replace the next user selection while its data is loading.
+    viewer.invalidateGlbLoads();
     paused = false;
     play.textContent = ui.tr("animPause");
     status.textContent = "";
+    status.classList.remove("is-error");
     const clip = select.value === "" ? null : select.value;
     if (!tex.checked && clip === null) {
       viewer.stopAnimation();
@@ -77,6 +82,8 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
       if (tex.checked && viewer.hasGlb()) {
         // A choice that cannot be built (a bad texture) keeps the model that is on show, textures included.
         status.textContent = tf(ui.lang, "texFailed", { error: String(e) });
+        status.classList.add("is-error");
+        ui.reportError(status.textContent);
         return;
       }
       viewer.stopAnimation();
@@ -87,6 +94,8 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
       } else {
         status.textContent = tf(ui.lang, "animFailed", { error: String(e) });
       }
+      status.classList.add("is-error");
+      ui.reportError(status.textContent);
     }
   };
   tex.addEventListener("change", () => void refresh());
@@ -98,13 +107,22 @@ export async function clipPicker(ui: ModelUi, path: string, viewer: ModelViewer,
   bar.append(h("label", {}, tex, ui.tr("texApply")));
   const bones = h("input", { attrs: { type: "checkbox", id: "bones" } });
   bones.addEventListener("change", async () => {
+    const mine = latest;
     try {
-      if (bones.checked && !viewer.hasGlb()) await viewer.playGlb(await api.texturedGlb(path, null, null), false);
+      if (bones.checked && !viewer.hasGlb()) {
+        const buf = await api.texturedGlb(path, null, null);
+        if (mine !== latest || !bones.checked || !ui.isCurrent(viewer)) return;
+        await viewer.playGlb(buf, false);
+        if (mine !== latest || !bones.checked || !ui.isCurrent(viewer)) return;
+      }
       const n = viewer.setBones(bones.checked);
       status.textContent = bones.checked && n === 0 ? ui.tr("bonesNone") : "";
     } catch (e) {
+      if (mine !== latest) return;
       bones.checked = false;
-      status.textContent = ui.tr("bonesNone");
+      status.textContent = `${ui.tr("bonesNone")}: ${String(e)}`;
+      status.classList.add("is-error");
+      ui.reportError(status.textContent);
       console.error(e);
     }
   });

@@ -616,6 +616,7 @@ audio {
 }
 
 .stage {
+  position: relative;
   height: min(60vh, 34rem);
   min-height: 16rem;
   border: 1px solid var(--border);
@@ -680,6 +681,45 @@ audio {
 .notice[hidden] {
   display: none;
 }
+
+.notice.is-error {
+  background: var(--danger-bg);
+  border-bottom: 2px solid var(--red);
+  color: var(--text);
+}
+.notice.is-error > span::before {
+  content: "⚠ ";
+  color: var(--red);
+  font-weight: 800;
+}
+.viewer-status.is-error,
+.ships-status.is-error {
+  color: var(--red);
+  font-weight: 700;
+  padding: 0.35rem 0.55rem;
+  border-left: 3px solid var(--red);
+  background: var(--danger-bg);
+  overflow-wrap: anywhere;
+}
+.viewer-stage-error {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1rem;
+  color: var(--text);
+  background: var(--danger-bg);
+  border: 2px solid var(--red);
+  text-align: center;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.viewer-stage-error-icon { color: var(--red); font-size: 2.4rem; line-height: 1; }
+.viewer-stage-error code { max-width: 100%; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .view .toolbar {
   margin-bottom: 0.75rem;
@@ -1651,3 +1691,37 @@ dialog::-webkit-scrollbar-track { margin: 10px 0; }
 .ships-anim .btn.active { border-color: var(--gold); color: var(--gold); }
 .ctx-btns { display: flex; gap: 0.25rem; }
 .ctx-btns [hidden] { display: none; }
+
+/* Composite ship viewer: keep the scene flexible and show failures inside the viewport. */
+.ships-center .stage {
+  position: relative;
+  flex: 1 1 18rem;
+  width: 100%;
+  height: auto;
+  min-height: 12rem;
+  max-height: min(60vh, 38rem);
+}
+.ships-center .ships-scenebox {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 32vh;
+  overflow: auto;
+}
+.ships-center .ships-scene { min-width: 0; }
+.ships-stage-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 1rem;
+  color: var(--text);
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: var(--danger-bg);
+  border: 2px solid var(--red);
+}
+.ships-stage-error[hidden] { display: none; }
+.ships-stage-error-icon { color: var(--red); font-size: 2.5rem; line-height: 1; }

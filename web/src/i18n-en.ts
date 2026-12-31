@@ -302,6 +302,7 @@ export const en = {
   vertexCount_other: "{{count}} vertices",
   triangleCount_one: "{{count}} triangle",
   triangleCount_other: "{{count}} triangles",
+  previewFailed: "The viewer could not open this file",
   modelNoteTitle: "About this view",
   modelNote:
     "Shown without textures: how models refer to their textures is not known yet. The axis directions are a guess; try the Z up option if the model lies on its side.",

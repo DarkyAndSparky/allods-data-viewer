@@ -1,0 +1,188 @@
+--- a/web/src/shipspanel.ts
++++ b/web/src/shipspanel.ts
+@@ -79,6 +79,30 @@
+   const status = h("p", { class: "muted ships-status", attrs: { role: "status" } });
+   const shipSel = h("select", { class: "ships-pick", attrs: { "aria-label": ui.tr("shipsTitle"), title: ui.tr("shipsTitle") } });
+   const stage = h("div", { class: "stage" });
++  const stageError = h("div", {
++    class: "ships-stage-error",
++    attrs: { role: "alert", hidden: "" },
++  });
++  const showStageError = (message: string): void => {
++    if (viewer) {
++      viewer.stopAnimation();
++      viewer.setBones(false);
++      viewer.setEffects(false);
++    }
++    const canvas = stage.querySelector("canvas");
++    if (canvas) canvas.style.visibility = "hidden";
++    stageError.replaceChildren(
++      h("span", { class: "ships-stage-error-icon", text: "⚠", attrs: { "aria-hidden": "true" } }),
++      h("span", { text: message }),
++    );
++    stageError.hidden = false;
++  };
++  const clearStageError = (): void => {
++    stageError.hidden = true;
++    const canvas = stage.querySelector("canvas");
++    if (canvas) canvas.style.visibility = "visible";
++  };
++  stage.append(stageError);
+   const title = h("h2", { class: "file-title", text: ui.tr("shipsTitle") });
+   const sub = h("p", { class: "muted" });
+   const compo = h("div", { class: "ships-compo" });
+@@ -113,7 +137,15 @@
+   let ship: ShipInfo | null = null;
+   let chosen = new Set<string>();
+   let timer = 0;
+-  const fail = (e: unknown): void => { status.textContent = ui.tr("shipsFailed").replace("{error}", toAppError(e).detail); };
++  let assemblySeq = 0;
++  let selectionSeq = 0;
++  const fail = (e: unknown): string => {
++    const message = ui.tr("shipsFailed").replace("{error}", toAppError(e).detail);
++    status.textContent = message;
++    showStageError(message);
++    showNotice(ui.notice, message, ui.tr("close"), true);
++    return message;
++  };
+   const later = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => void assemble(), 250); };
+   const drawCompo = (): void => {
+     compo.replaceChildren();
+@@ -136,15 +168,21 @@
+   };
+   const assemble = async (): Promise<void> => {
+     if (!ship) return;
++    const request = ++assemblySeq;
++    const vessel = ship.vessel;
++    last = null;
+     status.textContent = ui.tr("shipsBuilding");
+     try {
+-      const buf = await api.vesselGlb(ship.vessel, [...chosen], paintSel.value === "" ? null : paintSel.value);
+-      last = buf;
++      const buf = await api.vesselGlb(vessel, [...chosen], paintSel.value === "" ? null : paintSel.value);
++      if (request !== assemblySeq || ship?.vessel !== vessel) return;
+       if (!viewer) {
+         try {
+           viewer = new ModelViewer(stage, { positions: new Float32Array(9), uvs: new Float32Array(6), indices: new Uint32Array([0, 1, 2]), bounds: [-1, -1, -1, 1, 1, 1] });
+         } catch {
+-          status.textContent = ui.tr("shipsNoGl");
++          const message = ui.tr("shipsNoGl");
++          status.textContent = message;
++          showStageError(message);
++          showNotice(ui.notice, message, ui.tr("close"), true);
+           return;
+         }
+         ui.viewer = viewer;
+@@ -191,6 +229,9 @@
+       }
+       const keep = animSel.value;
+       await viewer.playGlb(buf, true, true);
++      if (request !== assemblySeq || ship?.vessel !== vessel) return;
++      last = buf;
++      clearStageError();
+       viewer.setEffects(fx.checked);
+       if (bones.checked) viewer.setBones(true);
+       viewer.setTextures(tex.checked);
+@@ -199,7 +240,9 @@
+       if (viewer.clipNames().includes(keep)) { animSel.value = keep; viewer.playClip(keep); }
+       status.textContent = "";
+     } catch (e) {
++      if (request !== assemblySeq || ship?.vessel !== vessel) return;
+       console.error(e);
++      last = null;
+       fail(e);
+     }
+   };
+@@ -217,8 +260,21 @@
+     try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "workCopied", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+   });
+   const choose = async (name: string): Promise<void> => {
++    const request = ++selectionSeq;
++    ++assemblySeq;
++    ship = null;
++    last = null;
+     status.textContent = ui.tr("loading");
+-    try { ship = parseShip(await api.vesselJson(name)); } catch (e) { fail(e); return; }
++    try {
++      const parsed = parseShip(await api.vesselJson(name));
++      if (request !== selectionSeq) return;
++      if (!parsed.vessel) throw new Error("The vessel document has no vessel name");
++      ship = parsed;
++    } catch (e) {
++      if (request !== selectionSeq) return;
++      fail(e);
++      return;
++    }
+     chosen = new Set(ship.items.map((i) => i.name));
+     title.textContent = shortName(name);
+     sub.textContent = ui.tr("shipsSummary").replace("{items}", String(ship.items.length)).replace("{parts}", String(ship.items.reduce((n, i) => n + i.parts.length, 0)));
+--- a/web/src/viewer.ts
++++ b/web/src/viewer.ts
+@@ -301,7 +301,10 @@
+    * animation (looping unless `setLoop(false)` was called). Throws when the file cannot be read as glTF.
+    */
+   async playGlb(buf: ArrayBuffer, keepMaterials = false, fit = false): Promise<void> {
++    const request = ++this.glbRequest;
+     const gltf = await new GLTFLoader().parseAsync(buf, "");
++    // Parsing is asynchronous: a slow previous model must never replace a newer selection.
++    if (request !== this.glbRequest) return;
+     if (keepMaterials) {
+       // The loader gives a plain white material for a picture it could not load and says
+       // nothing. Make that a visible error instead of a white model.
+@@ -372,6 +375,8 @@
+   }
+ 
+   private ownMaterials = new WeakMap<object, unknown>();
++  /** Invalidates GLB parses that finish after a newer model request or an explicit clear. */
++  private glbRequest = 0;
+ 
+   hasGlb(): boolean {
+     return this.animated !== null;
+@@ -426,6 +431,8 @@
+ 
+   /** Back to the static mesh. */
+   stopAnimation(): void {
++    // Also invalidates any GLB parse still in flight.
++    this.glbRequest++;
+     this.mixer?.stopAllAction();
+     this.mixer = null;
+     this.action = null;
+--- a/web/src/style.css
++++ b/web/src/style.css
+@@ -1651,3 +1651,36 @@
+ .ships-anim .btn.active { border-color: var(--gold); color: var(--gold); }
+ .ctx-btns { display: flex; gap: 0.25rem; }
+ .ctx-btns [hidden] { display: none; }
++
++/* Composite ship viewer: keep the scene flexible and show failures inside the viewport. */
++.ships-center .stage {
++  position: relative;
++  flex: 1 1 18rem;
++  width: 100%;
++  height: auto;
++  min-height: 12rem;
++  max-height: min(60vh, 38rem);
++}
++.ships-center .ships-scenebox {
++  flex: 0 1 auto;
++  min-height: 0;
++  max-height: 32vh;
++  overflow: auto;
++}
++.ships-center .ships-scene { min-width: 0; }
++.ships-stage-error {
++  position: absolute;
++  inset: 0;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 0.65rem;
++  padding: 1rem;
++  color: var(--muted);
++  text-align: center;
++  overflow-wrap: anywhere;
++  background: var(--panel);
++}
++.ships-stage-error[hidden] { display: none; }
++.ships-stage-error-icon { color: var(--gold); font-size: 2.5rem; line-height: 1; }

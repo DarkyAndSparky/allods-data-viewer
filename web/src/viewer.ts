@@ -34,6 +34,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Mesh } from "./mesh";
 import { texturedMaterialCount, texturesLost } from "./gltfcheck";
 import { glowingMeshes, objText, swapTextures } from "./viewer-glb";
+import { disposeGltfScene } from "./viewer-resources";
 
 /** Background colours of the scene; the first one is the default. */
 export const SCENE_BACKGROUNDS = { dark: 0x16181d, gray: 0x6b6f78, light: 0xe8e4d8, black: 0x000000 } as const;
@@ -301,7 +302,13 @@ export class ModelViewer {
    * animation (looping unless `setLoop(false)` was called). Throws when the file cannot be read as glTF.
    */
   async playGlb(buf: ArrayBuffer, keepMaterials = false, fit = false): Promise<void> {
+    const request = ++this.glbRequest;
     const gltf = await new GLTFLoader().parseAsync(buf, "");
+    // Parsing is asynchronous: a slow previous model must never replace a newer selection.
+    if (request !== this.glbRequest) {
+      disposeGltfScene(gltf.scene, this.material);
+      return;
+    }
     if (keepMaterials) {
       // The loader gives a plain white material for a picture it could not load and says
       // nothing. Make that a visible error instead of a white model.
@@ -314,6 +321,7 @@ export class ModelViewer {
       });
       const asked = texturedMaterialCount(gltf.parser.json as Parameters<typeof texturedMaterialCount>[0]);
       if (!fit && texturesLost(asked, loaded.size)) {
+        disposeGltfScene(gltf.scene, this.material);
         throw new Error("the pictures could not be loaded into the viewer");
       }
     }
@@ -372,6 +380,8 @@ export class ModelViewer {
   }
 
   private ownMaterials = new WeakMap<object, unknown>();
+  /** Invalidates GLB parses that finish after a newer model request or an explicit clear. */
+  private glbRequest = 0;
 
   hasGlb(): boolean {
     return this.animated !== null;
@@ -424,12 +434,22 @@ export class ModelViewer {
     return this.fxMeshes.length;
   }
 
+  /** Invalidates pending GLTF parses without changing the model currently on screen. */
+  invalidateGlbLoads(): void {
+    this.glbRequest++;
+  }
+
   /** Back to the static mesh. */
   stopAnimation(): void {
+    // Also invalidates any GLB parse still in flight.
+    this.glbRequest++;
     this.mixer?.stopAllAction();
     this.mixer = null;
     this.action = null;
-    if (this.animated) this.pivot.remove(this.animated);
+    if (this.animated) {
+      this.pivot.remove(this.animated);
+      disposeGltfScene(this.animated, this.material);
+    }
     this.animated = null;
     this.clips = [];
     this.fxMeshes = [];
@@ -470,6 +490,19 @@ export class ModelViewer {
 
   dispose(): void {
     cancelAnimationFrame(this.frame);
+    this.stopAnimation();
+    this.lightMark?.traverse((o) => {
+      const mesh = o as ThreeMesh;
+      mesh.geometry?.dispose();
+      const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const material of list) material.dispose();
+    });
+    this.compassScene.traverse((o) => {
+      const mesh = o as ThreeMesh;
+      mesh.geometry?.dispose();
+      const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const material of list) material.dispose();
+    });
     this.mixer?.stopAllAction();
     this.observer.disconnect();
     this.controls.dispose();

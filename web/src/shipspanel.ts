@@ -4,7 +4,7 @@ import { toAppError } from "./api";
 import { ModelViewer, VIEW_SIDES, type ViewSide } from "./viewer";
 import { withExtension } from "./dialogs";
 import { copyPng } from "./snapshot-copy";
-import { showNotice } from "./notice";
+import { showErrorNotice, showNotice } from "./notice";
 import { iconBtn, panelState, setPanelKind, setPanels } from "./layout";
 import { tf, type Key } from "./i18n";
 import { loadScene, scenePanel } from "./previews/scene";
@@ -79,6 +79,30 @@ export function showShips(ui: ShipsUi): void {
   const status = h("p", { class: "muted ships-status", attrs: { role: "status" } });
   const shipSel = h("select", { class: "ships-pick", attrs: { "aria-label": ui.tr("shipsTitle"), title: ui.tr("shipsTitle") } });
   const stage = h("div", { class: "stage" });
+  const stageError = h("div", {
+    class: "ships-stage-error viewer-stage-error",
+    attrs: { role: "alert", hidden: "" },
+  });
+  const showStageError = (message: string): void => {
+    if (viewer) {
+      viewer.stopAnimation();
+      viewer.setBones(false);
+      viewer.setEffects(false);
+    }
+    const canvas = stage.querySelector("canvas");
+    if (canvas) canvas.style.visibility = "hidden";
+    stageError.replaceChildren(
+      h("span", { class: "ships-stage-error-icon", text: "⚠", attrs: { "aria-hidden": "true" } }),
+      h("span", { text: message }),
+    );
+    stageError.hidden = false;
+  };
+  const clearStageError = (): void => {
+    stageError.hidden = true;
+    const canvas = stage.querySelector("canvas");
+    if (canvas) canvas.style.visibility = "visible";
+  };
+  stage.append(stageError);
   const title = h("h2", { class: "file-title", text: ui.tr("shipsTitle") });
   const sub = h("p", { class: "muted" });
   const compo = h("div", { class: "ships-compo" });
@@ -113,7 +137,28 @@ export function showShips(ui: ShipsUi): void {
   let ship: ShipInfo | null = null;
   let chosen = new Set<string>();
   let timer = 0;
-  const fail = (e: unknown): void => { status.textContent = ui.tr("shipsFailed").replace("{error}", toAppError(e).detail); };
+  let busy = false;
+  let assemblySeq = 0;
+  let selectionSeq = 0;
+  const fileFailure = (e: unknown): void => {
+    const message = ui.tr("shipsFailed").replace("{error}", toAppError(e).detail);
+    // File I/O failures must never hide or stop a healthy scene.
+    showErrorNotice(ui.notice, message, ui.tr("close"));
+  };
+  const buildFailure = (e: unknown): void => {
+    const message = ui.tr("shipsFailed").replace("{error}", toAppError(e).detail);
+    status.textContent = message;
+    status.classList.add("is-error");
+    showStageError(message);
+    showErrorNotice(ui.notice, message, ui.tr("close"));
+  };
+  const syncExportButtons = (): void => {
+    const ready = Boolean(last && !busy);
+    saveGlb.disabled = !ready;
+    workCopy.disabled = !ready;
+    saveObj.disabled = !viewer?.hasGlb() || busy;
+  };
+  syncExportButtons();
   const later = (): void => { window.clearTimeout(timer); timer = window.setTimeout(() => void assemble(), 250); };
   const drawCompo = (): void => {
     compo.replaceChildren();
@@ -136,15 +181,26 @@ export function showShips(ui: ShipsUi): void {
   };
   const assemble = async (): Promise<void> => {
     if (!ship) return;
+    const request = ++assemblySeq;
+    const vessel = ship.vessel;
+    last = null;
+    busy = true;
+    syncExportButtons();
+    status.classList.remove("is-error");
     status.textContent = ui.tr("shipsBuilding");
     try {
-      const buf = await api.vesselGlb(ship.vessel, [...chosen], paintSel.value === "" ? null : paintSel.value);
-      last = buf;
+      const buf = await api.vesselGlb(vessel, [...chosen], paintSel.value === "" ? null : paintSel.value);
+      if (request !== assemblySeq || ship?.vessel !== vessel) return;
       if (!viewer) {
         try {
           viewer = new ModelViewer(stage, { positions: new Float32Array(9), uvs: new Float32Array(6), indices: new Uint32Array([0, 1, 2]), bounds: [-1, -1, -1, 1, 1, 1] });
         } catch {
-          status.textContent = ui.tr("shipsNoGl");
+          const message = ui.tr("shipsNoGl");
+          status.textContent = message;
+          showStageError(message);
+          busy = false;
+          syncExportButtons();
+          showErrorNotice(ui.notice, message, ui.tr("close"));
           return;
         }
         ui.viewer = viewer;
@@ -171,11 +227,13 @@ export function showShips(ui: ShipsUi): void {
           v.resetView();
         });
         saveObj.addEventListener("click", async () => {
+          const exportName = shortName(ship?.vessel ?? "ship");
+          const selection = selectionSeq;
           const text = v.exportObj();
           if (text === "") return;
-          const dest = await ui.dialogs?.saveTo(withExtension(shortName(ship?.vessel ?? "ship"), "obj"), [{ name: ui.tr("filterObj"), extensions: ["obj"] }]);
-          if (!dest) return;
-          try { await api.saveScreenshot(dest, new TextEncoder().encode(text)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+          const dest = await ui.dialogs?.saveTo(withExtension(exportName, "obj"), [{ name: ui.tr("filterObj"), extensions: ["obj"] }]);
+          if (!dest || selection !== selectionSeq) return;
+          try { await api.saveScreenshot(dest, new TextEncoder().encode(text)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fileFailure(e); }
         });
         animSel.addEventListener("change", () => v.playClip(animSel.value === "" ? null : animSel.value));
         reset.addEventListener("click", () => v.resetView());
@@ -186,11 +244,14 @@ export function showShips(ui: ShipsUi): void {
         shot.addEventListener("click", async () => {
           const dest = await ui.dialogs?.saveTo(withExtension(shortName(ship?.vessel ?? "ship"), "png"), [{ name: ui.tr("filterPng"), extensions: ["png"] }]);
           if (!dest) return;
-          try { await api.saveScreenshot(dest, await v.snapshotPng()); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+          try { await api.saveScreenshot(dest, await v.snapshotPng()); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fileFailure(e); }
         });
       }
       const keep = animSel.value;
       await viewer.playGlb(buf, true, true);
+      if (request !== assemblySeq || ship?.vessel !== vessel) return;
+      last = buf;
+      clearStageError();
       viewer.setEffects(fx.checked);
       if (bones.checked) viewer.setBones(true);
       viewer.setTextures(tex.checked);
@@ -198,27 +259,64 @@ export function showShips(ui: ShipsUi): void {
       animSel.replaceChildren(h("option", { text: ui.tr("shipsNoAnim"), attrs: { value: "" } }), ...viewer.clipNames().map((n) => h("option", { text: n, attrs: { value: n } })));
       if (viewer.clipNames().includes(keep)) { animSel.value = keep; viewer.playClip(keep); }
       status.textContent = "";
+      busy = false;
+      syncExportButtons();
     } catch (e) {
+      if (request !== assemblySeq || ship?.vessel !== vessel) return;
       console.error(e);
-      fail(e);
+      last = null;
+      busy = false;
+      syncExportButtons();
+      buildFailure(e);
     }
   };
   saveGlb.addEventListener("click", async () => {
-    if (!last || !ship) return;
-    const dest = await ui.dialogs?.saveTo(withExtension(shortName(ship.vessel), "glb"), [{ name: ui.tr("filterGlb"), extensions: ["glb"] }]);
-    if (!dest) return;
-    try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+    const buffer = last;
+    const vesselName = ship?.vessel;
+    const selection = selectionSeq;
+    if (!buffer || !vesselName || busy) return;
+    const dest = await ui.dialogs?.saveTo(withExtension(shortName(vesselName), "glb"), [{ name: ui.tr("filterGlb"), extensions: ["glb"] }]);
+    if (!dest || selection !== selectionSeq) return;
+    try { await api.saveScreenshot(dest, new Uint8Array(buffer)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fileFailure(e); }
   });
   workCopy.addEventListener("click", async () => {
     if (!last || !ship) return;
     const dir = workDir();
     if (dir === "") return showNotice(ui.notice, ui.tr("workNeed"), ui.tr("close"));
     const dest = `${dir.replace(/[\\/]+$/, "")}/${shortName(ship.vessel)}_${Date.now()}.glb`;
-    try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "workCopied", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+    try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "workCopied", { path: dest }), ui.tr("close")); } catch (e) { fileFailure(e); }
   });
   const choose = async (name: string): Promise<void> => {
+    const request = ++selectionSeq;
+    ++assemblySeq;
+    ship = null;
+    last = null;
+    busy = true;
+    // Invalidate a GLTF parse already in progress before requesting the next vessel.
+    viewer?.stopAnimation();
+    title.textContent = ui.tr("shipsTitle");
+    sub.textContent = "";
+    compo.replaceChildren();
+    paintSel.replaceChildren(h("option", { text: ui.tr("shipsOwnPaint"), attrs: { value: "" } }));
+    animSel.replaceChildren(h("option", { text: ui.tr("shipsNoAnim"), attrs: { value: "" } }));
+    center.hidden = false;
+    empty.hidden = true;
+    clearStageError();
     status.textContent = ui.tr("loading");
-    try { ship = parseShip(await api.vesselJson(name)); } catch (e) { fail(e); return; }
+    syncExportButtons();
+    try {
+      const parsed = parseShip(await api.vesselJson(name));
+      if (request !== selectionSeq) return;
+      if (!parsed.vessel) throw new Error("The vessel document has no vessel name");
+      ship = parsed;
+    } catch (e) {
+      if (request !== selectionSeq) return;
+      busy = false;
+      syncExportButtons();
+      buildFailure(e);
+      return;
+    }
+    busy = false;
     chosen = new Set(ship.items.map((i) => i.name));
     title.textContent = shortName(name);
     sub.textContent = ui.tr("shipsSummary").replace("{items}", String(ship.items.length)).replace("{parts}", String(ship.items.reduce((n, i) => n + i.parts.length, 0)));
@@ -250,7 +348,7 @@ export function showShips(ui: ShipsUi): void {
   handle.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { info: !panelState().info }));
   ui.view.replaceChildren(h("div", { class: "view-split" }, middle, info, handle));
   void (async () => {
-    try { all = await api.vesselList(); } catch (e) { fail(e); return; }
+    try { all = await api.vesselList(); } catch (e) { buildFailure(e); return; }
     draw();
   })();
 }
