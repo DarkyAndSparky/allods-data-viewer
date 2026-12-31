@@ -73,6 +73,18 @@ export interface TextHit {
 }
 
 /** A bounded raw byte window returned by the Hex Viewer command. */
+/** Office parse result produced by the Rust core. */
+export interface OfficePreview {
+  format: string;
+  format_name: string;
+  title: string | null;
+  author: string | null;
+  sections: number;
+  resources: number;
+  markdown: string;
+  text: string;
+}
+
 export interface BinaryWindow {
   /** Absolute offset of the first returned byte. */
   offset: number;
@@ -472,6 +484,8 @@ export function makeApi(invoke: Invoke) {
       invoke<HexDiffResult>("hex_diff", { path, otherPath, offset, limit, otherSide }),
     /** Raw standalone media bytes for the built-in WebView audio/video element. */
     media: (path: string) => invoke<ArrayBuffer>("get_media", { path }),
+    /** Native Rust Office parser; returns bounded Markdown/text and metadata. */
+    office: (path: string) => invoke<OfficePreview>("office_preview", { path }),
     image: (path: string, textureIndex?: number) =>
       invoke<ArrayBuffer>("get_image", { path, textureIndex: textureIndex ?? null }),
     mesh: (path: string) => invoke<ArrayBuffer>("get_mesh", { path }),
