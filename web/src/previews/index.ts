@@ -304,7 +304,7 @@ export async function previewBody(
       const media = mediaType(path);
       if (media) return mediaPane(ui, path, media, isCurrent);
       const office = officeType(path);
-      if (office) return officePane(ui, path, office);
+      if (office) return officePane(ui, path, office, isCurrent);
       return h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) });
     }
     case "image":

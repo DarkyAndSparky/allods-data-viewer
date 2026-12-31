@@ -16,7 +16,7 @@ function zipEnd(b: Uint8Array): number {
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) return i;
   throw new Error("Invalid ZIP archive: end record not found.");
 }
-async function unzip(b: Uint8Array): Promise<Map<string, Uint8Array>> {
+async function unzip(b: Uint8Array, isCurrent: () => boolean = () => true): Promise<Map<string, Uint8Array>> {
   if (b.length > MAX) throw new Error("Office file exceeds the 256 MiB preview limit.");
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), end = zipEnd(b);
   const count = v.getUint16(end + 10, true), centralSize = v.getUint32(end + 12, true);
@@ -24,6 +24,7 @@ async function unzip(b: Uint8Array): Promise<Map<string, Uint8Array>> {
   if (count > 4096 || at + centralSize > b.length) throw new Error("Invalid or excessive ZIP directory.");
   const out = new Map<string, Uint8Array>(), decoder = new TextDecoder();
   for (let i = 0; i < count; i++) {
+    if (!isCurrent()) return out;
     if (v.getUint32(at, true) !== 0x02014b50) throw new Error("Invalid ZIP directory entry.");
     const flags = v.getUint16(at + 8, true), method = v.getUint16(at + 10, true);
     const packedSize = v.getUint32(at + 20, true), size = v.getUint32(at + 24, true);
@@ -39,13 +40,14 @@ async function unzip(b: Uint8Array): Promise<Map<string, Uint8Array>> {
     const dataAt = offset + 30 + v.getUint16(offset + 26, true) + v.getUint16(offset + 28, true);
     if (dataAt + packedSize > b.length) throw new Error("Truncated ZIP entry.");
     const packed = b.slice(dataAt, dataAt + packedSize);
-    const data = method === 0 ? packed : await inflateBounded(packed, size);
+    const data = method === 0 ? packed : await inflateBounded(packed, size, isCurrent);
+    if (!isCurrent()) return out;
     if (data.length !== size) throw new Error("ZIP entry size mismatch: " + name);
     out.set(name, data);
   }
   return out;
 }
-async function inflateBounded(packed: Uint8Array, expected: number): Promise<Uint8Array> {
+async function inflateBounded(packed: Uint8Array, expected: number, isCurrent: () => boolean = () => true): Promise<Uint8Array> {
   const owned = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength) as ArrayBuffer;
   const stream = new Blob([owned]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   const reader = stream.getReader();
@@ -53,6 +55,10 @@ async function inflateBounded(packed: Uint8Array, expected: number): Promise<Uin
   let total = 0;
   try {
     while (true) {
+      if (!isCurrent()) {
+        await reader.cancel();
+        return new Uint8Array();
+      }
       const part = await reader.read();
       if (part.done) break;
       total += part.value.length;
@@ -169,7 +175,7 @@ function button(label: string, click: () => void, title?: string): HTMLButtonEle
 }
 
 /** Render the parser's Markdown as safe DOM nodes; source text is never assigned to innerHTML. */
-function markdownView(source: string, ui: Ui): HTMLElement {
+function markdownView(source: string, ui: Ui, isCurrent: () => boolean): HTMLElement {
   const root = el("article", "office-document");
   const maxChars = 8 * 1024 * 1024;
   const truncated = source.length > maxChars;
@@ -198,7 +204,7 @@ function markdownView(source: string, ui: Ui): HTMLElement {
   let i = 0;
   let list: HTMLElement | null = null;
   let listKind = "";
-  while (i < lines.length) {
+  while (i < lines.length && isCurrent()) {
     const line = lines[i] ?? "";
     if (!line.trim()) { list = null; listKind = ""; i++; continue; }
     if (line.startsWith(fence)) {
@@ -273,7 +279,12 @@ function markdownView(source: string, ui: Ui): HTMLElement {
   if (truncated) root.append(el("p", "muted", ui.tr("officeRenderTruncated")));
   return root;
 }
-export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promise<HTMLElement> {
+export async function officePane(
+  ui: Ui,
+  path: string,
+  kind: OfficeKind,
+  isCurrent: () => boolean = () => true,
+): Promise<HTMLElement> {
   const root = el("div", "office-viewer"), toolbar = el("div", "toolbar office-toolbar"), status = el("span", "muted"), stage = el("div", "office-stage");
   root.append(toolbar, status, stage);
   if (!ui.api) { status.textContent = ui.tr("officeUnavailable"); return root; }
@@ -281,6 +292,7 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
   if (kind !== "odt" && kind !== "ods" && kind !== "odp") {
     try {
       const parsed = await ui.api.office(path);
+      if (!isCurrent()) return root;
       const heading = el("h2", "office-title", parsed.title || parsed.format_name);
       const meta = el("p", "muted", [
         parsed.format_name,
@@ -288,7 +300,7 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
         " · " + parsed.sections + " section(s)",
       ].join(""));
       const content = parsed.markdown
-        ? markdownView(parsed.markdown, ui)
+        ? markdownView(parsed.markdown, ui, isCurrent)
         : el("article", "office-document", parsed.text || ui.tr("officeNoContent"));
       content.setAttribute("aria-label", parsed.format_name + " content");
       stage.replaceChildren(heading, meta, content);
@@ -297,6 +309,7 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
         stage.append(el("p", "muted", ui.tr("officeEmbedded")));
       }
     } catch (error) {
+      if (!isCurrent()) return root;
       stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
       status.textContent = ui.tr("officeCouldNotOpen");
     }
@@ -304,7 +317,9 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
   }
   try {
     const bytes = new Uint8Array(await ui.api.media(path));
-    const files = await unzip(bytes);
+    if (!isCurrent()) return root;
+    const files = await unzip(bytes, isCurrent);
+    if (!isCurrent()) return root;
     if (kind === "odt") {
       stage.append(odf(files, kind));
       status.textContent = ui.tr("officeOdt");
@@ -327,6 +342,7 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
       render();
     }
   } catch (error) {
+    if (!isCurrent()) return root;
     stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
     status.textContent = ui.tr("officeCouldNotOpen");
   }
