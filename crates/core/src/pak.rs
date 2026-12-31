@@ -650,6 +650,9 @@ mod tests {
         .expect("open");
         let entry = pak.entries()[0].clone();
         assert!(matches!(pak.read(&entry, Layer::Decoded), Err(Error::Limit(_))));
+        let mut streamed = Vec::new();
+        assert!(matches!(pak.read_to(&entry, Layer::Decoded, &mut streamed), Err(Error::Limit(_))));
+        assert!(streamed.is_empty(), "ratio rejection must happen before output is written");
     }
 
     #[test]
