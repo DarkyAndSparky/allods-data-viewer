@@ -11,7 +11,7 @@ let activeTask: PdfTask | null = null;
 let generation = 0;
 
 export function pdfType(path: string): boolean {
-  return /\\.pdf$/i.test(path);
+  return /\.pdf$/i.test(path);
 }
 
 /** Cancel PDF.js workers/render tasks when the user selects another file. */

@@ -18,7 +18,7 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 
 | Package | Version (at the check) | Released | Licence | What for | Decision |
 | --- | --- | --- | --- | --- | --- |
-| `zip` | 9.10.1 | 2026-12-31 | MIT | reading and writing ZIP, that is `.pak` | **in the project** (0.1.1, `default-features = false`, `deflate-flate2`); writing is track R of the roadmap |
+| `zip` | 9.10.1 | 2026-12-28 | MIT | reading and writing ZIP, that is `.pak` | **in the project** (0.1.1, `default-features = false`, `deflate-flate2`); writing is track R of the roadmap |
 | `theora-rs` | 0.1.0 | 2026-10-08 | MPL-2.0 | Theora decoder in pure Rust (a port of libtheora 1.2.0), no dependencies; approved by the owner 2026-11-21; pinned `=0.1.0`; checked on `Intro.ogv` | **in the project** (0.1.63) |
 | `rusty_mp3` | 1.8.1 (exact pin, 2026-12-31) | 2026-12-31 | Apache-2.0 | MP3 encoder in pure Rust (sound export), no dependencies, rust 1.85; approved by the owner 2026-11-21 | **in the project** (0.1.62) |
 | `lzma-rust2` | 0.25.0 (now 0.27.0, 2026-12-20) | 2026-11-01 | Apache-2.0 | XZ and LZMA decompression, `default-features = false`, `std`, `xz`, `optimization` | **in the project** (0.1.73) |
@@ -33,7 +33,7 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 | `undoc` | 0.40.0 | 2026-12-29 | MIT | Pure-Rust DOC/DOCX, XLS/XLSX and PPT/PPTX parsing, including legacy binary files and Windows code pages; Rust 1.88 MSRV; raster/FFI/refine features disabled | **in the project** (`adv-core::office`) |
 | `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
 | `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
-| `serde_json` | 1.0.157 | 2026-12-31 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
+| `serde_json` | 1.0.157 | 2026-12-07 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
 | `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | parallel export | planned (not in the project: batch export is not written yet) |
 | `indicatif` | 0.18.6 | 2026-07-01 | MIT | console progress | planned |
 | `globset` | 0.4.21 | 2026-10-27 | Unlicense OR MIT | `--glob` patterns | planned |
@@ -41,7 +41,7 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 | `symphonia-bundle-mp3` and `symphonia-core` | 0.6.1 | 2026-08-13 | MPL-2.0 | MP3 decoder in pure Rust (music inside FSB4 to WAV); only these two crates, not the umbrella `symphonia`; dependencies: `lazy_static`, `log`; rust 1.85; approved by the owner 2026-11-28; pinned `=0.6.1` (pre-1.0); compared with `mpg123` on real music | **in the project** (0.1.89) |
 | `symphonia` | 0.6.1 | 2026-08-13 | MPL-2.0 | decoding Vorbis | the rest of `symphonia` (Vorbis) is not used: our own Vorbis decoder is in the project (0.1.13) |
 | `tauri` | 2.13.1 | 2026-12-12 | Apache-2.0 OR MIT | the application shell | **in the project** (0.1.3) |
-| `tauri-build` | 2.8.1 | 2026-12-31 | Apache-2.0 OR MIT | building the shell | **in the project** |
+| `tauri-build` | 2.8.1 | 2026-12-12 | Apache-2.0 OR MIT | building the shell | **in the project** |
 
 ## Rust: for development only
 
@@ -75,14 +75,14 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 | Package | Version (at the check) | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
 | `vite` | 8.4.6 | 2026-12-25 | MIT | building the interface (in the project) |
-| `vitest` | 5.1.2 | 2026-12-31 | MIT | interface tests (in the project) |
-| `typescript` | 7.1.2 | 2026-12-31 | Apache-2.0 | types (in the project) |
+| `vitest` | 5.1.2 | — | MIT | interface tests (in the project) |
+| `typescript` | 7.1.2 | — | Apache-2.0 | types (in the project) |
 | `jsdom` | 31.3.0 | not recorded here (check the registry) | MIT | DOM for the interface tests that start with `// @vitest-environment jsdom` | **in the project** (development only) |
 | `playwright` | 1.66.1 | not recorded here (check the registry) | Apache-2.0 | browser screenshots of the interface for the owner's checks (development only) | **in the project** (development only) |
 | `three` | 0.188.0 | 2026-12-21 | MIT | the 3D view (in the project) |
 | `@types/three` | 0.188.0 | 2026-12-21 | MIT | types for Three.js (in the project) |
-| `@tauri-apps/api` | 2.13.0 | 2026-12-31 | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
-| `@tauri-apps/cli` | 2.13.1 | 2026-12-31 | Apache-2.0 OR MIT | building the application (in the project) |
+| `@tauri-apps/api` | 2.13.0 | — | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
+| `@tauri-apps/cli` | 2.13.1 | — | Apache-2.0 OR MIT | building the application (in the project) |
 | `i18next` | | | MIT | translations of the interface (in the project) |
 | `@tauri-apps/plugin-dialog` | | | Apache-2.0 OR MIT | the file dialog (in the project) |
 | `pdfjs-dist` | 6.5.438 | 2026-11-01 | Apache-2.0 | local PDF rendering, page navigation and text search (in the project) |
