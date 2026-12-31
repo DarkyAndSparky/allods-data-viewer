@@ -697,9 +697,11 @@ mod tests {
     fn nested_zlib_ratio_limit_is_enforced() {
         let expanded = vec![0x31; 64 * 1024];
         let wrapped = zlib(&expanded);
-        let mut limits = Limits::default();
-        limits.ratio_floor = 1;
-        limits.max_ratio = 2;
+        let limits = Limits {
+            ratio_floor: 1,
+            max_ratio: 2,
+            ..Limits::default()
+        };
         let mut pak = PakArchive::open(
             Cursor::new(make_zip(&[("ratio.bin", &wrapped, false)])),
             limits,

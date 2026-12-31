@@ -136,7 +136,7 @@ where
     copy(source, &mut out, 0, first)?;
     let mut position = first;
     for (n, &i) in order.iter().enumerate() {
-        if (&mut *out.cancelled)() {
+        if (out.cancelled)() {
             return Err(Error::from(std::io::Error::new(
                 std::io::ErrorKind::Interrupted,
                 "packing cancelled",
@@ -155,7 +155,7 @@ where
             8 => {
                 let mut z = DeflateEncoder::new(Vec::new(), Compression::default());
                 for chunk in data.chunks(64 * 1024) {
-                    if (&mut *out.cancelled)() {
+                    if (out.cancelled)() {
                         return Err(Error::from(std::io::Error::new(
                             std::io::ErrorKind::Interrupted,
                             "packing cancelled",

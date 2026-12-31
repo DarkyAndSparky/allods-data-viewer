@@ -103,16 +103,15 @@ pub fn extract_entry<R: Read + Seek>(
             fs::rename(&tmp, &target).map_err(Error::from)
         } else {
             fs::hard_link(&tmp, &target)
-                .and_then(|()| {
+                .map(|()| {
                     let _ = fs::remove_file(&tmp);
-                    Ok(())
                 })
                 .map_err(Error::from)
         }
     });
     if let Err(e) = publish_result {
         let _ = fs::remove_file(&tmp);
-        return Err(e.into());
+        return Err(e);
     }
     Ok(Outcome::Written {
         path: target,
