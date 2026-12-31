@@ -81,10 +81,10 @@ function docx(files: Map<string, Uint8Array>): HTMLElement {
 type Sheet = { name: string; path: string };
 function sheets(files: Map<string, Uint8Array>): Sheet[] {
   const book = parse(files, "xl/workbook.xml"), rels = parse(files, "xl/_rels/workbook.xml.rels"), targets = new Map<string,string>();
-  for (const r of els(rels, "Relationship")) targets.set(r.getAttribute("Id") ?? "", (r.getAttribute("Target") ?? "").replace(/^\\//, ""));
+  for (const r of els(rels, "Relationship")) targets.set(r.getAttribute("Id") ?? "", ((r.getAttribute("Target") ?? "").startsWith("/") ? (r.getAttribute("Target") ?? "").slice(1) : (r.getAttribute("Target") ?? "")));
   return els(book, "sheet").map((s, i) => {
     const target = targets.get(s.getAttribute("r:id") ?? s.getAttribute("id") ?? "") ?? ("worksheets/sheet" + (i + 1) + ".xml");
-    const path = target.startsWith("xl/") ? target : "xl/" + target.replace(/^\\.\\//, "");
+    const path = target.startsWith("xl/") ? target : "xl/" + (target.startsWith("./") ? target.slice(2) : target);
     return { name: s.getAttribute("name") ?? ("Sheet " + (i + 1)), path };
   }).filter((s) => files.has(s.path));
 }
@@ -103,7 +103,7 @@ function xlsx(files: Map<string, Uint8Array>, sheet: Sheet): HTMLElement {
   return table;
 }
 function pptx(files: Map<string, Uint8Array>): HTMLElement[] {
-  const names = Array.from(files.keys()).filter((n) => /^ppt\\/slides\\/slide\\d+\\.xml$/i.test(n)).sort((a,b) => Number(a.match(/slide(\\d+)/i)?.[1]) - Number(b.match(/slide(\\d+)/i)?.[1]));
+  const names = Array.from(files.keys()).filter((n) => n.startsWith("ppt/slides/") && /^slide[0-9]+[.]xml$/i.test(n.split("/").pop() ?? "")).sort((a,b) => Number(a.split("slide")[1]?.split(".")[0]) - Number(b.split("slide")[1]?.split(".")[0]));
   return names.map((name, i) => {
     const slide = el("section", "office-slide"); slide.append(el("small", "office-slide-number", "SLIDE " + (i + 1) + " / " + names.length));
     for (const shape of els(parse(files, name), "sp")) {
