@@ -167,6 +167,29 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
   root.append(toolbar, status, stage);
   if (kind === "legacy") { status.textContent = "Legacy binary Office files (.doc/.xls/.ppt) are not supported. Convert to DOCX, XLSX or PPTX."; return root; }
   if (!ui.api) { status.textContent = "Desktop file service is unavailable."; return root; }
+  // DOC/DOCX/XLS/XLSX/PPT/PPTX are parsed in Rust. ODF keeps its current reader temporarily.
+  if (kind !== "odt" && kind !== "ods" && kind !== "odp") {
+    try {
+      const parsed = await ui.api.office(path);
+      const heading = el("h2", "office-title", parsed.title || parsed.format_name);
+      const meta = el("p", "muted", [
+        parsed.format_name,
+        parsed.author ? " · " + parsed.author : "",
+        " · " + parsed.sections + " section(s)",
+      ].join(""));
+      const content = el("pre", "office-markdown", parsed.markdown || parsed.text || "No readable content was found.");
+      content.setAttribute("aria-label", parsed.format_name + " content");
+      stage.replaceChildren(heading, meta, content);
+      status.textContent = parsed.format.toUpperCase() + (parsed.resources ? " · " + parsed.resources + " embedded resource(s)" : "");
+      if (parsed.resources) {
+        stage.append(el("p", "muted", "Embedded resources were detected; inline rendering is a follow-up."));
+      }
+    } catch (error) {
+      stage.replaceChildren(el("p", "office-error", toAppError(error).detail));
+      status.textContent = "Could not open this Office document.";
+    }
+    return root;
+  }
   try {
     const bytes = new Uint8Array(await ui.api.media(path));
     const files = await unzip(bytes);
