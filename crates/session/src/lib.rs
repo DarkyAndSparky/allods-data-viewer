@@ -1031,6 +1031,24 @@ impl Session {
         }
     }
 
+    /// Resolves a loose file for native media playback without reading its contents.
+    /// Archive entries are intentionally rejected: the asset protocol needs a real file path
+    /// so the WebView can issue HTTP Range requests directly against the file on disk.
+    pub fn media_file_path(&self, vpath: &str) -> Result<PathBuf, SessionError> {
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                path.canonicalize()
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))
+            }
+            Target::Pak { .. } => Err(SessionError::Failed(format!(
+                "{vpath}: streaming playback is currently available for files in an opened folder, not archive entries"
+            ))),
+        }
+    }
+
     /// Reads a bounded byte window without loading a loose file in full.
     ///
     /// Archive entries are decoded through the existing archive reader and then sliced; this
