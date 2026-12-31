@@ -30,6 +30,7 @@ Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (t
 | `md-5` | 0.11.0 | 2026-03-27 | MIT OR Apache-2.0 | MD5 for `adv hex sum` | **in the project** |
 | `windows-sys` | 0.101.0 | 2026-11-30 | MIT OR Apache-2.0 | system calls of `adv proc` (read a process: tool-help snapshots, `VirtualQueryEx`, `ReadProcessMemory`), Windows targets only, in the crate `adv-proc` and nowhere else; features `Win32_Foundation`, `Win32_System_Diagnostics_Debug`, `Win32_System_Diagnostics_ToolHelp`, `Win32_System_Memory`, `Win32_System_Threading`, `Wdk_System_Threading`; approved by the owner 2026-12-28 (the older 0.61.2 is from 2025 and fails the rule) | **in the project** (0.1.153) |
 | `regex` | 1.13.2 | 2026-11-18 | MIT OR Apache-2.0 | regular expressions over bytes for HEX search (already in the lock file through Tauri) | **in the project** |
+| `undoc` | 0.40.0 | 2026-12-29 | MIT | Pure-Rust DOC/DOCX, XLS/XLSX and PPT/PPTX parsing, including legacy binary files and Windows code pages; Rust 1.88 MSRV; raster/FFI/refine features disabled | **in the project** (`adv-core::office`) |
 | `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
 | `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
 | `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
