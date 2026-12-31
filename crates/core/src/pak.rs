@@ -726,6 +726,12 @@ mod tests {
         let (data, layer) = pak.read(&e, Layer::Decoded).expect("decoded");
         assert_eq!(data, inner);
         assert_eq!(layer, Layer::Decoded);
+        let mut streamed_raw = Vec::new();
+        assert_eq!(pak.read_to(&e, Layer::Raw, &mut streamed_raw).expect("stream raw"), Layer::Raw);
+        assert_eq!(streamed_raw, wrapped);
+        let mut streamed_decoded = Vec::new();
+        assert_eq!(pak.read_to(&e, Layer::Decoded, &mut streamed_decoded).expect("stream decoded"), Layer::Decoded);
+        assert_eq!(streamed_decoded, inner);
         // A genuinely wrong CRC is still an error.
         bytes[cd + 16..cd + 20].copy_from_slice(&0xdead_beef_u32.to_le_bytes());
         let mut pak = open(bytes);
