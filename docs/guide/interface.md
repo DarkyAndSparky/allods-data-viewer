@@ -76,7 +76,7 @@ The `⧉` button in the path row copies the path on screen.
 - **Search** remembers the last 15 searches and highlights the match in the names.
 - **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel, kept while you page through pictures), a channel view (all, colour only, R, G, B, alpha),
   a background (checkerboard, dark, light) and **Reset all**.
-- **HEX** opens the full Binary Workbench, not a compressed side panel: paged byte view, text/regex search, checksums, marks, structure templates, bitmap view, compare and editing a separate copy. See [HEX-VIEWER.md](../HEX-VIEWER.md).
+- **HEX** opens the full, read-only Binary Workbench, not a compressed side panel: paged byte view, text/regex search, checksums, marks, structure hints, bitmap view and a first-4-KiB binary comparison. It does not edit or patch the source. See [HEX-VIEWER.md](../HEX-VIEWER.md).
 
 ## Special workspaces
 
