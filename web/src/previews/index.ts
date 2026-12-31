@@ -19,6 +19,7 @@ import { imagePane } from "./image";
 import { wirePanZoom } from "./panzoom";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
+import { mediaPane, mediaType } from "./media";
 import { mountHexViewer } from "./hex";
 import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
