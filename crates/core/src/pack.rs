@@ -21,7 +21,10 @@ fn fit16(v: usize) -> Result<u16> {
     u16::try_from(v).map_err(|_| Error::format("field longer than 65535 bytes"))
 }
 
-struct CancelWriter<'a, W, F> { inner: &'a mut W, cancelled: &'a mut F }
+struct CancelWriter<'a, W, F> {
+    inner: &'a mut W,
+    cancelled: &'a mut F,
+}
 
 impl<W: Write, F: FnMut() -> bool> Write for CancelWriter<'_, W, F> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -33,7 +36,9 @@ impl<W: Write, F: FnMut() -> bool> Write for CancelWriter<'_, W, F> {
         }
         self.inner.write(buf)
     }
-    fn flush(&mut self) -> std::io::Result<()> { self.inner.flush() }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 fn copy<R: Read + Seek, W: Write>(r: &mut R, out: &mut W, from: u64, to: u64) -> Result<()> {
@@ -100,7 +105,11 @@ pub fn pack_with_cancel<R, W, F>(
     out: &mut W,
     mut cancelled: F,
 ) -> Result<()>
-where R: Read + Seek, W: Write, F: FnMut() -> bool {
+where
+    R: Read + Seek,
+    W: Write,
+    F: FnMut() -> bool,
+{
     let mut out = CancelWriter { inner: out, cancelled: &mut cancelled };
     let mut dir = zipdir::read(source, &Limits::default())?;
     if replaced.keys().any(|&i| i >= dir.records.len()) {
