@@ -473,6 +473,22 @@ mod tests {
     }
 
     #[test]
+    fn nested_zlib_ratio_limit_is_enforced() {
+        let expanded = vec![0x31; 64 * 1024];
+        let wrapped = zlib(&expanded);
+        let mut limits = Limits::default();
+        limits.ratio_floor = 1;
+        limits.max_ratio = 2;
+        let mut pak = PakArchive::open(
+            Cursor::new(make_zip(&[("ratio.bin", &wrapped, false)])),
+            limits,
+        )
+        .expect("open");
+        let entry = pak.entries()[0].clone();
+        assert!(matches!(pak.read(&entry, Layer::Decoded), Err(Error::Limit(_))));
+    }
+
+    #[test]
     fn broken_zlib_is_treated_as_plain_data() {
         let mut fake = vec![0x78, 0x9C];
         fake.extend_from_slice(b"not really zlib data at all");
