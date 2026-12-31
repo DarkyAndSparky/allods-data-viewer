@@ -861,9 +861,21 @@ mod tests {
         let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         zw.start_file("same.bin", opts).expect("first entry");
         std::io::Write::write_all(&mut zw, b"first").expect("first payload");
-        zw.start_file("same.bin", opts).expect("duplicate entry");
+        zw.start_file("same.bi2", opts).expect("second entry");
         std::io::Write::write_all(&mut zw, b"second").expect("second payload");
         zw.finish().expect("finish");
+        // ZipWriter refuses to write a repeated name, so rename the second entry in the
+        // finished bytes (same length, so every offset stays valid).
+        let mut bytes = std::fs::read(&pak).expect("read");
+        let mut renamed = 0;
+        for at in 0..=bytes.len() - 8 {
+            if bytes[at..at + 8] == *b"same.bi2" {
+                bytes[at..at + 8].copy_from_slice(b"same.bin");
+                renamed += 1;
+            }
+        }
+        assert_eq!(renamed, 2, "local header and central directory");
+        std::fs::write(&pak, bytes).expect("write");
 
         let output = dir.path().join("unpacked");
         let mut progress = |_: u32, _: u32, _: &str| {};
