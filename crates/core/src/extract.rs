@@ -71,7 +71,6 @@ pub fn extract_entry<R: Read + Seek>(
     if target.exists() && !options.overwrite {
         return Ok(Outcome::Exists(target));
     }
-    let (data, _) = pak.read(entry, options.layer)?;
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -93,7 +92,7 @@ pub fn extract_entry<R: Read + Seek>(
             }
         })
         .ok_or_else(|| Error::format("could not allocate a unique extraction temporary file"))??;
-    let write_result = file.write_all(&data).and_then(|()| file.sync_all());
+    let write_result = pak.read_to(entry, options.layer, &mut file).and_then(|_| file.sync_all().map_err(Into::into));
     drop(file);
     if let Err(e) = write_result.and_then(|()| fs::rename(&tmp, &target)) {
         let _ = fs::remove_file(&tmp);
