@@ -171,38 +171,42 @@ function button(label: string, click: () => void, title?: string): HTMLButtonEle
 /** Render the parser's Markdown as safe DOM nodes; source text is never assigned to innerHTML. */
 function markdownView(source: string): HTMLElement {
   const root = el("article", "office-document");
-  const lines = source.replace(/\\r/g, "").split("\\n");
+  const fence = String.fromCharCode(96).repeat(3);
+  const lines = source.replace(/\r/g, "").split("\n");
   const inline = (target: HTMLElement, value: string): void => {
-    const pattern = /(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|`[^`]+`)/g;
+    const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
     let offset = 0;
     for (const match of value.matchAll(pattern)) {
       const token = match[0];
       const index = match.index ?? 0;
       target.append(document.createTextNode(value.slice(offset, index)));
-      const content = token.slice(token.startsWith("**") ? 2 : 1, token.startsWith("**") ? -2 : -1);
-      const node = token.startsWith("**") ? el("strong") : token.startsWith("*") ? el("em") : el("code");
+      const strong = token.startsWith("**");
+      const content = token.slice(strong ? 2 : 1, strong ? -2 : -1);
+      const node = el(strong ? "strong" : "em");
       node.textContent = content;
       target.append(node);
       offset = index + token.length;
     }
     target.append(document.createTextNode(value.slice(offset)));
   };
-  const cells = (line: string): string[] => line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map((part) => part.trim());
-  const isTableRule = (line: string): boolean => /^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$/.test(line);
+  const cells = (line: string): string[] =>
+    line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((part) => part.trim());
+  const isTableRule = (line: string): boolean =>
+    /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
   let i = 0;
   let list: HTMLElement | null = null;
   let listKind = "";
   while (i < lines.length) {
     const line = lines[i] ?? "";
     if (!line.trim()) { list = null; listKind = ""; i++; continue; }
-    if (line.startsWith("```")) {
+    if (line.startsWith(fence)) {
       const code: string[] = [];
       i++;
-      while (i < lines.length && !(lines[i] ?? "").startsWith("```")) code.push(lines[i++] ?? "");
+      while (i < lines.length && !(lines[i] ?? "").startsWith(fence)) code.push(lines[i++] ?? "");
       if (i < lines.length) i++;
       const pre = el("pre", "office-code");
       const content = el("code");
-      content.textContent = code.join("\\n");
+      content.textContent = code.join("\n");
       pre.append(content);
       root.append(pre);
       list = null;
@@ -226,7 +230,7 @@ function markdownView(source: string): HTMLElement {
       list = null;
       continue;
     }
-    const heading = /^(#{1,6})\\s+(.+)$/.exec(line);
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     if (heading) {
       const node = el("h" + heading[1]!.length, "office-heading");
       inline(node, heading[2] ?? "");
@@ -235,7 +239,7 @@ function markdownView(source: string): HTMLElement {
       i++;
       continue;
     }
-    const item = /^\\s*(?:[-*+]\\s+|(\\d+)\\.\\s+)(.+)$/.exec(line);
+    const item = /^\s*(?:[-*+]\s+|(\d+)\.\s+)(.+)$/.exec(line);
     if (item) {
       const kind = item[1] ? "ol" : "ul";
       if (!list || listKind !== kind) {
@@ -253,7 +257,10 @@ function markdownView(source: string): HTMLElement {
     listKind = "";
     const paragraph = [line.trim()];
     i++;
-    while (i < lines.length && (lines[i] ?? "").trim() && !/^(#{1,6})\\s|^\\s*(?:[-*+]\\s+|\\d+\\.\\s+)|```/.test(lines[i] ?? "") && !((lines[i] ?? "").includes("|") && isTableRule(lines[i + 1] ?? ""))) {
+    while (i < lines.length && (lines[i] ?? "").trim() &&
+      !/^(#{1,6})\s|^\s*(?:[-*+]\s+|\d+\.\s+)/.test(lines[i] ?? "") &&
+      !(lines[i] ?? "").startsWith(fence) &&
+      !((lines[i] ?? "").includes("|") && isTableRule(lines[i + 1] ?? ""))) {
       paragraph.push((lines[i] ?? "").trim());
       i++;
     }
