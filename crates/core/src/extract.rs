@@ -96,12 +96,14 @@ pub fn extract_entry<R: Read + Seek>(
     drop(file);
     let publish_result = write_result.and_then(|()| {
         if options.overwrite {
-            fs::rename(&tmp, &target)
+            fs::rename(&tmp, &target).map_err(Error::from)
         } else {
-            fs::hard_link(&tmp, &target).and_then(|()| {
-                let _ = fs::remove_file(&tmp);
-                Ok(())
-            })
+            fs::hard_link(&tmp, &target)
+                .and_then(|()| {
+                    let _ = fs::remove_file(&tmp);
+                    Ok(())
+                })
+                .map_err(Error::from)
         }
     });
     if let Err(e) = publish_result {
