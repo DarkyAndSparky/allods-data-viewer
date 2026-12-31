@@ -75,26 +75,29 @@ jobs:
           set -euo pipefail
           required='["CI","Security","CodeQL","Gitleaks"]'
           for attempt in $(seq 1 60); do
-            runs=$(curl --fail --silent --show-error \
+            response=$(curl --fail --silent --show-error \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")
-            selected=$(jq -c --arg sha "$HEAD_SHA" --argjson required "$required" \
-              '[.workflow_runs[] | select(.head_sha == $sha and (.name as $n | $required | index($n) != null))] | group_by(.name) | map(max_by(.created_at))')
+            selected=$(jq -c --arg sha "$HEAD_SHA" --argjson required "$required" '
+              [.workflow_runs[]
+                | select(.head_sha == $sha)
+                | select(.name as $n | ($required | index($n)) != null)]
+              | sort_by(.created_at)
+              | group_by(.name)
+              | map(last)')
             count=$(jq 'length' <<< "$selected")
-            if [[ "$count" -eq 4 ]]; then
-              pending=$(jq '[.[] | select(.status != "completed")] | length' <<< "$selected")
-              if [[ "$pending" -eq 0 ]]; then
-                failures=$(jq -r '[.[] | select(.conclusion != "success") | "\(.name)=\(.conclusion)"] | join(", ")' <<< "$selected")
-                if [[ -n "$failures" ]]; then
-                  echo "Quality workflows failed: $failures"
-                  exit 1
-                fi
-                echo "All quality workflows passed for $HEAD_SHA"
-                exit 0
-              fi
+            echo "Quality workflows for $HEAD_SHA ($attempt/60):"
+            jq -r '.[] | "  (.name): (.status) / (.conclusion // "pending")"' <<< "$selected"
+            if [[ "$count" -eq 4 ]] && jq -e 'all(.[]; .status == "completed" and .conclusion == "success")' >/dev/null <<< "$selected"; then
+              echo "All quality workflows passed for $HEAD_SHA"
+              exit 0
             fi
-            echo "Waiting for quality workflows ($attempt/60; found $count/4)"
+            if jq -e 'any(.[]; .status == "completed" and .conclusion != "success")' >/dev/null <<< "$selected"; then
+              echo "A required quality workflow failed:"
+              jq -r '.[] | select(.status == "completed" and .conclusion != "success") | "  (.name)=(.conclusion)"' <<< "$selected"
+              exit 1
+            fi
             sleep 20
           done
           echo "Timed out waiting for CI, Security, CodeQL and Gitleaks"
