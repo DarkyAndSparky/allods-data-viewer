@@ -16,25 +16,30 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
   const bar = h("div", { class: "toolbar compact" });
   const info = h("span", { text: tf(ui.lang, "imageInfo", { w: p.width, h: p.height, format: p.format }) });
   bar.append(info);
-  if (p.guessed && p.candidates.length > 1) {
-    const sel = h("select", { attrs: { "aria-label": ui.tr("sizeLabel"), title: ui.tr("sizeGuessed") } });
-    p.candidates.forEach(([w, hh], i) => {
-      const label = p.labels[i] ? ` ${p.labels[i]}` : "";
-      const o = h("option", { text: `${w}×${hh}${label}`, attrs: { value: String(i) } });
-      o.selected = i === p.index;
-      sel.append(o);
-    });
-    sel.addEventListener("change", () => void ui.select(path, Number(sel.value)));
-    const auto = h("button", { class: "btn", text: ui.tr("sizeAuto"), attrs: { type: "button" } });
+  if (p.guessed) {
+    const sizeControl = h("label", { class: "image-tool" },
+      h("span", { class: "image-tool-label", text: ui.tr("sizeLabel") }));
+    if (p.candidates.length > 1) {
+      const sel = h("select", { attrs: { "aria-label": ui.tr("sizeLabel"), title: ui.tr("sizeGuessed") } });
+      p.candidates.forEach(([w, hh], i) => {
+        const label = p.labels[i] ? ` ${p.labels[i]}` : "";
+        const o = h("option", { text: `${w}×${hh}${label}`, attrs: { value: String(i) } });
+        o.selected = i === p.index;
+        sel.append(o);
+      });
+      sel.addEventListener("change", () => void ui.select(path, Number(sel.value)));
+      sizeControl.append(sel);
+      // Ctrl+click on the size line steps through the candidates (8x512 -> 16x256 -> ...).
+      info.title = ui.tr("sizeCycleHint");
+      info.style.cursor = "pointer";
+      info.addEventListener("click", (e: MouseEvent) => {
+        if (!e.ctrlKey) return;
+        void ui.select(path, (p.index + 1) % p.candidates.length);
+      });
+    }
+    const auto = h("button", { class: "btn", text: ui.tr("sizeAuto"), attrs: { type: "button", title: ui.tr("sizeAuto") } });
     auto.addEventListener("click", () => void ui.select(path));
-    // Ctrl+click on the size line steps through the candidates (8x512 -> 16x256 -> ...).
-    info.title = ui.tr("sizeCycleHint");
-    info.style.cursor = "pointer";
-    info.addEventListener("click", (e: MouseEvent) => {
-      if (!e.ctrlKey) return;
-      void ui.select(path, (p.index + 1) % p.candidates.length);
-    });
-    bar.append(sel, auto);
+    bar.append(sizeControl, auto);
   }
   box.append(bar);
   if (ui.api) {
