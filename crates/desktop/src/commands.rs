@@ -7,7 +7,7 @@ use adv_session::{Item, Session, SessionError};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State};
@@ -20,6 +20,42 @@ pub struct AppState {
     pub tool_cancel: Arc<AtomicBool>,
     /// Set when the user pauses a long Tools operation.
     pub tool_paused: Arc<AtomicBool>,
+    /// Allows only one operation to own the shared pause/cancel controls at a time.
+    tool_running: Arc<AtomicBool>,
+}
+
+struct ToolRunGuard(Arc<AtomicBool>);
+
+impl Drop for ToolRunGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn begin_tool(state: &AppState) -> Result<ToolRunGuard, AppError> {
+    state
+        .tool_running
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .map_err(|_| AppError {
+            code: "busy",
+            detail: "another Tools operation is already running".to_owned(),
+        })?;
+    state.tool_cancel.store(false, Ordering::SeqCst);
+    state.tool_paused.store(false, Ordering::SeqCst);
+    Ok(ToolRunGuard(Arc::clone(&state.tool_running)))
+}
+
+impl AppState {
+    fn check_output_path(&self, output: &std::path::Path) -> Result<(), AppError> {
+        let sessions = self.sessions.lock().map_err(|_| AppError {
+            code: "failed",
+            detail: "session lock poisoned".to_owned(),
+        })?;
+        for session in sessions.values() {
+            session.check_output_path(output).map_err(AppError::from)?;
+        }
+        Ok(())
+    }
 }
 
 /// An error for the UI: a stable code to translate plus the technical English detail.
@@ -1256,6 +1292,7 @@ async fn hex_save_copy(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
+        s.check_output_path(&target).map_err(AppError::from)?;
         let edits: Vec<adv_session::hexedit::Edit> = edits
             .into_iter()
             .map(|(offset, bytes)| adv_session::hexedit::Edit { offset, bytes })
@@ -1301,6 +1338,7 @@ async fn hex_save_ops(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
+        s.check_output_path(&target).map_err(AppError::from)?;
         let ops = ops
             .into_iter()
             .map(|o| match o.kind.as_str() {
@@ -1387,6 +1425,7 @@ async fn hex_save_range(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
+        s.check_output_path(&target).map_err(AppError::from)?;
         s.save_range(&path, offset, length, &target, true)
             .map_err(AppError::from)
     })
@@ -1790,20 +1829,14 @@ async fn tool_extract_all(
     path: String,
     output: String,
 ) -> Result<ToolReport, AppError> {
-    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
-    // them here, cancelling (or pausing and never resuming) one run would leave every later
-    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
-    state
-        .tool_cancel
-        .store(false, std::sync::atomic::Ordering::SeqCst);
-    state
-        .tool_paused
-        .store(false, std::sync::atomic::Ordering::SeqCst);
+    // The controls are shared by the UI, so only one tool may own them at a time.
+    let run_guard = begin_tool(&state)?;
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
     );
     blocking(move || {
+        let _run_guard = run_guard;
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "unpack", done, total, note);
         };
@@ -1820,6 +1853,9 @@ async fn tool_extract_all(
         let mut lines = report.collisions;
         lines.extend(report.failed);
         lines.extend(report.skipped);
+        if report.cancelled {
+            lines.push("Cancelled; partial extraction output was removed".to_owned());
+        }
         lines.push(format!(
             "Entries: {}, not written: {}",
             report.entries, report.not_written
@@ -1839,20 +1875,14 @@ async fn tool_verify(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<ToolReport, AppError> {
-    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
-    // them here, cancelling (or pausing and never resuming) one run would leave every later
-    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
-    state
-        .tool_cancel
-        .store(false, std::sync::atomic::Ordering::SeqCst);
-    state
-        .tool_paused
-        .store(false, std::sync::atomic::Ordering::SeqCst);
+    // The controls are shared by the UI, so only one tool may own them at a time.
+    let run_guard = begin_tool(&state)?;
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
     );
     blocking(move || {
+        let _run_guard = run_guard;
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "verify", done, total, note);
         };
@@ -1880,20 +1910,14 @@ async fn tool_pack(
     source: String,
     output: String,
 ) -> Result<ToolReport, AppError> {
-    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
-    // them here, cancelling (or pausing and never resuming) one run would leave every later
-    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
-    state
-        .tool_cancel
-        .store(false, std::sync::atomic::Ordering::SeqCst);
-    state
-        .tool_paused
-        .store(false, std::sync::atomic::Ordering::SeqCst);
+    // The controls are shared by the UI, so only one tool may own them at a time.
+    let run_guard = begin_tool(&state)?;
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
     );
     blocking(move || {
+        let _run_guard = run_guard;
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "pack", done, total, note);
         };
@@ -1928,20 +1952,14 @@ async fn tool_roundtrip(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<ToolReport, AppError> {
-    // Cancel and pause are AppState-wide flags shared by every Tools run; without resetting
-    // them here, cancelling (or pausing and never resuming) one run would leave every later
-    // run on any tool instantly cancelled (or silently stuck waiting to be resumed).
-    state
-        .tool_cancel
-        .store(false, std::sync::atomic::Ordering::SeqCst);
-    state
-        .tool_paused
-        .store(false, std::sync::atomic::Ordering::SeqCst);
+    // The controls are shared by the UI, so only one tool may own them at a time.
+    let run_guard = begin_tool(&state)?;
     let cancel = adv_session::tools::Cancel::from_flags(
         state.tool_cancel.clone(),
         state.tool_paused.clone(),
     );
     blocking(move || {
+        let _run_guard = run_guard;
         let mut progress = |done: u32, total: u32, note: &str| {
             emit_progress(&app, "roundtrip", done, total, note);
         };
@@ -2043,6 +2061,7 @@ async fn save_as(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
+        s.check_output_path(&target).map_err(AppError::from)?;
         if format == "avi" {
             // Written to the file piece by piece: an uncompressed video is far too big for memory.
             s.video_avi(&path, &target)?;
@@ -2294,7 +2313,11 @@ const MAX_REPORT: usize = 256 * 1024 * 1024;
 /// Writes a text report (a CSV list of differences) made by the page to a file chosen in the save
 /// dialog. Only `.csv` and `.txt` files are written.
 #[tauri::command]
-async fn save_text(dest: String, text: String) -> Result<(), AppError> {
+async fn save_text(
+    state: State<'_, AppState>,
+    dest: String,
+    text: String,
+) -> Result<(), AppError> {
     blocking(move || {
         let target = PathBuf::from(&dest);
         let ext = target
@@ -2306,6 +2329,7 @@ async fn save_text(dest: String, text: String) -> Result<(), AppError> {
                 detail: format!("{dest}: the destination must be an absolute .csv or .txt path"),
             });
         }
+        state.check_output_path(&target)?;
         if text.len() > MAX_REPORT {
             return Err(AppError {
                 code: "wrong_kind",
@@ -2325,7 +2349,11 @@ const MAX_SCREENSHOT: usize = 64 * 1024 * 1024;
 
 /// Writes a PNG screenshot of the 3D view, made by the page, to a file chosen in the save dialog.
 #[tauri::command]
-async fn save_screenshot(dest: String, data: Vec<u8>) -> Result<(), AppError> {
+async fn save_screenshot(
+    state: State<'_, AppState>,
+    dest: String,
+    data: Vec<u8>,
+) -> Result<(), AppError> {
     blocking(move || {
         let target = PathBuf::from(&dest);
         if !target.is_absolute() {
@@ -2334,6 +2362,7 @@ async fn save_screenshot(dest: String, data: Vec<u8>) -> Result<(), AppError> {
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
+        state.check_output_path(&target)?;
         if data.len() > MAX_SCREENSHOT || !data.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Err(AppError {
                 code: "wrong_kind",

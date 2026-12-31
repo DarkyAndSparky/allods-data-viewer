@@ -174,6 +174,17 @@ pub fn extract_all_archive(
         cancel.wait_while_paused();
         if cancel.is_cancelled() {
             report.cancelled = true;
+            report.not_written = directory
+                .records
+                .iter()
+                .filter(|record| {
+                    let name = String::from_utf8_lossy(&record.name);
+                    !name.ends_with('/') && !written.contains_key(name.as_ref())
+                })
+                .count();
+            drop(pak);
+            // Do not leave a partial extraction that could be mistaken for a complete one.
+            let _ = std::fs::remove_dir_all(output);
             return Ok(report);
         }
         progress(i as u32, total, e.path.as_str());
@@ -188,6 +199,21 @@ pub fn extract_all_archive(
                 .push(format!("name collision, not written: {}", p.display())),
             Err(err) => report.failed.push(format!("failed {}: {err}", e.path)),
         }
+    }
+    cancel.wait_while_paused();
+    if cancel.is_cancelled() {
+        report.cancelled = true;
+        report.not_written = directory
+            .records
+            .iter()
+            .filter(|record| {
+                let name = String::from_utf8_lossy(&record.name);
+                !name.ends_with('/') && !written.contains_key(name.as_ref())
+            })
+            .count();
+        drop(pak);
+        let _ = std::fs::remove_dir_all(output);
+        return Ok(report);
     }
     for s in pak.skipped() {
         report
@@ -275,6 +301,11 @@ pub fn verify_crc(
         };
         let list: Vec<Entry> = pak.entries().to_vec();
         for e in &list {
+            cancel.wait_while_paused();
+            if cancel.is_cancelled() {
+                report.cancelled = true;
+                return Ok(report);
+            }
             match pak.read(e, Layer::Raw) {
                 Ok(_) => report.ok += 1,
                 Err(err) => {
@@ -374,6 +405,14 @@ pub fn pack_from_manifest(
         }
     }
     let changed = replaced.len();
+    cancel.wait_while_paused();
+    if cancel.is_cancelled() {
+        return Ok(PackReport {
+            entries: entries.len(),
+            changed,
+            cancelled: true,
+        });
+    }
     let target = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

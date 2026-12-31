@@ -790,6 +790,58 @@ impl Session {
         &self.root
     }
 
+    /// Refuses to overwrite source files in an opened client.
+    ///
+    /// New files are allowed. For a directory session, existing files under the opened root
+    /// are protected; for a single-archive session, the archive itself is protected.
+    /// Symlink destinations are rejected to prevent writes being redirected through a link.
+    pub fn check_output_path(&self, output: &Path) -> Result<(), SessionError> {
+        if !output.is_absolute() {
+            return Err(SessionError::BadPath(format!(
+                "{}: output path must be absolute",
+                output.display()
+            )));
+        }
+        if std::fs::symlink_metadata(output)
+            .is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
+            return Err(SessionError::BadPath(format!(
+                "{}: writing through a symbolic link is not allowed",
+                output.display()
+            )));
+        }
+        let resolved = if output.exists() {
+            std::fs::canonicalize(output)
+        } else {
+            let parent = output.parent().ok_or_else(|| {
+                SessionError::BadPath(format!("{}: output has no parent directory", output.display()))
+            })?;
+            let name = output.file_name().ok_or_else(|| {
+                SessionError::BadPath(format!("{}: output has no file name", output.display()))
+            })?;
+            std::fs::canonicalize(parent).map(|p| p.join(name))
+        }
+        .map_err(|error| SessionError::Failed(format!("{}: {error}", output.display())))?;
+        let root = std::fs::canonicalize(&self.root)
+            .map_err(|error| SessionError::Failed(format!("{}: {error}", self.root.display())))?;
+
+        let protected = if let Some(only) = &self.only {
+            let source = std::fs::canonicalize(root.join(only)).map_err(|error| {
+                SessionError::Failed(format!("{}: {error}", root.join(only).display()))
+            })?;
+            resolved == source
+        } else {
+            output.exists() && resolved.starts_with(&root)
+        };
+        if protected {
+            return Err(SessionError::BadPath(format!(
+                "{}: refusing to overwrite an opened client source; choose a destination outside the source file",
+                output.display()
+            )));
+        }
+        Ok(())
+    }
+
     fn with_pak<T>(
         &self,
         file: &Path,
@@ -3162,6 +3214,31 @@ mod tests {
         );
         std::fs::write(dir.path().join("loose.txt"), b"loose").expect("write");
         dir
+    }
+
+    #[test]
+    fn output_path_protection_refuses_existing_client_files() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+        let source = dir.path().join("loose.txt");
+        let outside = tempfile::tempdir().expect("outside");
+        let output = outside.path().join("export.txt");
+
+        assert!(session.check_output_path(&source).is_err());
+        assert!(session.check_output_path(&output).is_ok());
+
+        let new_file_inside = dir.path().join("new-export.txt");
+        assert!(session.check_output_path(&new_file_inside).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_path_protection_rejects_symlink_destinations() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+        let link = dir.path().join("linked-output.txt");
+        std::os::unix::fs::symlink(dir.path().join("loose.txt"), &link).expect("symlink");
+        assert!(session.check_output_path(&link).is_err());
     }
 
     #[test]
