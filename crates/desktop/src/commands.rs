@@ -2330,6 +2330,7 @@ pub fn run() {
             loc_page,
             loc_folder,
             preview,
+            get_media,
             read_binary_window,
             search_binary,
             search_regex,
