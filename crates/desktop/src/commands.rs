@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The sessions the window looks at: one per pane. Pane `"b"` is the second client; anything else is pane A.
 #[derive(Default)]
@@ -999,6 +999,26 @@ async fn get_media(
     })
     .await?;
     Ok(Response::new(bytes))
+}
+
+
+/// Grants the embedded WebView access to one resolved loose media file and returns its path.
+/// The frontend converts it to a Tauri asset URL; the asset protocol serves HTTP Range requests,
+/// so large videos are read on demand instead of being copied into a single IPC buffer.
+#[tauri::command]
+async fn get_media_path(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<String, AppError> {
+    let s = state.session(side.as_deref())?;
+    let file = blocking(move || s.media_file_path(&path).map_err(AppError::from)).await?;
+    app.asset_protocol_scope().allow_file(&file).map_err(|e| AppError {
+        code: "failed",
+        detail: format!("{}: could not grant media playback access: {e}", file.display()),
+    })?;
+    Ok(file.to_string_lossy().into_owned())
 }
 
 
@@ -2331,6 +2351,7 @@ pub fn run() {
             loc_folder,
             preview,
             get_media,
+            get_media_path,
             read_binary_window,
             search_binary,
             search_regex,
