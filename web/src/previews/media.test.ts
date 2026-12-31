@@ -37,10 +37,15 @@ describe("decodedAudioPeaks", () => {
   });
 
   it("mixes channels and caps buckets to the decoded frame count", () => {
-    expect(decodedAudioPeaks([
+    const peaks = decodedAudioPeaks([
       new Float32Array([0.2, 0.1]),
       new Float32Array([-0.4, 0.8]),
-    ], 2, 20)).toEqual([[-0.4, 0.2], [0.1, 0.8]]);
+    ], 2, 20);
+    expect(peaks).toHaveLength(2);
+    expect(peaks[0]![0]).toBeCloseTo(-0.4);
+    expect(peaks[0]![1]).toBeCloseTo(0.2);
+    expect(peaks[1]![0]).toBeCloseTo(0.1);
+    expect(peaks[1]![1]).toBeCloseTo(0.8);
   });
 
   it("returns no peaks for empty input", () => {
