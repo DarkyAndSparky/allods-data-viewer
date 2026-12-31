@@ -38,6 +38,7 @@ pub mod material;
 pub mod mp3;
 pub mod mp3dec;
 pub mod oggwrite;
+pub mod office;
 pub mod ogv;
 pub mod pack;
 pub mod packsinfo;
