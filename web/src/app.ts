@@ -102,7 +102,8 @@ export class App implements Ui {
   /** Builds the window. */
   mount(): void {
     const theme = saved("theme");
-    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    if (theme === "light" || theme === "dark" || theme === "contrast") document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
     this.render();
   }
 

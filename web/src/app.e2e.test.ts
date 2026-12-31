@@ -31,6 +31,17 @@ beforeEach(() => {
 });
 
 describe("the viewer window", () => {
+  it("restores the saved high-contrast theme on startup", () => {
+    localStorage.setItem("theme", "contrast");
+    document.documentElement.dataset.theme = "dark";
+    const host = document.createElement("div");
+    host.id = "app";
+    document.body.replaceChildren(host);
+    const app = new App(host, mockInvoke(), ["en"], "/", null);
+    app.mount();
+    expect(document.documentElement.dataset.theme).toBe("contrast");
+  });
+
   it("shows the tree of the opened folder and the census in the status bar", async () => {
     const app = await openApp();
     const tree = app.tree.textContent ?? "";
