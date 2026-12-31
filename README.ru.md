@@ -3,7 +3,7 @@
 # Allods Data Viewer
 
 Открытый просмотрщик, распаковщик и конвертер ресурсов клиента игры Allods Online:
-архивы, локализация, текстуры, звук, видео и модели.
+архивы, локализация, текстуры, звук, видео, PDF, документы Office и модели.
 
 > Ранняя разработка. Что работает: [docs/STATUS.md](docs/STATUS.md). План: [docs/ROADMAP.md](docs/ROADMAP.md). Что менялось: [docs/CHANGELOG.md](docs/CHANGELOG.md). Поддерживаемые версии клиента: [docs/SUPPORTED-VERSIONS.md](docs/SUPPORTED-VERSIONS.md).
 
@@ -31,7 +31,7 @@
 
 Пошаговые инструкции для тех, кто не программирует (Windows с PowerShell, Linux с системными пакетами, решение проблем):
 [docs/guide/install.ru.md](docs/guide/install.ru.md) на русском и [docs/guide/install.md](docs/guide/install.md) на английском.
-Коротко, когда установлены Rust 1.100 (версию фиксирует `rust-toolchain.toml`), Node.js 26 или новее и, в Windows, Microsoft C++ Build Tools (в Linux пакеты WebKitGTK 4.1):
+Коротко, когда установлены Rust 1.101.0 (версию фиксирует `rust-toolchain.toml`), Node.js 26 или новее и, в Windows, Microsoft C++ Build Tools (в Linux пакеты WebKitGTK 4.1):
 
 ```
 bash ./scripts/local/run-app.sh        # Linux; в Windows: scripts\local\run-app.ps1
@@ -42,7 +42,7 @@ bash ./scripts/local/run-app.sh        # Linux; в Windows: scripts\local\run-ap
 
 ## Разработка и тесты
 
-Нужны [Rust](https://rustup.rs) (stable, 1.100 или новее) и [Node.js](https://nodejs.org) 26 или новее (LTS).
+Нужны [Rust](https://rustup.rs) (stable, 1.101.0 или новее) и [Node.js](https://nodejs.org) 26 или новее (LTS).
 В Windows для Rust также нужны Microsoft C++ Build Tools.
 
 ```

@@ -1,20 +1,27 @@
-# Built-in Office and OpenDocument preview
+# Microsoft Office and OpenDocument preview
 
-Microsoft Office parsing is performed by the native Rust core through `adv-core::office` and the pure-Rust `undoc` library. The WebView receives bounded Markdown/text and metadata; it does not unzip OOXML packages or parse Office XML/binary records.
+## Microsoft Office
 
-## Microsoft formats
+The main Viewer sends Microsoft Office files to the native Rust core. The WebView does not unzip packages or parse Office XML/binary records.
 
-- DOCX, XLSX, PPTX.
-- Legacy binary DOC, XLS and PPT (97–2003).
-- XLS additionally supports Excel 5.0/95 and 2.x–4.0; Word 6.0/95 DOC files are read for text and basic structure, with known limitations in notes, headers and pictures.
-- Legacy code pages are enabled, including Windows-1251 for Cyrillic content.
+Enabled formats:
 
-This is a structured content reader, not a pixel-perfect Microsoft Office renderer. It preserves headings, paragraphs, lists, tables, links and supported document structure. It does not execute macros, scripts, external links or embedded active content. Formula recalculation and exact Office layout are not promised. Embedded resources are counted but are not yet displayed inline.
+- Word: legacy binary `.doc` and OOXML `.docx`.
+- Excel: legacy binary `.xls` and OOXML `.xlsx`.
+- PowerPoint: legacy binary `.ppt` and OOXML `.pptx`.
+
+The parser uses the pure-Rust `undoc` crate. The preview shows the parser's Markdown/text representation, title and author when present, section count, and the number of embedded resources detected. It is a structured text preview, not a pixel-perfect Office renderer. Formula recalculation, exact pagination/layout, macro execution, external-link execution and inline rendering of embedded resources are not provided.
+
+**Compatibility status:** all six formats are enabled in the build, but the current in-repository tests verify format registration, unknown-input handling and size limits. They do not yet establish compatibility with a representative corpus of real 2010-era client documents. In particular, legacy DOC/XLS/PPT files must be validated against real samples before claiming broad compatibility. Unsupported or malformed input should return a preview error; it must not modify the source file.
 
 ## OpenDocument
 
-ODT, ODS and ODP retain the existing basic reader during this migration. Moving ODF parsing into the Rust core is a follow-up; it must not be mistaken for the Microsoft Office parser.
+ODT, ODS and ODP retain the previous basic WebView reader. It extracts simple text and tables from the document package. This path has not yet been migrated to Rust and does not provide complete layout or embedded-object rendering.
 
-## Safety and limits
+## Safety limits and source preservation
 
-The native reader accepts at most 128 MiB of source data and caps rendered Markdown/text at 32 MiB before crossing Tauri IPC. Original files are read-only and are never modified or converted in place. Any future conversion must write a separate output file.
+- Maximum source size: 128 MiB for Microsoft Office parsing.
+- Maximum rendered Markdown/text: 32 MiB per representation before returning through Tauri IPC.
+- Original documents are read-only and are never overwritten.
+- Any future conversion/export must create a separate output file chosen by the user; it must not replace or rewrite the original.
+- Macros, scripts and external content are not executed.

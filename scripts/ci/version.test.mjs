@@ -13,6 +13,7 @@ test('write only touches the project packages in Cargo.lock', () => {
     'name = "adv-core"\nversion = "0.1.1"\n',
     'name = "adv-cli"\nversion = "0.1.1"\n',
     'name = "adv-desktop"\nversion = "0.1.1"\n',
+    'name = "adv-proc"\nversion = "0.1.1"\n',
     'name = "adv-session"\nversion = "0.1.1"\n',
     'name = "tracing-core"\nversion = "0.1.1"\n',
   ].join('\n');

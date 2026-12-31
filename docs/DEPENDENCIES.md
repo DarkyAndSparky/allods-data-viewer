@@ -31,8 +31,8 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 | `windows-sys` | 0.101.0 | 2026-11-30 | MIT OR Apache-2.0 | system calls of `adv proc` (read a process: tool-help snapshots, `VirtualQueryEx`, `ReadProcessMemory`), Windows targets only, in the crate `adv-proc` and nowhere else; features `Win32_Foundation`, `Win32_System_Diagnostics_Debug`, `Win32_System_Diagnostics_ToolHelp`, `Win32_System_Memory`, `Win32_System_Threading`, `Wdk_System_Threading`; approved by the owner 2026-12-28 (the older 0.61.2 is from 2025 and fails the rule) | **in the project** (0.1.153) |
 | `regex` | 1.13.2 | 2026-11-18 | MIT OR Apache-2.0 | regular expressions over bytes for HEX search (already in the lock file through Tauri) | **in the project** |
 | `undoc` | 0.40.0 | 2026-12-29 | MIT | Pure-Rust DOC/DOCX, XLS/XLSX and PPT/PPTX parsing, including legacy binary files and Windows code pages; Rust 1.88 MSRV; raster/FFI/refine features disabled | **in the project** (`adv-core::office`) |
-| `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
-| `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
+| `clap` | 4.6.10 | 2026-12-30 | MIT OR Apache-2.0 | argument parsing | **in the project** |
+| `serde` | 1.0.230 | 2026-12-30 | MIT OR Apache-2.0 | serialisation between desktop commands and the UI | **in the project** |
 | `serde_json` | 1.0.157 | 2026-12-07 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
 | `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | parallel export | planned (not in the project: batch export is not written yet) |
 | `indicatif` | 0.18.6 | 2026-07-01 | MIT | console progress | planned |
@@ -42,8 +42,11 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 | `symphonia` | 0.6.1 | 2026-08-13 | MPL-2.0 | decoding Vorbis | the rest of `symphonia` (Vorbis) is not used: our own Vorbis decoder is in the project (0.1.13) |
 | `tauri` | 2.13.1 | 2026-12-12 | Apache-2.0 OR MIT | the application shell | **in the project** (0.1.3) |
 | `tauri-build` | 2.8.1 | 2026-12-12 | Apache-2.0 OR MIT | building the shell | **in the project** |
+| `tauri-plugin-dialog` | 2.9.0 | 2026-12-12 | Apache-2.0 OR MIT | native file and folder dialogs | **in the project** |
 
 ## Rust: for development only
+
+Direct runtime versions are taken from the workspace manifests and Cargo.lock. In particular, the Rust core now uses `undoc` 0.40.0 for Microsoft Office parsing; the desktop shell uses `serde` 1.0.230 and `tauri-plugin-dialog` 2.9.0.
 
 | Package | Version | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
@@ -83,10 +86,12 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 | `@types/three` | 0.188.0 | 2026-12-21 | MIT | types for Three.js (in the project) |
 | `@tauri-apps/api` | 2.13.0 | — | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
 | `@tauri-apps/cli` | 2.13.1 | — | Apache-2.0 OR MIT | building the application (in the project) |
-| `i18next` | | | MIT | translations of the interface (in the project) |
-| `@tauri-apps/plugin-dialog` | | | Apache-2.0 OR MIT | the file dialog (in the project) |
+| `i18next` | 27.2.17 | — | MIT | translations of the interface (in the project) |
+| `@tauri-apps/plugin-dialog` | 2.9.0 | — | Apache-2.0 OR MIT | the file dialog (in the project) |
 | `pdfjs-dist` | 6.5.438 | 2026-11-01 | Apache-2.0 | local PDF rendering, page navigation and text search (in the project) |
 | `@playwright/test` | 1.65.0 | 2026-11-05 | Apache-2.0 | screen checks by snapshots (not in the project yet) |
+
+The npm preview dependencies include `pdfjs-dist` 6.5.438 (PDF rendering); Vite is 8.4.6, Vitest 5.1.2, TypeScript 7.1.2, Three.js and `@types/three` 0.188.0, Playwright 1.66.1, and jsdom 31.3.0.
 
 ## External programs (not build dependencies)
 

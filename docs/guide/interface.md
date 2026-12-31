@@ -66,7 +66,9 @@ The `⧉` button in the path row copies the path on screen.
 - **Models** also have "View from" (front, back, left, right, top, bottom), flat shading and the size of the model.
 - **Bookmarks**: the star marks the current place, the list next to it jumps to a bookmark (up to 50). Right-click on an
   entry: open, copy path, bookmark. In a folder, **Save all files...** writes the files of that folder to a chosen folder (the button asks for a second click to confirm, because files with the same names are replaced).
-- **Sound and video**: `Space` plays and pauses; the volume is remembered.
+- **Sound and video**: game sound banks keep their dedicated stream player; ordinary audio files use the embedded WebView audio controls. Ordinary video files use the embedded video controls; codec/container support depends on the installed WebView runtime. The volume is remembered. The standalone media reader has a 256 MiB input limit; see [standalone-media.md](../standalone-media.md).
+- **PDF files** open in the document preview: Previous/Next, page number, zoom out/in (0.5× to 3×), and text search. Search scans the document's page text and jumps to the next page containing the phrase. The preview does not edit or annotate PDFs; see [pdf-preview.md](../pdf-preview.md).
+- **Office files** open in the document preview: DOC/DOCX, XLS/XLSX and PPT/PPTX. The Rust reader extracts structured text/Markdown and metadata; it does not reproduce exact Microsoft Office page layout, recalculate formulas or render embedded resources inline. ODT/ODS/ODP keep the basic reader; see [office-preview.md](../office-preview.md).
 - **Search** remembers the last 15 searches and highlights the match in the names.
 - **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel, kept while you page through pictures), a channel view (all, colour only, R, G, B, alpha),
   a background (checkerboard, dark, light) and **Reset all**.
