@@ -977,7 +977,31 @@ async fn preview(
     .await
 }
 
-/// Reads a bounded range of the selected resource for the read-only Hex Viewer.
+/// Reads a standalone audio/video resource for the native WebView media element.
+/// The response is binary IPC (not JSON byte arrays); large files are capped to protect memory.
+#[tauri::command]
+async fn get_media(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<Response, AppError> {
+    const MAX_MEDIA_BYTES: usize = 256 * 1024 * 1024;
+    let s = state.session(side.as_deref())?;
+    let bytes = blocking(move || {
+        let data = s.read(&path).map_err(AppError::from)?;
+        if data.len() > MAX_MEDIA_BYTES {
+            return Err(AppError {
+                code: "failed",
+                detail: format!("{path}: media file exceeds the 256 MiB in-app playback limit"),
+            });
+        }
+        Ok(data)
+    })
+    .await?;
+    Ok(Response::new(bytes))
+}
+
+
 #[tauri::command]
 async fn read_binary_window(
     state: State<'_, AppState>,
