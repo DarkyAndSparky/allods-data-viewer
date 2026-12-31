@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { diffLines, foldContext, lineDiff, markedForCompare, markForCompare, type DiffLine } from "./compare";
-import { nextZoom, ZOOM_MAX, ZOOM_MIN, wirePanZoom } from "./previews/panzoom";
+import { nextZoom, ZOOM_MAX, ZOOM_MIN, wireCtrlWheelZoom, wirePanZoom } from "./previews/panzoom";
 
 function rebuild(lines: DiffLine[], side: "a" | "b"): string[] {
   return lines.filter((l) => l.op === "same" || l.op === (side === "a" ? "del" : "add")).map((l) => l.text);
@@ -84,6 +84,22 @@ describe("picture zoom", () => {
     expect(nextZoom(0, -1)).toBe(120);
     expect(nextZoom(ZOOM_MAX, -1)).toBe(ZOOM_MAX);
     expect(nextZoom(ZOOM_MIN, 1)).toBe(ZOOM_MIN);
+  });
+  it("shares Ctrl + wheel zoom behavior with document viewers", async () => {
+    const wrap = document.createElement("div");
+    const content = document.createElement("div");
+    wrap.append(content);
+    let z = 100;
+    wireCtrlWheelZoom(wrap, () => content, () => z, (n) => { z = n; });
+    const plain = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
+    wrap.dispatchEvent(plain);
+    expect(z).toBe(100);
+    expect(plain.defaultPrevented).toBe(false);
+    const ctrl = new WheelEvent("wheel", { deltaY: -100, cancelable: true, ctrlKey: true });
+    wrap.dispatchEvent(ctrl);
+    expect(z).toBe(120);
+    expect(ctrl.defaultPrevented).toBe(true);
+    await Promise.resolve();
   });
   it("only Ctrl + wheel zooms; the plain wheel is left to scroll", () => {
     const wrap = document.createElement("div");

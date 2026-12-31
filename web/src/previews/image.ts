@@ -47,7 +47,11 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
     const apply = (): void => {
       lastZoom = zoom;
       img.classList.toggle("fit", zoom === 0);
-      img.style.width = zoom === 0 ? "" : `${(p.width * zoom) / 100}px`;
+      // The base .picture rule caps max-width at 100%; remove that cap while zoomed or
+      // PNG/JPG files opened directly from a folder can never grow beyond the viewport.
+      img.style.maxWidth = zoom === 0 ? "" : "none";
+      const naturalWidth = img.naturalWidth || p.width;
+      img.style.width = zoom === 0 ? "" : `${(naturalWidth * zoom) / 100}px`;
       label.textContent = zoom === 0 ? ui.tr("zoomFit") : `${zoom}%`;
     };
     const range = h("input", { attrs: { type: "range", min: "0", max: "800", step: "25", value: String(lastZoom), "aria-label": ui.tr("zoomLabel") } });
@@ -57,6 +61,7 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
       range.value = String(zoom);
       apply();
     });
+    img.addEventListener("load", apply);
     apply();
     // Back to the default view: automatic size, fit to the window.
     const reset = h("button", { class: "btn", text: ui.tr("resetAll"), attrs: { type: "button", title: ui.tr("resetAllTip") } });

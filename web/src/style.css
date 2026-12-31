@@ -1797,7 +1797,8 @@ audio.native-media-player { width: min(100%, 720px); }
 .pdf-toolbar .search { width: min(18rem, 30vw); margin: 0; }
 .pdf-page-input { width: 4.5rem; padding: .3rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; }
 .pdf-pages { display: grid; justify-items: center; gap: 1rem; padding: .5rem; overflow: auto; }
-.pdf-pages canvas { display: block; max-width: 100%; height: auto; background: white; box-shadow: 0 2px 12px #0008; }
+.pdf-pages canvas { display: block; max-width: none; height: auto; background: white; box-shadow: 0 2px 12px #0008; }
+.office-zoom-layer { width: 100%; min-width: 0; }
 
 /* Small-window layout for the new document and comparison tools. */
 .office-code{max-width:100%;overflow:auto;padding:.75rem;background:var(--panel);border:1px solid var(--border);border-radius:5px;white-space:pre}

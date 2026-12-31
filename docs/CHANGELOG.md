@@ -5,7 +5,11 @@ Rule: every new build adds its section here before the archive is made (see [VER
 
 Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the project chat (2026-11-19); where a message gave no detail the entry says so.
 
-## Patch on 0.1.161 (base d922839)
+## 0.1.161
+
+- Audio waveform now remains visible across the full duration; playback position is shown as a thin cursor instead of a solid gold played-area fill.
+- PDF, Word, Excel and PowerPoint viewers support Ctrl + mouse-wheel zoom around the pointer. Office viewers also expose zoom controls and a reset-to-100% action.
+- Fixed PNG/JPG zoom: the image's base max-width constraint no longer prevents enlarging it beyond the viewport. The natural image width is used once it has loaded.
 
 - Standalone audio preview now mounts its native playback element before optional waveform decoding. Audio playback remains available if Web Audio analysis fails; the waveform is drawn in the seek timeline and follows the existing `adv.dockWave` preference.
 - Standalone media read ceiling increased from 256 MiB to 512 MiB. This remains a bounded whole-file IPC transfer, not range/streaming playback.
@@ -14,7 +18,6 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 - Pack output safety resolves the nearest existing path ancestor before checking the client `data/Packs` restriction.
 - The file information panel receives a larger top inset.
 
-## 0.1.161
 
 - Archive access now uses per-archive locks and a 12-entry LRU cache: unrelated .pak files can be processed concurrently, and idle archive handles are evicted instead of accumulating for the whole session.
 - Pre-release hardening: every file export and generated report/screenshot checks all currently opened client sessions before writing. Existing files inside an opened client root and symbolic-link destinations are refused; new output files remain allowed. This protects loose files and .pak archives from accidental overwrite through Save As and HEX copy/range/edit actions.
