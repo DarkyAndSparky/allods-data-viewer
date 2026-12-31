@@ -1,17 +1,20 @@
-# Built-in office preview
+# Built-in Office and OpenDocument preview
 
-Offline reader for ZIP-based Office and OpenDocument files. It uses the existing session file API, so files in opened folders and supported archive entries share the same access path. No Office installation, server, or network access is required.
+Microsoft Office parsing is performed by the native Rust core through `adv-core::office` and the pure-Rust `undoc` library. The WebView receives bounded Markdown/text and metadata; it does not unzip OOXML packages or parse Office XML/binary records.
 
-## Supported
-- DOCX: paragraphs and basic tables.
-- XLSX: sheet switching, cached cell values, shared strings, bounded grid (1,000 rows × 80 cells).
-- PPTX: slide text, previous/next navigation, fullscreen.
-- ODT: text paragraphs.
-- ODS: basic tables.
-- ODP: presentation page text.
-- DOC/XLS/PPT: detected, but not parsed; convert to a modern format.
+## Microsoft formats
 
-This is a safe content reader, not a pixel-perfect Office renderer. Charts, formulas recalculation, complex layout, images, embedded objects, and some ODF features are not rendered. Formula cells show cached values only.
+- DOCX, XLSX, PPTX.
+- Legacy binary DOC, XLS and PPT (97–2003).
+- XLS additionally supports Excel 5.0/95 and 2.x–4.0; Word 6.0/95 DOC files are read for text and basic structure, with known limitations in notes, headers and pictures.
+- Legacy code pages are enabled, including Windows-1251 for Cyrillic content.
 
-## Limits and safety
-Source archive max 256 MiB; expanded entry max 128 MiB; total expanded size max 256 MiB; max 4,096 entries. Encrypted archives and compression methods other than ZIP Store/Deflate are rejected. XML values are displayed as text; macros, external links, scripts, and active content are not executed. Deflate requires WebView DecompressionStream support.
+This is a structured content reader, not a pixel-perfect Microsoft Office renderer. It preserves headings, paragraphs, lists, tables, links and supported document structure. It does not execute macros, scripts, external links or embedded active content. Formula recalculation and exact Office layout are not promised. Embedded resources are counted but are not yet displayed inline.
+
+## OpenDocument
+
+ODT, ODS and ODP retain the existing basic reader during this migration. Moving ODF parsing into the Rust core is a follow-up; it must not be mistaken for the Microsoft Office parser.
+
+## Safety and limits
+
+The native reader accepts at most 128 MiB of source data and caps rendered Markdown/text at 32 MiB before crossing Tauri IPC. Original files are read-only and are never modified or converted in place. Any future conversion must write a separate output file.
