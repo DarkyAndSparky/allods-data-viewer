@@ -466,7 +466,7 @@ pub fn pack_from_manifest(
         let _ = std::fs::remove_file(&temp_path);
         return Err(at(output, &e));
     }
-    std::fs::remove_file(&temp_path).map_err(|e| at(&temp_path, &e))?;
+    let _ = std::fs::remove_file(&temp_path);
     progress(total, total, "pack");
     Ok(PackReport {
         entries: entries.len(),
