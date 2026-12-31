@@ -21,6 +21,16 @@ fn fit16(v: usize) -> Result<u16> {
     u16::try_from(v).map_err(|_| Error::format("field longer than 65535 bytes"))
 }
 
+struct CancelWriter<'a, W, F> { inner: &'a mut W, cancelled: &'a mut F }
+
+impl<W: Write, F: FnMut() -> bool> Write for CancelWriter<'_, W, F> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if (self.cancelled)() { return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "packing cancelled")); }
+        self.inner.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> { self.inner.flush() }
+}
+
 fn copy<R: Read + Seek, W: Write>(r: &mut R, out: &mut W, from: u64, to: u64) -> Result<()> {
     r.seek(SeekFrom::Start(from))?;
     let wanted = to.saturating_sub(from);
@@ -70,11 +80,14 @@ pub fn unchanged(record: &Record, data: &[u8]) -> bool {
 ///
 /// Fails on a bad or zip64 source, an unknown index, a replaced entry whose method is neither
 /// stored nor deflate, or a read or write error.
-pub fn pack<R: Read + Seek, W: Write>(
-    source: &mut R,
-    replaced: &HashMap<usize, Vec<u8>>,
-    out: &mut W,
-) -> Result<()> {
+pub fn pack<R: Read + Seek, W: Write>(source: &mut R, replaced: &HashMap<usize, Vec<u8>>, out: &mut W) -> Result<()> {
+    pack_with_cancel(source, replaced, out, || false)
+}
+
+/// Writes a new archive, checking cancellation between copied and compressed chunks.
+pub fn pack_with_cancel<R, W, F>(source: &mut R, replaced: &HashMap<usize, Vec<u8>>, out: &mut W, mut cancelled: F) -> Result<()>
+where R: Read + Seek, W: Write, F: FnMut() -> bool {
+    let mut out = CancelWriter { inner: out, cancelled: &mut cancelled };
     let mut dir = zipdir::read(source, &Limits::default())?;
     if replaced.keys().any(|&i| i >= dir.records.len()) {
         return Err(Error::format("replacement for an unknown entry"));
@@ -97,6 +110,7 @@ pub fn pack<R: Read + Seek, W: Write>(
     copy(source, out, 0, first)?;
     let mut position = first;
     for (n, &i) in order.iter().enumerate() {
+        if (&mut *out.cancelled)() { return Err(Error::from(std::io::Error::new(std::io::ErrorKind::Interrupted, "packing cancelled"))); }
         let next = starts.get(n + 1).copied().unwrap_or(directory_at);
         let record: &mut Record = &mut dir.records[i];
         record.local_offset = fit32(position)?;
@@ -109,7 +123,10 @@ pub fn pack<R: Read + Seek, W: Write>(
             0 => data.clone(),
             8 => {
                 let mut z = DeflateEncoder::new(Vec::new(), Compression::default());
-                z.write_all(data)?;
+                for chunk in data.chunks(64 * 1024) {
+                    if (&mut *out.cancelled)() { return Err(Error::from(std::io::Error::new(std::io::ErrorKind::Interrupted, "packing cancelled"))); }
+                    z.write_all(chunk)?;
+                }
                 z.finish()?
             }
             m => return Err(Error::unsupported(format!("compression method {m}"))),
