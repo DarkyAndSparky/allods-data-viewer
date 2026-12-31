@@ -110,133 +110,147 @@ where
     W: Write,
     F: FnMut() -> bool,
 {
-    let mut out = CancelWriter {
-        inner: out,
-        cancelled: &mut cancelled,
-    };
-    let mut dir = zipdir::read(source, &Limits::default())?;
-    if replaced.keys().any(|&i| i >= dir.records.len()) {
-        return Err(Error::format("replacement for an unknown entry"));
-    }
-    // start of the central directory, from the end record
-    let end_len = 22 + dir.comment.len() as u64;
-    let len = source.seek(SeekFrom::End(0))?;
-    source.seek(SeekFrom::Start(len - end_len + 16))?;
-    let mut word = [0; 4];
-    source.read_exact(&mut word)?;
-    let directory_at = u64::from(u32::from_le_bytes(word));
-
-    let mut order: Vec<usize> = (0..dir.records.len()).collect();
-    order.sort_by_key(|&i| dir.records[i].local_offset);
-    let starts: Vec<u64> = order
-        .iter()
-        .map(|&i| u64::from(dir.records[i].local_offset))
-        .collect();
-    let first = starts.first().copied().unwrap_or(directory_at);
-    copy(source, &mut out, 0, first)?;
-    let mut position = first;
-    for (n, &i) in order.iter().enumerate() {
-        if (out.cancelled)() {
-            return Err(Error::from(std::io::Error::new(
+    let result = (|| {
+        let mut out = CancelWriter {
+            inner: out,
+            cancelled: &mut cancelled,
+        };
+        let mut dir = zipdir::read(source, &Limits::default())?;
+        if replaced.keys().any(|&i| i >= dir.records.len()) {
+            return Err(Error::format("replacement for an unknown entry"));
+        }
+        // start of the central directory, from the end record
+        let end_len = 22 + dir.comment.len() as u64;
+        let len = source.seek(SeekFrom::End(0))?;
+        source.seek(SeekFrom::Start(len - end_len + 16))?;
+        let mut word = [0; 4];
+        source.read_exact(&mut word)?;
+        let directory_at = u64::from(u32::from_le_bytes(word));
+    
+        let mut order: Vec<usize> = (0..dir.records.len()).collect();
+        order.sort_by_key(|&i| dir.records[i].local_offset);
+        let starts: Vec<u64> = order
+            .iter()
+            .map(|&i| u64::from(dir.records[i].local_offset))
+            .collect();
+        let first = starts.first().copied().unwrap_or(directory_at);
+        copy(source, &mut out, 0, first)?;
+        let mut position = first;
+        for (n, &i) in order.iter().enumerate() {
+            if (out.cancelled)() {
+                return Err(Error::from(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    "packing cancelled",
+                )));
+            }
+            let next = starts.get(n + 1).copied().unwrap_or(directory_at);
+            let record: &mut Record = &mut dir.records[i];
+            record.local_offset = fit32(position)?;
+            let Some(data) = replaced.get(&i) else {
+                copy(source, &mut out, starts[n], next)?;
+                position += next.saturating_sub(starts[n]);
+                continue;
+            };
+            let packed = match record.method {
+                0 => data.clone(),
+                8 => {
+                    let mut z = DeflateEncoder::new(Vec::new(), Compression::default());
+                    for chunk in data.chunks(64 * 1024) {
+                        if (out.cancelled)() {
+                            return Err(Error::from(std::io::Error::new(
+                                std::io::ErrorKind::Interrupted,
+                                "packing cancelled",
+                            )));
+                        }
+                        z.write_all(chunk)?;
+                    }
+                    z.finish()?
+                }
+                m => return Err(Error::unsupported(format!("compression method {m}"))),
+            };
+            let mut crc = Crc::new();
+            crc.update(data);
+            record.crc32 = crc.sum();
+            record.size = fit32(data.len() as u64)?;
+            record.compressed_size = fit32(packed.len() as u64)?;
+            record.flags &= !0x0008; // sizes are in the header, no data descriptor
+            let mut h = b"PK\x03\x04".to_vec();
+            for v in [
+                record.version_needed,
+                record.flags,
+                record.method,
+                record.time,
+                record.date,
+            ] {
+                h.extend(v.to_le_bytes());
+            }
+            for v in [record.crc32, record.compressed_size, record.size] {
+                h.extend(v.to_le_bytes());
+            }
+            h.extend(fit16(record.name.len())?.to_le_bytes());
+            h.extend(fit16(record.local_extra.len())?.to_le_bytes());
+            h.extend(&record.name);
+            h.extend(&record.local_extra);
+            out.write_all(&h)?;
+            out.write_all(&packed)?;
+            position += (h.len() + packed.len()) as u64;
+        }
+    
+        let mut central = Vec::new();
+        for r in &dir.records {
+            central.extend(b"PK\x01\x02");
+            for v in [
+                r.version_made_by,
+                r.version_needed,
+                r.flags,
+                r.method,
+                r.time,
+                r.date,
+            ] {
+                central.extend(v.to_le_bytes());
+            }
+            for v in [r.crc32, r.compressed_size, r.size] {
+                central.extend(v.to_le_bytes());
+            }
+            for v in [
+                fit16(r.name.len())?,
+                fit16(r.extra.len())?,
+                fit16(r.comment.len())?,
+                0,
+                r.internal_attributes,
+            ] {
+                central.extend(v.to_le_bytes());
+            }
+            central.extend(r.external_attributes.to_le_bytes());
+            central.extend(r.local_offset.to_le_bytes());
+            central.extend(&r.name);
+            central.extend(&r.extra);
+            central.extend(&r.comment);
+        }
+        let count = fit16(dir.records.len())?;
+        out.write_all(&central)?;
+        let mut end = b"PK\x05\x06\0\0\0\0".to_vec();
+        end.extend(count.to_le_bytes());
+        end.extend(count.to_le_bytes());
+        end.extend(fit32(central.len() as u64)?.to_le_bytes());
+        end.extend(fit32(position)?.to_le_bytes());
+        end.extend(fit16(dir.comment.len())?.to_le_bytes());
+        end.extend(&dir.comment);
+        out.write_all(&end)?;
+        Ok(())
+    })();
+    match result {
+        Err(Error::Io(error))
+            if error.kind() == std::io::ErrorKind::Other
+                && error.to_string() == "packing cancelled" =>
+        {
+            Err(Error::Io(std::io::Error::new(
                 std::io::ErrorKind::Interrupted,
                 "packing cancelled",
-            )));
+            )))
         }
-        let next = starts.get(n + 1).copied().unwrap_or(directory_at);
-        let record: &mut Record = &mut dir.records[i];
-        record.local_offset = fit32(position)?;
-        let Some(data) = replaced.get(&i) else {
-            copy(source, &mut out, starts[n], next)?;
-            position += next.saturating_sub(starts[n]);
-            continue;
-        };
-        let packed = match record.method {
-            0 => data.clone(),
-            8 => {
-                let mut z = DeflateEncoder::new(Vec::new(), Compression::default());
-                for chunk in data.chunks(64 * 1024) {
-                    if (out.cancelled)() {
-                        return Err(Error::from(std::io::Error::new(
-                            std::io::ErrorKind::Interrupted,
-                            "packing cancelled",
-                        )));
-                    }
-                    z.write_all(chunk)?;
-                }
-                z.finish()?
-            }
-            m => return Err(Error::unsupported(format!("compression method {m}"))),
-        };
-        let mut crc = Crc::new();
-        crc.update(data);
-        record.crc32 = crc.sum();
-        record.size = fit32(data.len() as u64)?;
-        record.compressed_size = fit32(packed.len() as u64)?;
-        record.flags &= !0x0008; // sizes are in the header, no data descriptor
-        let mut h = b"PK\x03\x04".to_vec();
-        for v in [
-            record.version_needed,
-            record.flags,
-            record.method,
-            record.time,
-            record.date,
-        ] {
-            h.extend(v.to_le_bytes());
-        }
-        for v in [record.crc32, record.compressed_size, record.size] {
-            h.extend(v.to_le_bytes());
-        }
-        h.extend(fit16(record.name.len())?.to_le_bytes());
-        h.extend(fit16(record.local_extra.len())?.to_le_bytes());
-        h.extend(&record.name);
-        h.extend(&record.local_extra);
-        out.write_all(&h)?;
-        out.write_all(&packed)?;
-        position += (h.len() + packed.len()) as u64;
+        result => result,
     }
-
-    let mut central = Vec::new();
-    for r in &dir.records {
-        central.extend(b"PK\x01\x02");
-        for v in [
-            r.version_made_by,
-            r.version_needed,
-            r.flags,
-            r.method,
-            r.time,
-            r.date,
-        ] {
-            central.extend(v.to_le_bytes());
-        }
-        for v in [r.crc32, r.compressed_size, r.size] {
-            central.extend(v.to_le_bytes());
-        }
-        for v in [
-            fit16(r.name.len())?,
-            fit16(r.extra.len())?,
-            fit16(r.comment.len())?,
-            0,
-            r.internal_attributes,
-        ] {
-            central.extend(v.to_le_bytes());
-        }
-        central.extend(r.external_attributes.to_le_bytes());
-        central.extend(r.local_offset.to_le_bytes());
-        central.extend(&r.name);
-        central.extend(&r.extra);
-        central.extend(&r.comment);
-    }
-    let count = fit16(dir.records.len())?;
-    out.write_all(&central)?;
-    let mut end = b"PK\x05\x06\0\0\0\0".to_vec();
-    end.extend(count.to_le_bytes());
-    end.extend(count.to_le_bytes());
-    end.extend(fit32(central.len() as u64)?.to_le_bytes());
-    end.extend(fit32(position)?.to_le_bytes());
-    end.extend(fit16(dir.comment.len())?.to_le_bytes());
-    end.extend(&dir.comment);
-    out.write_all(&end)?;
-    Ok(())
 }
 
 #[cfg(test)]
