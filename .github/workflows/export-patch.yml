@@ -38,9 +38,9 @@ jobs:
             echo "base=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_OUTPUT"
             echo "head=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
           else
-            git fetch origin "${{ inputs.base_ref }}" "${{ inputs.head_ref }}"
-            echo "base=$(git rev-parse FETCH_HEAD~1 2>/dev/null || git rev-parse origin/${{ inputs.base_ref }})" >> "$GITHUB_OUTPUT"
-            echo "head=$(git rev-parse origin/${{ inputs.head_ref }})" >> "$GITHUB_OUTPUT"
+            git fetch origin "${{ inputs.base_ref }}:refs/remotes/origin/export-base" "${{ inputs.head_ref }}:refs/remotes/origin/export-head"
+            echo "base=$(git rev-parse refs/remotes/origin/export-base)" >> "$GITHUB_OUTPUT"
+            echo "head=$(git rev-parse refs/remotes/origin/export-head)" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create binary-safe patch
@@ -80,7 +80,7 @@ jobs:
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")
             selected=$(jq -c --arg sha "$HEAD_SHA" --argjson required "$required" \
-              '[.workflow_runs[] | select(.head_sha == $sha and (.name as $n | $required | index($n) != null))] | sort_by(.created_at) | reverse | unique_by(.name)')
+              '[.workflow_runs[] | select(.head_sha == $sha and (.name as $n | $required | index($n) != null))] | group_by(.name) | map(max_by(.created_at))')
             count=$(jq 'length' <<< "$selected")
             if [[ "$count" -eq 4 ]]; then
               pending=$(jq '[.[] | select(.status != "completed")] | length' <<< "$selected")
