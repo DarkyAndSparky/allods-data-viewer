@@ -1001,7 +1001,6 @@ async fn get_media(
     Ok(Response::new(bytes))
 }
 
-
 #[tauri::command]
 async fn read_binary_window(
     state: State<'_, AppState>,
