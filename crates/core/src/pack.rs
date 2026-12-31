@@ -225,6 +225,25 @@ mod tests {
     }
 
     #[test]
+    fn pack_checks_cancellation_while_copying_chunks() {
+        let zip = make_zip(&[("large.bin", &vec![7u8; 256 * 1024], false)]);
+        let mut source = Cursor::new(zip);
+        let mut output = Vec::new();
+        let mut checks = 0usize;
+        let result = pack_with_cancel(
+            &mut source,
+            &HashMap::new(),
+            &mut output,
+            || {
+                checks += 1;
+                checks > 2
+            },
+        );
+        assert!(matches!(result, Err(Error::Io(ref e)) if e.kind() == std::io::ErrorKind::Interrupted));
+        assert!(output.len() < 256 * 1024);
+    }
+
+    #[test]
     fn replaced_entry_reads_back_and_others_stay() {
         let zip = make_zip(&[("a", b"old", true), ("b", b"keep", true)]);
         let out = run(&zip, &HashMap::from([(0, b"a longer text".to_vec())]));
