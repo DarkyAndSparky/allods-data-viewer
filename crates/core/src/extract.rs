@@ -3,7 +3,7 @@
 use crate::error::{Error, Result};
 use crate::pak::{Entry, Layer, PakArchive};
 use std::fs;
-use std::io::{Read, Seek};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 /// Options for [`extract_entry`].
@@ -54,8 +54,8 @@ fn check_no_symlinks(base: &Path, target: &Path) -> Result<()> {
 
 /// Extracts one entry under `out_dir`.
 ///
-/// The file is written next to its target as `<name>.adv-part` and renamed afterwards,
-/// so an interrupted run never leaves a half-written file under the final name.
+/// The file is written to a uniquely-created sibling temporary file and renamed afterwards,
+/// so concurrent runs cannot collide on a predictable `.adv-part` name.
 ///
 /// # Errors
 ///
@@ -75,10 +75,27 @@ pub fn extract_entry<R: Read + Seek>(
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut tmp_name = target.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(".adv-part");
-    let tmp = target.with_file_name(tmp_name);
-    if let Err(e) = fs::write(&tmp, &data).and_then(|()| fs::rename(&tmp, &target)) {
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+    let parent = target.parent().unwrap_or(out_dir);
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let (tmp, mut file) = (0..32)
+        .find_map(|_| {
+            let seq = TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let candidate = parent.join(format!(
+                ".{name}.adv-part-{}-{seq}",
+                std::process::id()
+            ));
+            match fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                Ok(file) => Some(Ok((candidate, file))),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(e) => Some(Err(e)),
+            }
+        })
+        .ok_or_else(|| Error::format("could not allocate a unique extraction temporary file"))??;
+    let write_result = file.write_all(&data).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(e) = write_result.and_then(|()| fs::rename(&tmp, &target)) {
         let _ = fs::remove_file(&tmp);
         return Err(e.into());
     }
