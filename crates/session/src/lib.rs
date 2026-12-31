@@ -4231,7 +4231,10 @@ mod tests {
         let dir = data_dir();
         let session = Session::open(dir.path()).expect("open");
 
-        assert_eq!(session.read_bounded("loose.txt", 5).expect("loose"), b"loose");
+        assert_eq!(
+            session.read_bounded("loose.txt", 5).expect("loose"),
+            b"loose"
+        );
         assert_eq!(
             session
                 .read_bounded("Packs/A.pak/x/hello.txt", 2)
