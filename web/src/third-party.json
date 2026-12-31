@@ -25,7 +25,8 @@
       "url": "https://github.com/mozilla/pdf.js",
       "kind": "npm",
       "ru": "Локальный просмотр PDF: страницы, масштабирование и поиск текста",
-      "en": "Local PDF preview: pages, zoom and text search"
+      "en": "Local PDF preview: pages, zoom and text search",
+      "purpose": "Local PDF preview: page rendering, zoom and text search."
     },
     {
       "name": "i18next",
