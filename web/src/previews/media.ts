@@ -1,4 +1,6 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { toAppError } from "../api";
+import { drawWaveform } from "../wavepeaks";
 import { h } from "../dom";
 import type { Ui } from "../ctx";
 
@@ -37,7 +39,7 @@ export function mediaMime(path: string, type: MediaType): string {
   return (type === "audio" ? AUDIO_MIME : VIDEO_MIME)[ext] ?? (type === "audio" ? "application/octet-stream" : "video/mp4");
 }
 
-/** Plays an ordinary media file with the codecs available in the embedded WebView2/Chromium. */
+/** Plays audio from a bounded IPC Blob and video from a ranged Tauri asset URL. */
 export async function mediaPane(ui: Ui, path: string, type: MediaType): Promise<HTMLElement> {
   const box = h("div", { class: "native-media-pane fill" });
   const note = h("p", { class: "muted compact" });
@@ -45,21 +47,41 @@ export async function mediaPane(ui: Ui, path: string, type: MediaType): Promise<
   player.controls = true;
   player.preload = "metadata";
   if (type === "video") (player as HTMLVideoElement).playsInline = true;
-  box.append(player, note);
+
+  let wave: HTMLCanvasElement | null = null;
+  if (type === "audio") {
+    wave = h("canvas", { class: "native-media-wave", attrs: { height: "48", width: "600", "aria-label": "Audio waveform" } });
+    wave.addEventListener("click", (event: MouseEvent) => {
+      const duration = player.duration;
+      if (Number.isFinite(duration) && duration > 0) {
+        player.currentTime = (event.offsetX / Math.max(1, wave!.clientWidth)) * duration;
+      }
+    });
+  }
+  box.append(player);
+  if (wave) box.append(wave);
+  box.append(note);
 
   if (!ui.api) {
     note.textContent = "The desktop media backend is not available.";
     return box;
   }
 
+  player.addEventListener("error", () => {
+    note.textContent = "This codec or container is not supported by the embedded WebView. Try converting the file to MP4 (H.264/AAC), WebM, MP3 or WAV.";
+  }, { once: true });
+
   try {
-    const bytes = await ui.api.media(path);
     const mime = mediaMime(path, type);
-    const url = ui.blobUrl(bytes, mime);
-    player.src = url;
-    player.addEventListener("error", () => {
-      note.textContent = "This codec or container is not supported by the embedded WebView. Try converting the file to MP4 (H.264/AAC), WebM, MP3 or WAV.";
-    }, { once: true });
+    if (type === "video") {
+      // The asset protocol supports byte-range requests; large videos are not copied into a Blob.
+      const filePath = await ui.api.mediaPath(path);
+      player.src = convertFileSrc(filePath);
+    } else {
+      const bytes = await ui.api.media(path);
+      player.src = ui.blobUrl(bytes, mime);
+      if (wave && !drawWaveform(wave, bytes)) wave.hidden = true;
+    }
     const supported = player.canPlayType(mime);
     if (!supported) {
       note.textContent = "The embedded WebView does not report support for this media type. Playback may fail if its codecs are unavailable.";
@@ -69,6 +91,7 @@ export async function mediaPane(ui: Ui, path: string, type: MediaType): Promise<
   } catch (error) {
     note.textContent = toAppError(error).detail;
     player.remove();
+    wave?.remove();
   }
   return box;
 }
