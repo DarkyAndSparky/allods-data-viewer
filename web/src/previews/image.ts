@@ -3,7 +3,7 @@ import { h } from "../dom";
 import { tf, type Lang } from "../i18n";
 import { baseName } from "../paths";
 import type { Ui } from "../ctx";
-import { textureTools } from "./channels";
+import { imageMime, textureTools } from "./channels";
 import { wirePanZoom } from "./panzoom";
 
 /** The zoom of the last picture, kept for the session so paging through pictures keeps the size. */
@@ -39,7 +39,8 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
   box.append(bar);
   if (ui.api) {
     const png = await ui.api.image(path, p.index);
-    const img = h("img", { class: "picture", attrs: { src: ui.blobUrl(png, "image/png"), alt: baseName(path) } });
+    const mime = imageMime(p.format);
+    const img = h("img", { class: "picture", attrs: { src: ui.blobUrl(png, mime), alt: baseName(path) } });
     const wrap = h("div", { class: "picture-wrap" }, img);
     // Zoom is a percentage of the natural size; 0 means "fit to the window" (no scrolling).
     let zoom = lastZoom;
@@ -72,7 +73,7 @@ export async function imagePane(ui: Ui, path: string, p: Extract<Preview, { kind
       apply();
       wrap.scrollTo(0, 0);
     });
-    bar.append(h("label", { class: "muted" }, ui.tr("zoomLabel") + " ", range, " ", label), ...textureTools(ui, png, img, wrap), reset);
+    bar.append(h("label", { class: "muted" }, ui.tr("zoomLabel") + " ", range, " ", label), ...textureTools(ui, png, mime, img, wrap), reset);
     box.append(wrap);
   }
   return box;
