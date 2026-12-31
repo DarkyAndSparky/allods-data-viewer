@@ -977,6 +977,52 @@ async fn preview(
     .await
 }
 
+/// Parsed Office document content. The WebView only presents this Rust-produced model.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct OfficePreviewDto {
+    pub format: String,
+    pub format_name: String,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub sections: usize,
+    pub resources: usize,
+    pub markdown: String,
+    pub text: String,
+}
+
+/// Reads and parses Microsoft Office files in Rust, using the active virtual-file session.
+#[tauri::command]
+async fn office_preview(
+    state: State<'_, AppState>,
+    path: String,
+    side: Option<String>,
+) -> Result<OfficePreviewDto, AppError> {
+    let session = state.session(side.as_deref())?;
+    blocking(move || {
+        let bytes = session.read(&path).map_err(AppError::from)?;
+        if bytes.len() > adv_core::office::MAX_OFFICE_INPUT_BYTES {
+            return Err(AppError {
+                code: "failed",
+                detail: format!("{path}: Office file exceeds the 128 MiB in-app reader limit"),
+            });
+        }
+        let parsed = adv_core::office::parse(&bytes).map_err(|error| AppError {
+            code: "failed",
+            detail: error.to_string(),
+        })?;
+        Ok(OfficePreviewDto {
+            format: parsed.format,
+            format_name: parsed.format_name,
+            title: parsed.title,
+            author: parsed.author,
+            sections: parsed.sections,
+            resources: parsed.resources,
+            markdown: parsed.markdown,
+            text: parsed.text,
+        })
+    }).await
+}
+
 /// Reads a standalone audio/video resource for the native WebView media element.
 /// The response is binary IPC (not JSON byte arrays); large files are capped to protect memory.
 #[tauri::command]
@@ -2330,6 +2376,7 @@ pub fn run() {
             loc_folder,
             preview,
             get_media,
+            office_preview,
             read_binary_window,
             search_binary,
             search_regex,
