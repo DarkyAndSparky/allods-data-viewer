@@ -1031,6 +1031,53 @@ impl Session {
         }
     }
 
+    /// Reads a file only when its decoded size is within the caller's limit.
+    ///
+    /// The limit is checked against filesystem metadata or the archive entry before allocating
+    /// the decoded buffer. The same virtual-path and archive decoding rules as `read` apply.
+    pub fn read_bounded(&self, vpath: &str, max_bytes: u64) -> Result<Vec<u8>, SessionError> {
+        let cap = max_bytes.min(self.limits.max_inflated_size).min(self.limits.max_entry_size);
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                let file = File::open(&path)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                if file.metadata().is_ok_and(|m| m.len() > cap) {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: file exceeds the {cap} byte read limit"
+                    )));
+                }
+                let mut bytes = Vec::new();
+                file.take(cap.saturating_add(1))
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                if bytes.len() as u64 > cap {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: file exceeds the {cap} byte read limit"
+                    )));
+                }
+                Ok(bytes)
+            }
+            Target::Pak { file, inner } => self.with_pak(&file, |open| {
+                let entry = open.pak.entries().iter()
+                    .find(|entry| entry.path.as_str() == inner)
+                    .cloned()
+                    .ok_or_else(|| SessionError::NotFound(vpath.to_string()))?;
+                if entry.size > cap {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: archive entry is {} bytes; read limit is {cap} bytes",
+                        entry.size
+                    )));
+                }
+                open.pak.read_bounded(&entry, Layer::Decoded, cap)
+                    .map(|(bytes, _)| bytes)
+                    .map_err(|error| SessionError::Failed(format!("{vpath}: {error}")))
+            }),
+        }
+    }
+
     /// Reads a bounded byte window without loading a loose file in full.
     ///
     /// Archive entries are decoded through the existing archive reader and then sliced; this
