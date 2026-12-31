@@ -1732,3 +1732,6 @@ dialog::-webkit-scrollbar-track { margin: 10px 0; }
 .native-media-player { display: block; max-width: 100%; }
 video.native-media-player { width: 100%; max-height: min(72vh, 900px); background: #000; object-fit: contain; }
 audio.native-media-player { width: min(100%, 720px); }
+
+.native-media-wave { display: block; width: min(100%, 900px); height: 48px; color: var(--accent, #6aa9ff); cursor: pointer; }
+.native-media-wave[hidden] { display: none; }
