@@ -21,6 +21,7 @@ import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { mediaPane, mediaType } from "./media";
 import { officeType, officePane } from "./office";
+import { pdfType, pdfPane, disposePdfViewer } from "./pdf";
 import { mountHexViewer } from "./hex";
 import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
@@ -59,6 +60,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
   const seq = ++ui.previewSeq;
   ui.clearError();
   ui.stopAudio();
+  disposePdfViewer();
   ui.view.querySelectorAll<HTMLMediaElement>("audio.native-media-player, video.native-media-player").forEach((player) => {
     player.pause();
     player.removeAttribute("src");
@@ -302,6 +304,7 @@ export async function previewBody(
       return box;
     }
     case "binary": {
+      if (pdfType(path)) return pdfPane(ui, path);
       const media = mediaType(path);
       if (media) return mediaPane(ui, path, media);
       const office = officeType(path);
