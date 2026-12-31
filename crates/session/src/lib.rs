@@ -547,14 +547,14 @@ impl PakCache {
             return existing;
         }
         let open = Arc::new(Mutex::new(open));
-        self.entries.insert(path.clone(), Arc::clone(&open));
+        let _ = self.entries.insert(path.clone(), Arc::clone(&open));
         self.lru.retain(|entry| entry != &path);
         self.lru.push_back(path);
         while self.entries.len() > MAX_CACHED_PAKS {
             let Some(oldest) = self.lru.pop_front() else {
                 break;
             };
-            self.entries.remove(&oldest);
+            let _ = self.entries.remove(&oldest);
         }
         open
     }
