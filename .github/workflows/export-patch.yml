@@ -85,7 +85,7 @@ jobs:
                 | select((.name == "CI") or (.name == "Security") or (.name == "CodeQL") or (.name == "Gitleaks"))]
               | sort_by(.created_at)
               | group_by(.name)
-              | map(last)')
+              | map(last)' <<< "$response")
             count=$(jq 'length' <<< "$selected")
             echo "Quality workflows for $HEAD_SHA ($attempt/60; found $count/4):"
             jq -r '.[] | [.name, .status, (.conclusion // "pending")] | @tsv' <<< "$selected"
