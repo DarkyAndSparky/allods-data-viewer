@@ -100,10 +100,12 @@ fn is_archive(p: &Path) -> bool {
 /// A read error of a directory listing.
 pub fn collect_paks(path: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     if path.is_dir() {
-        let mut names: Vec<PathBuf> = std::fs::read_dir(path)?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .collect();
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(path)? {
+            // A directory entry that cannot be read must fail the scan. Silently dropping it
+            // would make Verify CRC report success for an incomplete set of archives.
+            names.push(entry?.path());
+        }
         names.sort();
         for p in names {
             if p.is_symlink() {
@@ -153,6 +155,17 @@ pub fn extract_all_archive(
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let mut file = File::open(path).map_err(|e| fail(&e))?;
     let directory = adv_core::zipdir::read(&mut file, &Limits::default()).map_err(|e| fail(&e))?;
+    // The extract-all manifest currently maps files by path. Duplicate ZIP names would alias
+    // two distinct records to one extracted file and silently corrupt a later pack operation.
+    let mut names = std::collections::HashSet::new();
+    for record in &directory.records {
+        if !record.name.ends_with(b"/") && !names.insert(record.name.clone()) {
+            return Err(fail(&format!(
+                "archive contains duplicate entry name {:?}; extract-all refuses to risk data loss",
+                String::from_utf8_lossy(&record.name)
+            )));
+        }
+    }
     let mut pak =
         PakArchive::open(BufReader::new(file), Limits::default()).map_err(|e| fail(&e))?;
     std::fs::create_dir(output).map_err(|e| format!("{}: {e}", output.display()))?;
@@ -316,7 +329,15 @@ pub fn verify_crc(
                 }
             }
         }
-        report.bad += pak.skipped().len() as u64;
+        for skipped in pak.skipped() {
+            report.bad += 1;
+            report.problems.push(format!(
+                "{}!{}: skipped ({})",
+                f.display(),
+                skipped.name,
+                skipped.reason
+            ));
+        }
     }
     progress(total, total, "done");
     Ok(report)
@@ -354,7 +375,24 @@ pub fn pack_from_manifest(
 ) -> Result<PackReport, String> {
     let at = |p: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", p.display());
     let full = std::path::absolute(output).map_err(|e| at(output, &e))?;
-    let lower = full
+    // Resolve the nearest existing ancestor so a symlinked output directory cannot bypass
+    // the client-data safety check. Preserve non-existing suffix components after resolution.
+    let mut ancestor = full.as_path();
+    let mut suffix = Vec::new();
+    while !ancestor.exists() {
+        let component = ancestor
+            .file_name()
+            .ok_or_else(|| at(output, &"cannot resolve output path"))?;
+        suffix.push(component.to_os_string());
+        ancestor = ancestor
+            .parent()
+            .ok_or_else(|| at(output, &"cannot resolve output path"))?;
+    }
+    let mut resolved = std::fs::canonicalize(ancestor).map_err(|e| at(output, &e))?;
+    for component in suffix.iter().rev() {
+        resolved.push(component);
+    }
+    let lower = resolved
         .to_string_lossy()
         .replace('\\', "/")
         .to_ascii_lowercase();
@@ -376,6 +414,15 @@ pub fn pack_from_manifest(
         adv_core::zipdir::read(&mut original, &Limits::default()).map_err(|e| at(source, &e))?;
     if directory.records.len() != entries.len() {
         return Err(at(source, &"not the archive of this manifest"));
+    }
+    let mut unique_names = std::collections::HashSet::new();
+    for record in &directory.records {
+        if !record.name.ends_with(b"/") && !unique_names.insert(record.name.clone()) {
+            return Err(at(
+                source,
+                &"archive contains duplicate entry names; refusing an ambiguous pack operation",
+            ));
+        }
     }
     let total = directory.records.len() as u32;
     let mut replaced = HashMap::new();
@@ -803,6 +850,27 @@ mod tests {
             "lines: {:?}",
             report.lines
         );
+    }
+
+    #[test]
+    fn extract_all_refuses_duplicate_entry_names_without_creating_output() {
+        use zip::write::SimpleFileOptions;
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("duplicates.pak");
+        let mut zw = zip::ZipWriter::new(std::fs::File::create(&pak).expect("create"));
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zw.start_file("same.bin", opts).expect("first entry");
+        std::io::Write::write_all(&mut zw, b"first").expect("first payload");
+        zw.start_file("same.bin", opts).expect("duplicate entry");
+        std::io::Write::write_all(&mut zw, b"second").expect("second payload");
+        zw.finish().expect("finish");
+
+        let output = dir.path().join("unpacked");
+        let mut progress = |_: u32, _: u32, _: &str| {};
+        let error = extract_all_archive(&pak, &output, &mut progress, &Cancel::new())
+            .expect_err("duplicate names must be rejected before extraction");
+        assert!(error.contains("duplicate entry name"), "{error}");
+        assert!(!output.exists(), "no partial extraction should be created");
     }
 
     #[test]
