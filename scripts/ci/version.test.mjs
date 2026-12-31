@@ -7,6 +7,22 @@ test('every target finds the version in the real files', () => {
   assert.deepEqual(problems(), []);
 });
 
+test('the app version is sourced from every manifest and lockfile authority', () => {
+  const paths = targets.map((target) => target.file);
+  assert.deepEqual(paths, [
+    'Cargo.toml',
+    'Cargo.lock',
+    'web/package.json',
+    'web/package-lock.json',
+    'crates/desktop/tauri.conf.json',
+  ]);
+  const webLock = targets.find((target) => target.file === 'web/package-lock.json');
+  const lock = JSON.stringify({ version: '0.1.160', packages: { '': { version: '0.1.160' } } }, null, 2);
+  const updated = JSON.parse(webLock.write(lock, '0.1.161'));
+  assert.equal(updated.version, '0.1.161');
+  assert.equal(updated.packages[''].version, '0.1.161');
+});
+
 test('write only touches the project packages in Cargo.lock', () => {
   const lock = targets.find((t) => t.file === 'Cargo.lock');
   const text = [

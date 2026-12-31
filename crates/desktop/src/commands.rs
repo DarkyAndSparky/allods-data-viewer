@@ -1031,14 +1031,8 @@ async fn get_media(
     const MAX_MEDIA_BYTES: usize = 256 * 1024 * 1024;
     let s = state.session(side.as_deref())?;
     let bytes = blocking(move || {
-        let data = s.read(&path).map_err(AppError::from)?;
-        if data.len() > MAX_MEDIA_BYTES {
-            return Err(AppError {
-                code: "failed",
-                detail: format!("{path}: media file exceeds the 256 MiB in-app playback limit"),
-            });
-        }
-        Ok(data)
+        s.read_bounded(&path, MAX_MEDIA_BYTES as u64)
+            .map_err(AppError::from)
     })
     .await?;
     Ok(Response::new(bytes))

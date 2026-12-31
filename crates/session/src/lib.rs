@@ -4227,6 +4227,28 @@ mod tests {
     }
 
     #[test]
+    fn bounded_reads_support_loose_files_and_pak_entries() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+
+        assert_eq!(session.read_bounded("loose.txt", 5).expect("loose"), b"loose");
+        assert_eq!(
+            session
+                .read_bounded("Packs/A.pak/x/hello.txt", 2)
+                .expect("pak entry"),
+            b"hi"
+        );
+        assert!(matches!(
+            session.read_bounded("loose.txt", 4),
+            Err(SessionError::Failed(_))
+        ));
+        assert!(matches!(
+            session.read_bounded("Packs/A.pak/x/hello.txt", 1),
+            Err(SessionError::Failed(_))
+        ));
+    }
+
+    #[test]
     fn bad_paths_are_errors_not_panics() {
         let dir = data_dir();
         let s = Session::open(dir.path()).expect("open");
