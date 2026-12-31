@@ -835,7 +835,7 @@ impl Session {
         };
         if protected {
             return Err(SessionError::BadPath(format!(
-                "{}: refusing to overwrite an opened client source; choose a destination outside the source file",
+                "{}: refusing to overwrite an existing file in an opened client; choose another destination",
                 output.display()
             )));
         }

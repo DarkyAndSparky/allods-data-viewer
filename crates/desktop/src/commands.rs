@@ -1284,6 +1284,8 @@ async fn hex_save_copy(
     side: Option<String>,
 ) -> Result<SavedCopyDto, AppError> {
     let s = state.session(side.as_deref())?;
+    let output = PathBuf::from(&dest);
+    state.check_output_path(&output)?;
     blocking(move || {
         let target = PathBuf::from(&dest);
         if !target.is_absolute() {
@@ -1330,6 +1332,8 @@ async fn hex_save_ops(
 ) -> Result<SavedCopyDto, AppError> {
     use adv_session::hexedit::{Edit, Op};
     let s = state.session(side.as_deref())?;
+    let output = PathBuf::from(&dest);
+    state.check_output_path(&output)?;
     blocking(move || {
         let target = PathBuf::from(&dest);
         if !target.is_absolute() {
@@ -1417,6 +1421,8 @@ async fn hex_save_range(
     side: Option<String>,
 ) -> Result<u64, AppError> {
     let s = state.session(side.as_deref())?;
+    let output = PathBuf::from(&dest);
+    state.check_output_path(&output)?;
     blocking(move || {
         let target = PathBuf::from(&dest);
         if !target.is_absolute() {
@@ -2061,7 +2067,7 @@ async fn save_as(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
-        s.check_output_path(&target).map_err(AppError::from)?;
+        state.check_output_path(&target)?;
         if format == "avi" {
             // Written to the file piece by piece: an uncompressed video is far too big for memory.
             s.video_avi(&path, &target)?;
@@ -2318,6 +2324,14 @@ async fn save_text(
     dest: String,
     text: String,
 ) -> Result<(), AppError> {
+    let output = PathBuf::from(&dest);
+    if !output.is_absolute() {
+        return Err(AppError {
+            code: "bad_path",
+            detail: format!("{dest}: the destination must be an absolute .csv or .txt path"),
+        });
+    }
+    state.check_output_path(&output)?;
     blocking(move || {
         let target = PathBuf::from(&dest);
         let ext = target
@@ -2329,7 +2343,6 @@ async fn save_text(
                 detail: format!("{dest}: the destination must be an absolute .csv or .txt path"),
             });
         }
-        state.check_output_path(&target)?;
         if text.len() > MAX_REPORT {
             return Err(AppError {
                 code: "wrong_kind",
@@ -2354,6 +2367,14 @@ async fn save_screenshot(
     dest: String,
     data: Vec<u8>,
 ) -> Result<(), AppError> {
+    let output = PathBuf::from(&dest);
+    if !output.is_absolute() {
+        return Err(AppError {
+            code: "bad_path",
+            detail: format!("{dest}: the destination must be an absolute path"),
+        });
+    }
+    state.check_output_path(&output)?;
     blocking(move || {
         let target = PathBuf::from(&dest);
         if !target.is_absolute() {
@@ -2362,7 +2383,6 @@ async fn save_screenshot(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
-        state.check_output_path(&target)?;
         if data.len() > MAX_SCREENSHOT || !data.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Err(AppError {
                 code: "wrong_kind",
@@ -2479,6 +2499,15 @@ mod tests {
         );
         let none = AppState::default().session(None).err().map(|e| e.code);
         assert_eq!(none, Some("no_session"));
+    }
+
+    #[test]
+    fn tools_reject_concurrent_runs_and_release_the_slot() {
+        let state = AppState::default();
+        let first = begin_tool(&state).expect("first run");
+        assert_eq!(begin_tool(&state).unwrap_err().code, "busy");
+        drop(first);
+        assert!(begin_tool(&state).is_ok());
     }
 
     #[test]

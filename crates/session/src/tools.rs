@@ -755,6 +755,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn cancelled_extraction_removes_partial_output_and_counts_unwritten_entries() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        let output = dir.path().join("unpacked");
+        let cancel = Cancel::new();
+        let mut progress = |done: u32, _: u32, _: &str| {
+            if done == 0 {
+                cancel.cancel();
+            }
+        };
+        let report = extract_all_archive(&pak, &output, &mut progress, &cancel).expect("run");
+        assert!(report.cancelled);
+        assert!(report.not_written > 0);
+        assert!(!output.exists(), "partial output must not remain");
+    }
+
     /// The CRC engine counts the entries of a small archive.
     #[test]
     fn verify_crc_counts_a_small_pak() {
@@ -765,6 +783,18 @@ mod tests {
         let report = verify_crc(&pak, &mut progress, &Cancel::new()).expect("run");
         assert_eq!((report.ok, report.bad), (2, 0));
     }
+    #[test]
+    fn verify_crc_observes_cancellation_between_entries() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        let cancel = Cancel::new();
+        let mut progress = |_: u32, _: u32, _: &str| cancel.cancel();
+        let report = verify_crc(&pak, &mut progress, &cancel).expect("run");
+        assert!(report.cancelled);
+        assert_eq!(report.ok, 0);
+    }
+
     #[test]
     fn entry_names_are_completed_from_the_archive() {
         let dir = tempfile::tempdir().expect("tmp");
