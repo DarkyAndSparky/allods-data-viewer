@@ -2320,11 +2320,7 @@ const MAX_REPORT: usize = 256 * 1024 * 1024;
 /// Writes a text report (a CSV list of differences) made by the page to a file chosen in the save
 /// dialog. Only `.csv` and `.txt` files are written.
 #[tauri::command]
-async fn save_text(
-    state: State<'_, AppState>,
-    dest: String,
-    text: String,
-) -> Result<(), AppError> {
+async fn save_text(state: State<'_, AppState>, dest: String, text: String) -> Result<(), AppError> {
     let output = PathBuf::from(&dest);
     if !output.is_absolute() {
         return Err(AppError {

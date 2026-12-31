@@ -802,9 +802,7 @@ impl Session {
                 output.display()
             )));
         }
-        if std::fs::symlink_metadata(output)
-            .is_ok_and(|metadata| metadata.file_type().is_symlink())
-        {
+        if std::fs::symlink_metadata(output).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
             return Err(SessionError::BadPath(format!(
                 "{}: writing through a symbolic link is not allowed",
                 output.display()
@@ -814,7 +812,10 @@ impl Session {
             std::fs::canonicalize(output)
         } else {
             let parent = output.parent().ok_or_else(|| {
-                SessionError::BadPath(format!("{}: output has no parent directory", output.display()))
+                SessionError::BadPath(format!(
+                    "{}: output has no parent directory",
+                    output.display()
+                ))
             })?;
             let name = output.file_name().ok_or_else(|| {
                 SessionError::BadPath(format!("{}: output has no file name", output.display()))
@@ -3214,6 +3215,18 @@ mod tests {
         );
         std::fs::write(dir.path().join("loose.txt"), b"loose").expect("write");
         dir
+    }
+
+    #[test]
+    fn output_path_protection_refuses_single_open_archive() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let archive = dir.path().join("A.pak");
+        pak(&archive, &[("inside.txt", b"data")]);
+        let session = Session::open(&archive).expect("open");
+        assert!(session.check_output_path(&archive).is_err());
+        assert!(session
+            .check_output_path(&dir.path().join("export.txt"))
+            .is_ok());
     }
 
     #[test]
