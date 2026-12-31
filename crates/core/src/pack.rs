@@ -29,10 +29,7 @@ struct CancelWriter<'a, W, F> {
 impl<W: Write, F: FnMut() -> bool> Write for CancelWriter<'_, W, F> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         if (self.cancelled)() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                "packing cancelled",
-            ));
+            return Err(std::io::Error::other("packing cancelled"));
         }
         self.inner.write(buf)
     }
@@ -138,10 +135,7 @@ where
         let mut position = first;
         for (n, &i) in order.iter().enumerate() {
             if (out.cancelled)() {
-                return Err(Error::from(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "packing cancelled",
-                )));
+                return Err(Error::from(std::io::Error::other("packing cancelled")));
             }
             let next = starts.get(n + 1).copied().unwrap_or(directory_at);
             let record: &mut Record = &mut dir.records[i];
