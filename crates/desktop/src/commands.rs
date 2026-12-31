@@ -24,6 +24,7 @@ pub struct AppState {
     tool_running: Arc<AtomicBool>,
 }
 
+#[derive(Debug)]
 struct ToolRunGuard(Arc<AtomicBool>);
 
 impl Drop for ToolRunGuard {
@@ -2059,15 +2060,15 @@ async fn save_as(
     side: Option<String>,
 ) -> Result<(), AppError> {
     let s = state.session(side.as_deref())?;
+    let target = PathBuf::from(&dest);
+    if !target.is_absolute() {
+        return Err(AppError {
+            code: "bad_path",
+            detail: format!("{dest}: the destination must be an absolute path"),
+        });
+    }
+    state.check_output_path(&target)?;
     blocking(move || {
-        let target = PathBuf::from(&dest);
-        if !target.is_absolute() {
-            return Err(AppError {
-                code: "bad_path",
-                detail: format!("{dest}: the destination must be an absolute path"),
-            });
-        }
-        state.check_output_path(&target)?;
         if format == "avi" {
             // Written to the file piece by piece: an uncompressed video is far too big for memory.
             s.video_avi(&path, &target)?;
