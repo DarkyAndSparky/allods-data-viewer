@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: media-viewers-patch-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate-and-package:
     runs-on: ubuntu-latest
@@ -36,6 +40,13 @@ jobs:
       - name: Build web app
         working-directory: web
         run: npm run build
+
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential curl wget file libxdo-dev libssl-dev \
+            librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
