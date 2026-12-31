@@ -131,6 +131,7 @@ export function onTreeKey(ui: Ui, e: KeyboardEvent): void {
   }
   e.preventDefault();
   next?.focus();
+  next?.scrollIntoView?.({ block: "nearest" });
 }
 
 function row(ui: Ui, item: Item, path: string): HTMLElement {

@@ -1,3 +1,4 @@
+import { refreshContext } from "./contextbtns";
 import { highlight, rememberSearch } from "./search-history";
 import { toAppError } from "./api";
 import { h } from "./dom";
@@ -222,6 +223,7 @@ export async function toggleKind(ui: Ui, kind: string): Promise<void> {
 /** Reads the game version and the census in the background, updating the status bar. */
 export async function loadCensus(ui: Ui): Promise<void> {
   if (!ui.api) return;
+  void refreshContext(ui);
   const gen = ui.sessionGen;
   ui.census = null;
   ui.gameVer = null;

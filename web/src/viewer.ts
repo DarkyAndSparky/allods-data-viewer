@@ -33,6 +33,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Mesh } from "./mesh";
 import { texturedMaterialCount, texturesLost } from "./gltfcheck";
+import { glowingMeshes, objText, swapTextures } from "./viewer-glb";
 
 /** Background colours of the scene; the first one is the default. */
 export const SCENE_BACKGROUNDS = { dark: 0x16181d, gray: 0x6b6f78, light: 0xe8e4d8, black: 0x000000 } as const;
@@ -312,7 +313,7 @@ export class ModelViewer {
         }
       });
       const asked = texturedMaterialCount(gltf.parser.json as Parameters<typeof texturedMaterialCount>[0]);
-      if (texturesLost(asked, loaded.size)) {
+      if (!fit && texturesLost(asked, loaded.size)) {
         throw new Error("the pictures could not be loaded into the viewer");
       }
     }
@@ -342,28 +343,7 @@ export class ModelViewer {
     }
     this.clips = gltf.animations;
     this.fxMeshes = [];
-    if (fit) {
-      // Effects (nodes named `fx:`) glow: additive light, no depth, both sides.
-      gltf.scene.traverse((o) => {
-        const m = o as ThreeMesh;
-        if (!m.isMesh) return;
-        for (let n: Object3D | null = m; n; n = n.parent) {
-          if (n.name.startsWith("fx:")) {
-            const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => {
-              const c = x.clone();
-              c.blending = AdditiveBlending;
-              c.transparent = true;
-              c.depthWrite = false;
-              c.side = DoubleSide;
-              return c;
-            });
-            m.material = Array.isArray(m.material) ? mats : (mats[0] as typeof m.material);
-            this.fxMeshes.push(m);
-            break;
-          }
-        }
-      });
-    }
+    if (fit) this.fxMeshes = glowingMeshes(gltf.scene);
     this.mesh.visible = false;
     this.pivot.add(gltf.scene);
     this.animated = gltf.scene;
@@ -381,6 +361,18 @@ export class ModelViewer {
   }
 
   /** True while a glTF model (textured or animated) is on show. */
+  /** Shows the pictures of a glTF model (`true`) or plain grey material (`false`). */
+  setTextures(on: boolean): void {
+    if (this.animated) swapTextures(this.animated, on, this.material, this.ownMaterials);
+  }
+
+  /** The model on show as Wavefront OBJ text ("" without a glTF model). */
+  exportObj(): string {
+    return this.animated ? objText(this.animated) : "";
+  }
+
+  private ownMaterials = new WeakMap<object, unknown>();
+
   hasGlb(): boolean {
     return this.animated !== null;
   }

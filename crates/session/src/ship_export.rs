@@ -181,31 +181,33 @@ impl Session {
                 "no part has the visual state {p}; the parts keep their own textures"
             ));
         }
-        let mut work: Vec<(&adv_core::vessel::Item, &adv_core::vessel::Component)> = Vec::new();
+        type Work<'a> = (
+            &'a adv_core::vessel::Item,
+            &'a adv_core::vessel::Component,
+            &'a adv_core::vessel::Attach,
+        );
+        let mut work: Vec<Work<'_>> = Vec::new();
         for item in &ship.equipment {
             for c in &item.components {
-                if c.attach.is_some() {
-                    work.push((item, c));
+                for a in c.attach.iter().chain(c.also.iter()) {
+                    work.push((item, c, a));
                 }
             }
         }
         // The parts attached to the root go first: the slot rig of the ship (`Ship_grand`, a
         // model of four vertices whose bones are the slots) is one of them, and the slots the
         // other parts name are its bones. A part whose slot is not placed yet waits a round.
-        work.sort_by_key(|(_, c)| c.attach.as_ref().is_some_and(|a| a.slot.is_some()));
+        work.sort_by_key(|(_, _, a)| a.slot.is_some());
         let mut last_round = false;
         loop {
             let before = placed.len();
             let mut rest = Vec::new();
-            for (item, c) in work.drain(..) {
-                let Some(attach) = &c.attach else {
-                    continue;
-                };
+            for (item, c, attach) in work.drain(..) {
                 let geometry = self.path_of(&attach.model.geometry);
                 let slot = attach.slot.as_deref();
                 let found = slot.and_then(|s| self.mount_point(s, &placed, &mut scene));
                 if slot.is_some() && found.is_none() && !last_round {
-                    rest.push((item, c));
+                    rest.push((item, c, attach));
                     continue;
                 }
                 let (mesh_parts, textures_json) =

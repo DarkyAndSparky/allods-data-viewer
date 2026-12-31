@@ -1,3 +1,4 @@
+import { contextButtons } from "./contextbtns";
 import pkg from "../package.json";
 import { recentPaths, showHelp } from "./shortcuts";
 import { showSettings } from "./settings";
@@ -189,6 +190,7 @@ export function buildTopbar(ui: TopbarUi, activeTab: TabId, setTab: (tab: TabId)
     "header",
     { class: "topbar" },
     h("div", { class: "tabs", attrs: { role: "tablist" } }, tab("view", "tabView"), tab("clients", "tabClients"), tab("tools", "tabTools")),
+    contextButtons((k) => t(lang, k)),
     h("div", { class: "pathbox" }, input, suggest, recent),
     openBtn,
     folderBtn,

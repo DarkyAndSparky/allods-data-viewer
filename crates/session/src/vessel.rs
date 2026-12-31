@@ -217,7 +217,7 @@ pub fn ship_text(ship: &Ship) -> String {
                 tail(&c.name).trim_end_matches(".xdb").to_owned()
             };
             out.push_str(&format!("    component {name}\n"));
-            if let Some(a) = &c.attach {
+            for a in c.attach.iter().chain(c.also.iter()) {
                 let slot = a.slot.as_deref().unwrap_or("(root)");
                 out.push_str(&format!(
                     "      attached to {slot}  ({})\n",
@@ -315,6 +315,9 @@ pub fn ship_json(ship: &Ship) -> String {
                         "attach": c.attach.as_ref().map(|a| serde_json::json!({
                             "slot": a.slot, "action": a.action, "model": model_json(&a.model),
                         })),
+                        "also": c.also.iter().map(|a| serde_json::json!({
+                            "slot": a.slot, "action": a.action, "model": model_json(&a.model),
+                        })).collect::<Vec<_>>(),
                         "aimBones": c.aim_bones,
                         "states": c.states.iter().map(|s| serde_json::json!({
                             "name": s.name,
@@ -387,6 +390,7 @@ mod tests {
                 class: None,
                 components: vec![adv_core::vessel::Component {
                     name: "Parts/Board.(VesselComponent).xdb".into(),
+                    also: Vec::new(),
                     attach: Some(adv_core::vessel::Attach {
                         slot: Some("Slot_Board".into()),
                         action: "VesselAttachStaticObjectAction".into(),

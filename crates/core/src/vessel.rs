@@ -83,6 +83,9 @@ pub struct Component {
     pub name: String,
     /// How the part is attached.
     pub attach: Option<Attach>,
+    /// Further attach actions of the same component: sails and engines name a slot rig and
+    /// the model itself in two actions.
+    pub also: Vec<Attach>,
     /// Effects, sounds and animation triggers of the part's actions (cannon fire, damage,
     /// engine and sail loops).
     pub actions: Actions,
@@ -90,6 +93,15 @@ pub struct Component {
     pub states: Vec<State>,
     /// Bones the aim animation of a weapon rotates (`VesselCannonAnimationAction`).
     pub aim_bones: Vec<String>,
+}
+
+/// Stores an attach action: the first is the component's main one, the rest go to `also`.
+fn push_attach(c: &mut Component, a: Attach) {
+    if c.attach.is_none() {
+        c.attach = Some(a);
+    } else {
+        c.also.push(a);
+    }
 }
 
 /// Where a part goes.
@@ -339,11 +351,14 @@ fn read_component(g: &Graph<'_>, id: u64, budget: &mut usize) -> Component {
         match kind.as_str() {
             "VesselAttachStaticObjectAction" => {
                 if let Some(so) = g.obj(a + 56) {
-                    c.attach = Some(Attach {
-                        slot: g.text(a + 44),
-                        action: kind.clone(),
-                        model: read_static_object(g, so, budget),
-                    });
+                    push_attach(
+                        &mut c,
+                        Attach {
+                            slot: g.text(a + 44),
+                            action: kind.clone(),
+                            model: read_static_object(g, so, budget),
+                        },
+                    );
                 }
             }
             "VesselAttachVisObjectAction" => {
@@ -351,20 +366,26 @@ fn read_component(g: &Graph<'_>, id: u64, budget: &mut usize) -> Component {
                     let mut model = read_template(g, t, budget);
                     model.kind = "VisObjectTemplate".into();
                     model.name = g.name(t).unwrap_or_default().to_owned();
-                    c.attach = Some(Attach {
-                        slot: g.text(a + 36),
-                        action: kind.clone(),
-                        model,
-                    });
+                    push_attach(
+                        &mut c,
+                        Attach {
+                            slot: g.text(a + 36),
+                            action: kind.clone(),
+                            model,
+                        },
+                    );
                 }
             }
             "VesselAttachDeviceAction" => {
                 if let Some(so) = g.obj(a + 20) {
-                    c.attach = Some(Attach {
-                        slot: None,
-                        action: kind.clone(),
-                        model: read_static_object(g, so, budget),
-                    });
+                    push_attach(
+                        &mut c,
+                        Attach {
+                            slot: None,
+                            action: kind.clone(),
+                            model: read_static_object(g, so, budget),
+                        },
+                    );
                 }
             }
             "VesselComponentVisualStatesAction" => {

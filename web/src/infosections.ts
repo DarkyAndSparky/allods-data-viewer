@@ -86,7 +86,7 @@ function baseSections(path: string, kindLabel: string): InfoSection[] {
       id: "where",
       title: "infoSecWhere",
       open: false,
-      build: (ui) => rows(ui, [["infoPath", path, true], ["infoFolder", slash > 0 ? path.slice(0, slash) : "/"]]),
+      build: (ui) => rows(ui, [["infoPath", path, true], ["infoFolder", slash > 0 ? path.slice(0, slash) : "/", true]]),
     },
     {
       id: "sums",

@@ -13,7 +13,6 @@ import { crumbs } from "../folder";
 import { iconBtn, setPanelKind, setPanels, panelState } from "../layout";
 import { save, saved } from "../state";
 import { copyPng } from "../snapshot-copy";
-import { copyPath } from "../shortcuts";
 import { showNotice } from "../notice";
 import { locViewer } from "./loc";
 import { imagePane } from "./image";
@@ -86,9 +85,6 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       );
     }
     actions.classList.add("actions");
-    const folderCopy = h("button", { class: "btn", text: ui.tr("copyFolderPath"), attrs: { type: "button", title: ui.tr("copyFolderPath") } });
-    folderCopy.addEventListener("click", () => void copyPath(ui, path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ""));
-    actions.append(folderCopy);
     let body = await previewBody(ui, path, p, focusId, () => seq === ui.previewSeq);
     if (seq !== ui.previewSeq) return;
     // The snapshot buttons of the 3D pane sit with the save buttons.

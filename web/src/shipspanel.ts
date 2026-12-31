@@ -7,6 +7,8 @@ import { copyPng } from "./snapshot-copy";
 import { showNotice } from "./notice";
 import { iconBtn, panelState, setPanelKind, setPanels } from "./layout";
 import { tf, type Key } from "./i18n";
+import { loadScene, scenePanel } from "./previews/scene";
+import { workDir } from "./workdir";
 
 /** One part of an equipment item: what it is called, the slot it hangs on and its model. */
 export interface ShipPart { name: string; slot: string | null; model: string | null }
@@ -73,13 +75,14 @@ export function showShips(ui: ShipsUi): void {
     cb.checked = on;
     return [h("label", { class: "ships-check" }, cb, ` ${label}`), cb];
   };
-  const filter = h("input", { class: "proc-in", attrs: { type: "text", placeholder: ui.tr("shipsFilter"), spellcheck: "false" } });
+  const filter = h("input", { class: "proc-in ships-filter", attrs: { type: "text", placeholder: ui.tr("shipsFilter"), spellcheck: "false" } });
   const status = h("p", { class: "muted ships-status", attrs: { role: "status" } });
-  const list = h("div", { class: "ships-list" });
+  const shipSel = h("select", { class: "ships-pick", attrs: { "aria-label": ui.tr("shipsTitle"), title: ui.tr("shipsTitle") } });
   const stage = h("div", { class: "stage" });
   const title = h("h2", { class: "file-title", text: ui.tr("shipsTitle") });
   const sub = h("p", { class: "muted" });
   const compo = h("div", { class: "ships-compo" });
+  const sceneBox = h("div", { class: "ships-scenebox" });
   const paintSel = h("select", { attrs: { "aria-label": ui.tr("shipsPaint"), title: ui.tr("shipsPaint") } });
   const animSel = h("select", { attrs: { "aria-label": ui.tr("shipsAnim"), title: ui.tr("shipsAnim") } });
   const [wireL, wire] = check(ui.tr("wireframe"));
@@ -87,16 +90,23 @@ export function showShips(ui: ShipsUi): void {
   const [flatL, flat] = check(ui.tr("flatShading"));
   const [fxL, fx] = check(ui.tr("shipsEffects"), true);
   const [bonesL, bones] = check(ui.tr("bonesShow"));
+  const [texL, tex] = check(ui.tr("texApply"), true);
+  const [loopL, loop] = check(ui.tr("animLoop"), true);
+  const pause = btn(ui.tr("animPause"));
+  let paused = false;
+  const saveObj = btn(ui.tr("saveObj"));
+  const workCopy = btn(ui.tr("workCopy"), ui.tr("workCopyTip"));
+  const resetAll = btn(ui.tr("resetAll"), ui.tr("resetAllTip"));
   const sides = h("select", { attrs: { "aria-label": ui.tr("viewFrom"), title: ui.tr("viewFrom") } }, h("option", { text: ui.tr("viewFrom"), attrs: { value: "" } }));
   for (const v of VIEW_SIDES) sides.append(h("option", { text: ui.tr(`view_${v}`), attrs: { value: v } }));
   const reset = btn(ui.tr("resetView"));
   const shot = btn(ui.tr("screenshot"), ui.tr("screenshotTip"));
   const copyShot = btn(ui.tr("copyShot"), ui.tr("copyShotTip"));
   const saveGlb = btn(ui.tr("saveGlb"));
-  const bar = h("div", { class: "toolbar compact" }, wireL, zupL, flatL, sides, reset, shot, copyShot, saveGlb);
+  const bar = h("div", { class: "toolbar compact ships-bar" }, filter, shipSel, wireL, zupL, flatL, sides, reset, resetAll, shot, copyShot, saveGlb, saveObj, workCopy);
   const scene = h("div", { class: "ships-scene" },
-    h("label", {}, `${ui.tr("shipsPaint")} `, paintSel), h("label", {}, `${ui.tr("shipsAnim")} `, animSel), fxL, bonesL);
-  const center = h("div", { class: "ships-center" }, bar, stage, status);
+    h("label", {}, `${ui.tr("shipsPaint")} `, paintSel), h("label", {}, `${ui.tr("shipsAnim")} `, animSel), h("div", { class: "ships-anim" }, pause, loopL), fxL, bonesL, texL);
+  const center = h("div", { class: "ships-center" }, status, stage, sceneBox);
   center.hidden = true;
   const empty = h("p", { class: "muted", text: ui.tr("shipsPick") });
   let all: string[] = [];
@@ -139,12 +149,34 @@ export function showShips(ui: ShipsUi): void {
         }
         ui.viewer = viewer;
         const v = viewer;
+        v.setScene(loadScene());
+        const sp = scenePanel((k) => ui.tr(k), v);
+        sceneBox.replaceChildren(sp.el);
+        reset.addEventListener("click", () => sp.reset());
         v.setZUp(true);
         wire.addEventListener("change", () => v.setWireframe(wire.checked));
         flat.addEventListener("change", () => v.setFlat(flat.checked));
         zup.addEventListener("change", () => v.setZUp(zup.checked));
         fx.addEventListener("change", () => v.setEffects(fx.checked));
         bones.addEventListener("change", () => { if (v.setBones(bones.checked) === 0 && bones.checked) status.textContent = ui.tr("bonesNone"); });
+        tex.addEventListener("change", () => v.setTextures(tex.checked));
+        loop.addEventListener("change", () => v.setLoop(loop.checked));
+        pause.addEventListener("click", () => { paused = !paused; v.setPaused(paused); pause.classList.toggle("active", paused); });
+        resetAll.addEventListener("click", () => {
+          wire.checked = false; flat.checked = false; zup.checked = true; fx.checked = true; bones.checked = false; tex.checked = true; loop.checked = true;
+          v.setWireframe(false); v.setFlat(false); v.setZUp(true); v.setEffects(true); v.setBones(false); v.setTextures(true); v.setLoop(true);
+          paused = false; v.setPaused(false); pause.classList.remove("active");
+          animSel.value = ""; v.playClip(null);
+          if (paintSel.value !== "") { paintSel.value = ""; later(); }
+          v.resetView();
+        });
+        saveObj.addEventListener("click", async () => {
+          const text = v.exportObj();
+          if (text === "") return;
+          const dest = await ui.dialogs?.saveTo(withExtension(shortName(ship?.vessel ?? "ship"), "obj"), [{ name: ui.tr("filterObj"), extensions: ["obj"] }]);
+          if (!dest) return;
+          try { await api.saveScreenshot(dest, new TextEncoder().encode(text)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+        });
         animSel.addEventListener("change", () => v.playClip(animSel.value === "" ? null : animSel.value));
         reset.addEventListener("click", () => v.resetView());
         sides.addEventListener("change", () => { if (sides.value !== "") v.viewFrom(sides.value as ViewSide); sides.value = ""; });
@@ -161,10 +193,13 @@ export function showShips(ui: ShipsUi): void {
       await viewer.playGlb(buf, true, true);
       viewer.setEffects(fx.checked);
       if (bones.checked) viewer.setBones(true);
+      viewer.setTextures(tex.checked);
+      viewer.setLoop(loop.checked);
       animSel.replaceChildren(h("option", { text: ui.tr("shipsNoAnim"), attrs: { value: "" } }), ...viewer.clipNames().map((n) => h("option", { text: n, attrs: { value: n } })));
       if (viewer.clipNames().includes(keep)) { animSel.value = keep; viewer.playClip(keep); }
       status.textContent = "";
     } catch (e) {
+      console.error(e);
       fail(e);
     }
   };
@@ -174,6 +209,13 @@ export function showShips(ui: ShipsUi): void {
     if (!dest) return;
     try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "saved", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
   });
+  workCopy.addEventListener("click", async () => {
+    if (!last || !ship) return;
+    const dir = workDir();
+    if (dir === "") return showNotice(ui.notice, ui.tr("workNeed"), ui.tr("close"));
+    const dest = `${dir.replace(/[\\/]+$/, "")}/${shortName(ship.vessel)}_${Date.now()}.glb`;
+    try { await api.saveScreenshot(dest, new Uint8Array(last)); showNotice(ui.notice, tf(ui.lang, "workCopied", { path: dest }), ui.tr("close")); } catch (e) { fail(e); }
+  });
   const choose = async (name: string): Promise<void> => {
     status.textContent = ui.tr("loading");
     try { ship = parseShip(await api.vesselJson(name)); } catch (e) { fail(e); return; }
@@ -181,7 +223,6 @@ export function showShips(ui: ShipsUi): void {
     title.textContent = shortName(name);
     sub.textContent = ui.tr("shipsSummary").replace("{items}", String(ship.items.length)).replace("{parts}", String(ship.items.reduce((n, i) => n + i.parts.length, 0)));
     paintSel.replaceChildren(h("option", { text: ui.tr("shipsOwnPaint"), attrs: { value: "" } }), ...ship.paints.map((p) => h("option", { text: p, attrs: { value: p } })));
-    for (const b of list.querySelectorAll("button")) b.classList.toggle("active", b.title === name);
     center.hidden = false;
     empty.hidden = true;
     drawCompo();
@@ -189,18 +230,15 @@ export function showShips(ui: ShipsUi): void {
   };
   const draw = (): void => {
     const q = filter.value.trim().toLowerCase();
-    const names = all.filter((n) => q === "" || n.toLowerCase().includes(q));
-    list.replaceChildren(...names.map((n) => {
-      const b = h("button", { class: "node file", attrs: { type: "button", title: n } }, h("span", { class: "name", text: shortName(n) }));
-      b.addEventListener("click", () => void choose(n));
-      return b;
-    }));
+    const names = all.filter((n) => q === "" || n.toLowerCase().includes(q) || n === shipSel.value);
+    shipSel.replaceChildren(h("option", { text: ui.tr("shipsPick"), attrs: { value: "" } }), ...names.map((n) => h("option", { text: shortName(n), attrs: { value: n, title: n } })));
+    if (ship) shipSel.value = ship.vessel;
     if (all.length === 0) status.textContent = ui.tr("shipsNone");
   };
+  shipSel.addEventListener("change", () => { if (shipSel.value !== "") void choose(shipSel.value); });
   paintSel.addEventListener("change", later);
   filter.addEventListener("input", draw);
-  const side = h("div", { class: "ships-side" }, filter, list);
-  const middle = h("div", { class: "view-body preview-workspace ships-view" }, side, h("div", { class: "ships-main" }, empty, center));
+  const middle = h("div", { class: "view-body preview-workspace ships-view" }, bar, empty, center);
   const section = (key: Key, open: boolean, ...kids: HTMLElement[]): HTMLElement => {
     const d = h("details", { class: "info-section" }, h("summary", { text: ui.tr(key) }), h("div", { class: "info-body" }, ...kids));
     d.open = open;
@@ -211,7 +249,6 @@ export function showShips(ui: ShipsUi): void {
   handle.classList.add("info-handle");
   handle.addEventListener("click", () => setPanels(ui.host, (k) => ui.tr(k), { info: !panelState().info }));
   ui.view.replaceChildren(h("div", { class: "view-split" }, middle, info, handle));
-  filter.focus();
   void (async () => {
     try { all = await api.vesselList(); } catch (e) { fail(e); return; }
     draw();

@@ -53,6 +53,7 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 
 | Idea | Note |
 |---|---|
+| Complex-model viewers | the header has a Ships button (only for a client with vessels) and a Maps placeholder; to come: the map viewer, a dressing room (try on costume parts), other composite models |
 | Ships in the window | done in 0.1.159: list, equipment choice, paint job, 3D assembly; open: save the glTF from the window (use `adv vessel --glb` in the console), a view of the slots and mount points as markers, clip choice and playback |
 | Cannons at the mount points | the hull points (`CannonLeftDown01…`) come from a class rule; the database names them only by class, the game logic is not decoded |
 | Sounds of a ship | 3 sounds of `Ship6` are not matched to a wave yet |
