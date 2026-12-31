@@ -287,6 +287,7 @@ export const en = {
   errNotFound: "The file or folder was not found.",
   errWrongKind: "This item cannot be used that way.",
   errFailed: "The operation failed.",
+  errBusy: "Another Tools operation is already running.",
   errNoSession: "Open a folder first.",
   errUnknown: "Something went wrong.",
   errDetails: "Details",

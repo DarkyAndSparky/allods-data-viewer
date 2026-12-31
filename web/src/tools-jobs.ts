@@ -48,15 +48,30 @@ function jobPanel(
   const cancelBtn = h("button", { class: "btn", text: ui.tr("toolCancel"), attrs: { type: "button", hidden: "" } });
   const pauseBtn = h("button", { class: "btn", text: ui.tr("toolPause"), attrs: { type: "button", hidden: "" } });
   let paused = false;
+  let operationSeq = 0;
   pauseBtn.addEventListener("click", () => {
-    void (paused ? ui.api?.toolResume() : ui.api?.toolPause());
-    paused = !paused;
-    pauseBtn.textContent = ui.tr(paused ? "toolResume" : "toolPause");
+    if (!ui.api || pauseBtn.disabled) return;
+    const request = operationSeq;
+    const action = paused ? ui.api.toolResume() : ui.api.toolPause();
+    pauseBtn.disabled = true;
+    void action
+      .then((ok) => {
+        if (!ok || request !== operationSeq) return;
+        paused = !paused;
+        pauseBtn.textContent = ui.tr(paused ? "toolResume" : "toolPause");
+      })
+      .catch((error: unknown) => {
+        if (request === operationSeq) report.replaceChildren(h("p", { class: "muted", text: String(toAppError(error).detail) }));
+      })
+      .finally(() => {
+        if (request === operationSeq) pauseBtn.disabled = false;
+      });
   });
   const bar = h("progress", { attrs: { max: "100", value: "0", hidden: "" } }) as HTMLProgressElement;
   const label = h("span", { class: "muted" });
   const report = h("div", { class: "doctor-report" });
   const busy = (): void => {
+    operationSeq++;
     runBtn.disabled = true;
     cancelBtn.removeAttribute("hidden");
     pauseBtn.removeAttribute("hidden");
@@ -64,6 +79,8 @@ function jobPanel(
     report.replaceChildren();
   };
   const done = (lines: string[], cancelled: boolean, error: string | null): void => {
+    operationSeq++;
+    pauseBtn.disabled = false;
     runBtn.disabled = false;
     cancelBtn.setAttribute("hidden", "");
     pauseBtn.setAttribute("hidden", "");
@@ -162,12 +179,18 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     class: "path",
     attrs: { type: "text", placeholder: tr("toolPackOutput"), "aria-label": tr("toolPackOutput"), spellcheck: "false" },
   });
+  packFolder.value = saved("tool.packFolder") ?? "";
+  packSource.value = saved("tool.packSource") ?? "";
+  packOutput.value = saved("tool.packOutput") ?? "";
   const pack = jobPanel(
     ui,
     "toolRepack",
     "pack",
     true,
     async (api2) => {
+      save("tool.packFolder", packFolder.value);
+      save("tool.packSource", packSource.value);
+      save("tool.packOutput", packOutput.value);
       return api2.toolPack(packFolder.value.trim(), packSource.value.trim(), packOutput.value.trim());
     },
     pick(packFolder, "folder"),
@@ -178,12 +201,16 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     class: "path",
     attrs: { type: "text", placeholder: tr("toolRoundtripPath"), "aria-label": tr("toolRoundtripPath"), spellcheck: "false" },
   });
+  rtPath.value = saved("tool.roundtrip") ?? "";
   const roundtrip = jobPanel(
     ui,
     "toolRoundtrip",
     "roundtrip",
     false,
-    async (api2) => api2.toolRoundtrip(rtPath.value.trim()),
+    async (api2) => {
+      save("tool.roundtrip", rtPath.value);
+      return api2.toolRoundtrip(rtPath.value.trim());
+    },
     pick(rtPath, "pak"),
   );
   const console = consolePanel(api, tr);

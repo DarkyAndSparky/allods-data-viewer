@@ -62,7 +62,7 @@ impl AppState {
 /// An error for the UI: a stable code to translate plus the technical English detail.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct AppError {
-    /// One of `bad_path`, `not_found`, `wrong_kind`, `failed`, `no_session`.
+    /// One of `bad_path`, `not_found`, `wrong_kind`, `failed`, `busy`, `no_session`.
     pub code: &'static str,
     /// Technical message from the core, shown in a details line.
     pub detail: String,
@@ -1932,7 +1932,7 @@ async fn tool_pack(
             &PathBuf::from(&source),
             &PathBuf::from(&folder),
             &PathBuf::from(&output),
-            true,
+            false,
             &mut progress,
             &cancel,
         )
