@@ -76,18 +76,18 @@ pub fn extract_entry<R: Read + Seek>(
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
-    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 =
-        std::sync::atomic::AtomicU64::new(0);
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let parent = target.parent().unwrap_or(out_dir);
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let (tmp, mut file) = (0..32)
         .find_map(|_| {
             let seq = TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let candidate = parent.join(format!(
-                ".{name}.adv-part-{}-{seq}",
-                std::process::id()
-            ));
-            match fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            let candidate = parent.join(format!(".{name}.adv-part-{}-{seq}", std::process::id()));
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
                 Ok(file) => Some(Ok((candidate, file))),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
                 Err(e) => Some(Err(e)),

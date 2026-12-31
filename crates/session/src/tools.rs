@@ -413,9 +413,11 @@ pub fn pack_from_manifest(
             cancelled: true,
         });
     }
-    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 =
-        std::sync::atomic::AtomicU64::new(0);
-    let parent = output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let file_name = output.file_name().unwrap_or_default().to_string_lossy();
     let (temp_path, target) = (0..32)
         .find_map(|_| {
@@ -424,7 +426,11 @@ pub fn pack_from_manifest(
                 ".{file_name}.adv-part-{}-{seq}",
                 std::process::id()
             ));
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
                 Ok(file) => Some(Ok((candidate, file))),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
                 Err(e) => Some(Err(e)),
@@ -433,15 +439,10 @@ pub fn pack_from_manifest(
         .ok_or_else(|| at(output, &"could not allocate a unique temporary output"))?
         .map_err(|e| at(output, &e))?;
     let mut writer = std::io::BufWriter::new(target);
-    let result = adv_core::pack::pack_with_cancel(
-        &mut original,
-        &replaced,
-        &mut writer,
-        || {
-            cancel.wait_while_paused();
-            cancel.is_cancelled()
-        },
-    )
+    let result = adv_core::pack::pack_with_cancel(&mut original, &replaced, &mut writer, || {
+        cancel.wait_while_paused();
+        cancel.is_cancelled()
+    })
     .and_then(|()| std::io::Write::flush(&mut writer).map_err(Into::into));
     if let Err(e) = result {
         drop(writer);

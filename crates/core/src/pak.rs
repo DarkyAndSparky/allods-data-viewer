@@ -124,9 +124,7 @@ fn crc32_slice(d: &[u8]) -> u32 {
 }
 
 fn check_inner_ratio(output: u64, input: u64, limits: &Limits, path: &VPath) -> Result<()> {
-    if output > limits.ratio_floor
-        && output / input.max(1) > limits.max_ratio
-    {
+    if output > limits.ratio_floor && output / input.max(1) > limits.max_ratio {
         return Err(Error::limit(format!(
             "{}: inner zlib ratio exceeds {}:1 ({} output bytes from {} input bytes)",
             path, limits.max_ratio, output, input
@@ -134,7 +132,6 @@ fn check_inner_ratio(output: u64, input: u64, limits: &Limits, path: &VPath) -> 
     }
     Ok(())
 }
-
 
 /// Validates a zlib spool without retaining its output in memory.
 fn validate_zlib_spool(
@@ -182,11 +179,7 @@ fn validate_zlib_spool(
 }
 
 /// Decodes a previously validated zlib spool to the caller's writer in bounded chunks.
-fn decode_zlib_spool(
-    spool: &mut std::fs::File,
-    out: &mut impl Write,
-    cap: u64,
-) -> Result<u64> {
+fn decode_zlib_spool(spool: &mut std::fs::File, out: &mut impl Write, cap: u64) -> Result<u64> {
     spool.seek(SeekFrom::Start(0))?;
     let mut decoder = ZlibDecoder::new(spool);
     let mut buffer = [0u8; 64 * 1024];
@@ -427,7 +420,12 @@ impl<R: Read + Seek> PakArchive<R> {
                         entry.path
                     )));
                 }
-                check_inner_ratio(out.len() as u64, raw.len() as u64, &self.limits, &entry.path)?;
+                check_inner_ratio(
+                    out.len() as u64,
+                    raw.len() as u64,
+                    &self.limits,
+                    &entry.path,
+                )?;
                 return Ok((out, Layer::Decoded));
             }
         }
@@ -443,12 +441,7 @@ impl<R: Read + Seek> PakArchive<R> {
     /// # Errors
     ///
     /// Same as [`PakArchive::read`], plus write errors and temporary-file errors.
-    pub fn read_to(
-        &mut self,
-        entry: &Entry,
-        layer: Layer,
-        out: &mut impl Write,
-    ) -> Result<Layer> {
+    pub fn read_to(&mut self, entry: &Entry, layer: Layer, out: &mut impl Write) -> Result<Layer> {
         let raw_cap = self.limits.max_entry_size;
         if entry.size > raw_cap {
             return Err(Error::limit(format!(
@@ -460,10 +453,8 @@ impl<R: Read + Seek> PakArchive<R> {
         let mut spool = tempfile::tempfile()?;
         let zip_result = match self.zip.by_index(entry.index) {
             Ok(mut file) => {
-                let copied = std::io::copy(
-                    &mut (&mut file).take(raw_cap.saturating_add(1)),
-                    &mut spool,
-                );
+                let copied =
+                    std::io::copy(&mut (&mut file).take(raw_cap.saturating_add(1)), &mut spool);
                 match copied {
                     Ok(n) if n <= raw_cap => Ok(n),
                     Ok(_) => Err(Error::limit(format!(
@@ -484,18 +475,13 @@ impl<R: Read + Seek> PakArchive<R> {
                 spool.seek(SeekFrom::Start(0))?;
                 let mut head = [0u8; 2];
                 if spool.read_exact(&mut head).is_err() || !looks_like_zlib(&head) {
-                    return Err(Error::crc(format!(
-                        "{}: ZIP checksum mismatch",
-                        entry.path
-                    )));
+                    return Err(Error::crc(format!("{}: ZIP checksum mismatch", entry.path)));
                 }
 
                 spool = tempfile::tempfile()?;
                 let mut raw = self.zip.by_index_raw(entry.index).map_err(map_zip)?;
-                let copied = std::io::copy(
-                    &mut (&mut raw).take(raw_cap.saturating_add(1)),
-                    &mut spool,
-                )?;
+                let copied =
+                    std::io::copy(&mut (&mut raw).take(raw_cap.saturating_add(1)), &mut spool)?;
                 if copied > raw_cap {
                     return Err(Error::limit(format!(
                         "{} exceeds {raw_cap} bytes",
@@ -640,7 +626,11 @@ mod tests {
         let entries = pak.entries().to_vec();
 
         let mut plain = Vec::new();
-        assert_eq!(pak.read_to(&entries[0], Layer::Raw, &mut plain).expect("raw"), Layer::Raw);
+        assert_eq!(
+            pak.read_to(&entries[0], Layer::Raw, &mut plain)
+                .expect("raw"),
+            Layer::Raw
+        );
         assert_eq!(plain, b"plain payload");
 
         let mut raw = Vec::new();
@@ -716,10 +706,19 @@ mod tests {
         )
         .expect("open");
         let entry = pak.entries()[0].clone();
-        assert!(matches!(pak.read(&entry, Layer::Decoded), Err(Error::Limit(_))));
+        assert!(matches!(
+            pak.read(&entry, Layer::Decoded),
+            Err(Error::Limit(_))
+        ));
         let mut streamed = Vec::new();
-        assert!(matches!(pak.read_to(&entry, Layer::Decoded, &mut streamed), Err(Error::Limit(_))));
-        assert!(streamed.is_empty(), "ratio rejection must happen before output is written");
+        assert!(matches!(
+            pak.read_to(&entry, Layer::Decoded, &mut streamed),
+            Err(Error::Limit(_))
+        ));
+        assert!(
+            streamed.is_empty(),
+            "ratio rejection must happen before output is written"
+        );
     }
 
     #[test]
@@ -797,7 +796,11 @@ mod tests {
         assert_eq!(data, inner);
         assert_eq!(layer, Layer::Decoded);
         let mut streamed_raw = Vec::new();
-        assert_eq!(pak.read_to(&e, Layer::Raw, &mut streamed_raw).expect("stream raw"), Layer::Raw);
+        assert_eq!(
+            pak.read_to(&e, Layer::Raw, &mut streamed_raw)
+                .expect("stream raw"),
+            Layer::Raw
+        );
         assert_eq!(streamed_raw, wrapped);
         let mut streamed_decoded = Vec::new();
         assert_eq!(

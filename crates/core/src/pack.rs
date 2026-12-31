@@ -110,7 +110,10 @@ where
     W: Write,
     F: FnMut() -> bool,
 {
-    let mut out = CancelWriter { inner: out, cancelled: &mut cancelled };
+    let mut out = CancelWriter {
+        inner: out,
+        cancelled: &mut cancelled,
+    };
     let mut dir = zipdir::read(source, &Limits::default())?;
     if replaced.keys().any(|&i| i >= dir.records.len()) {
         return Err(Error::format("replacement for an unknown entry"));
@@ -130,7 +133,7 @@ where
         .map(|&i| u64::from(dir.records[i].local_offset))
         .collect();
     let first = starts.first().copied().unwrap_or(directory_at);
-    copy(source, out, 0, first)?;
+    copy(source, &mut out, 0, first)?;
     let mut position = first;
     for (n, &i) in order.iter().enumerate() {
         if (&mut *out.cancelled)() {
@@ -143,7 +146,7 @@ where
         let record: &mut Record = &mut dir.records[i];
         record.local_offset = fit32(position)?;
         let Some(data) = replaced.get(&i) else {
-            copy(source, out, starts[n], next)?;
+            copy(source, &mut out, starts[n], next)?;
             position += next.saturating_sub(starts[n]);
             continue;
         };
@@ -263,15 +266,10 @@ mod tests {
         let mut source = Cursor::new(zip);
         let mut output = Vec::new();
         let mut checks = 0usize;
-        let result = pack_with_cancel(
-            &mut source,
-            &HashMap::new(),
-            &mut output,
-            || {
-                checks += 1;
-                checks > 2
-            },
-        );
+        let result = pack_with_cancel(&mut source, &HashMap::new(), &mut output, || {
+            checks += 1;
+            checks > 2
+        });
         assert!(matches!(
             result,
             Err(Error::Io(ref e)) if e.kind() == std::io::ErrorKind::Interrupted
