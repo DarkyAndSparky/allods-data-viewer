@@ -21,7 +21,6 @@ const VIDEO_MIME: Record<string, string> = {
   m4v: "video/mp4",
   mov: "video/quicktime",
   webm: "video/webm",
-  ogv: "video/ogg",
   avi: "video/x-msvideo",
   mkv: "video/x-matroska",
 };
