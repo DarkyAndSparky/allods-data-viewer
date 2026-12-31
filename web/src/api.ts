@@ -470,6 +470,8 @@ export function makeApi(invoke: Invoke) {
       invoke<RegexSearchResult>("search_regex", { path, pattern, ignoreCase, offset, limit }),
     hexDiff: (path: string, otherPath: string, offset = 0, limit = 2000, otherSide: string | null = null) =>
       invoke<HexDiffResult>("hex_diff", { path, otherPath, offset, limit, otherSide }),
+    /** Raw standalone media bytes for the built-in WebView audio/video element. */
+    media: (path: string) => invoke<ArrayBuffer>("get_media", { path }),
     image: (path: string, textureIndex?: number) =>
       invoke<ArrayBuffer>("get_image", { path, textureIndex: textureIndex ?? null }),
     mesh: (path: string) => invoke<ArrayBuffer>("get_mesh", { path }),

@@ -19,6 +19,7 @@ import { imagePane } from "./image";
 import { wirePanZoom } from "./panzoom";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
+import { mediaPane, mediaType } from "./media";
 import { mountHexViewer } from "./hex";
 import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
@@ -57,6 +58,11 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
   const seq = ++ui.previewSeq;
   ui.clearError();
   ui.stopAudio();
+  ui.view.querySelectorAll<HTMLMediaElement>("audio.native-media-player, video.native-media-player").forEach((player) => {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+  });
   ui.closeViewer();
   ui.revoke();
   ui.view.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
@@ -165,6 +171,8 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       updateHexButton();
 
       if (active) {
+        // Stop native media playback while the HEX workspace is visible.
+        content.querySelectorAll<HTMLMediaElement>("audio.native-media-player, video.native-media-player").forEach((player) => player.pause());
         // Stop GPU/video work while its preview is hidden. It is recreated when returning.
         if (p.kind === "model") ui.closeViewer();
         if (p.kind === "video") {
@@ -292,8 +300,11 @@ export async function previewBody(
       if (p.truncated) box.prepend(h("p", { class: "muted", text: ui.tr("textTruncated") }));
       return box;
     }
-    case "binary":
+    case "binary": {
+      const media = mediaType(path);
+      if (media) return mediaPane(ui, path, media);
       return h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) });
+    }
     case "image":
       return imagePane(ui, path, p);
     case "model":
