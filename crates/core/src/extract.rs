@@ -55,7 +55,9 @@ fn check_no_symlinks(base: &Path, target: &Path) -> Result<()> {
 /// Extracts one entry under `out_dir`.
 ///
 /// The file is written to a uniquely-created sibling temporary file and renamed afterwards,
-/// so concurrent runs cannot collide on a predictable `.adv-part` name. With overwrite disabled, publication uses an atomic hard link that refuses to replace an existing target; overwrite mode uses rename.
+/// so concurrent runs cannot collide on a predictable `.adv-part` name. With overwrite
+/// disabled, publication uses an atomic hard link that refuses to replace an existing target;
+/// overwrite mode uses rename.
 ///
 /// # Errors
 ///
@@ -92,7 +94,9 @@ pub fn extract_entry<R: Read + Seek>(
             }
         })
         .ok_or_else(|| Error::format("could not allocate a unique extraction temporary file"))??;
-    let write_result = pak.read_to(entry, options.layer, &mut file).and_then(|_| file.sync_all().map_err(Into::into));
+    let write_result = pak
+        .read_to(entry, options.layer, &mut file)
+        .and_then(|_| file.sync_all().map_err(Into::into));
     drop(file);
     let publish_result = write_result.and_then(|()| {
         if options.overwrite {
@@ -148,7 +152,13 @@ mod tests {
         assert!(
             fs::read_dir(dir.path().join("a/b"))
                 .expect("list output")
-                .all(|item| !item.expect("entry").file_name().to_string_lossy().contains(".adv-part-")),
+                .all(|item| {
+                    !item
+                        .expect("entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .contains(".adv-part-")
+                }),
             "unique temporary siblings must be removed after publication"
         );
     }
