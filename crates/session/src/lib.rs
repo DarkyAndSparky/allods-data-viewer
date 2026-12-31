@@ -802,7 +802,8 @@ impl Session {
                 output.display()
             )));
         }
-        if std::fs::symlink_metadata(output).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        if std::fs::symlink_metadata(output).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
             return Err(SessionError::BadPath(format!(
                 "{}: writing through a symbolic link is not allowed",
                 output.display()
@@ -3224,9 +3225,11 @@ mod tests {
         pak(&archive, &[("inside.txt", b"data")]);
         let session = Session::open(&archive).expect("open");
         assert!(session.check_output_path(&archive).is_err());
-        assert!(session
-            .check_output_path(&dir.path().join("export.txt"))
-            .is_ok());
+        assert!(
+            session
+                .check_output_path(&dir.path().join("export.txt"))
+                .is_ok()
+        );
     }
 
     #[test]
