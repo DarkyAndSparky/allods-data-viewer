@@ -45,7 +45,8 @@ async function unzip(b: Uint8Array): Promise<Map<string, Uint8Array>> {
   return out;
 }
 async function inflateBounded(packed: Uint8Array, expected: number): Promise<Uint8Array> {
-  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const owned = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength) as ArrayBuffer;
+  const stream = new Blob([owned]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
