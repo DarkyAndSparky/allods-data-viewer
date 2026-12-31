@@ -1036,14 +1036,16 @@ impl Session {
     /// The limit is checked against filesystem metadata or the archive entry before allocating
     /// the decoded buffer. The same virtual-path and archive decoding rules as `read` apply.
     pub fn read_bounded(&self, vpath: &str, max_bytes: u64) -> Result<Vec<u8>, SessionError> {
-        let cap = max_bytes.min(self.limits.max_inflated_size).min(self.limits.max_entry_size);
+        let cap = max_bytes
+            .min(self.limits.max_inflated_size)
+            .min(self.limits.max_entry_size);
         match self.resolve(vpath)? {
             Target::Fs(path) => {
                 if !path.is_file() {
                     return Err(SessionError::WrongKind(vpath.to_string()));
                 }
-                let file = File::open(&path)
-                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                let file =
+                    File::open(&path).map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
                 if file.metadata().is_ok_and(|m| m.len() > cap) {
                     return Err(SessionError::Failed(format!(
                         "{vpath}: file exceeds the {cap} byte read limit"

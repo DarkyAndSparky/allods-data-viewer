@@ -1,7 +1,10 @@
 //! Native Microsoft Office document reader. Parsing stays in Rust; the WebView receives
 //! bounded display text and metadata and never parses Office ZIP/XML/binary structures.
 
-use undoc::{FormatType, render::{self, RenderOptions}};
+use undoc::{
+    FormatType,
+    render::{self, RenderOptions},
+};
 
 /// Maximum source size accepted by the in-app Office reader.
 pub const MAX_OFFICE_INPUT_BYTES: usize = 128 * 1024 * 1024;
@@ -26,7 +29,8 @@ pub fn parse(bytes: &[u8]) -> Result<OfficePreview, undoc::Error> {
     if bytes.len() > MAX_OFFICE_INPUT_BYTES {
         return Err(undoc::Error::InvalidData(format!(
             "Office file is {} bytes; the in-app reader limit is {} bytes",
-            bytes.len(), MAX_OFFICE_INPUT_BYTES
+            bytes.len(),
+            MAX_OFFICE_INPUT_BYTES
         )));
     }
     let format: FormatType = undoc::detect_format_from_bytes(bytes)?;
@@ -73,7 +77,11 @@ mod tests {
     #[test]
     fn all_six_microsoft_formats_are_enabled() {
         for format in FormatType::ALL {
-            assert!(format.is_enabled(), "{} must be enabled", format.extension());
+            assert!(
+                format.is_enabled(),
+                "{} must be enabled",
+                format.extension()
+            );
         }
     }
 }

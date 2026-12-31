@@ -1016,7 +1016,8 @@ async fn office_preview(
             markdown: parsed.markdown,
             text: parsed.text,
         })
-    }).await
+    })
+    .await
 }
 
 /// Reads a standalone audio/video resource for the native WebView media element.
