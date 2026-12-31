@@ -84,7 +84,8 @@ export function textureTools(ui: Ui, bytes: ArrayBuffer, mime: string, img: HTML
   const bgNames = { checker: "bgChecker", dark: "bgDark", light: "bgLight" } as const;
   const channel = h("select", { attrs: { "aria-label": ui.tr("channelLabel"), title: ui.tr("channelLabel") } });
   for (const m of CHANNEL_MODES) channel.append(h("option", { text: ui.tr(names[m]), attrs: { value: m } }));
-  const original = img.src;\n  let request = 0;
+  const original = img.src;
+  let request = 0;
   const cols = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "×", "aria-label": ui.tr("gridCols"), title: ui.tr("gridCols") } });
   const rows = h("input", { class: "grid-in", attrs: { type: "number", min: "1", max: "64", placeholder: "↕", "aria-label": ui.tr("gridRows"), title: ui.tr("gridRows") } });
   const cells = (): [number, number] | null => {
