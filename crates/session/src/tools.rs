@@ -413,19 +413,59 @@ pub fn pack_from_manifest(
             cancelled: true,
         });
     }
-    let target = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(output)
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+    let parent = output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let file_name = output.file_name().unwrap_or_default().to_string_lossy();
+    let (temp_path, target) = (0..32)
+        .find_map(|_| {
+            let seq = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let candidate = parent.join(format!(
+                ".{file_name}.adv-part-{}-{seq}",
+                std::process::id()
+            ));
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                Ok(file) => Some(Ok((candidate, file))),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(e) => Some(Err(e)),
+            }
+        })
+        .ok_or_else(|| at(output, &"could not allocate a unique temporary output"))?
         .map_err(|e| at(output, &e))?;
     let mut writer = std::io::BufWriter::new(target);
-    let result = adv_core::pack::pack(&mut original, &replaced, &mut writer)
-        .and_then(|()| Ok(std::io::Write::flush(&mut writer)?));
+    let result = adv_core::pack::pack_with_cancel(
+        &mut original,
+        &replaced,
+        &mut writer,
+        || {
+            cancel.wait_while_paused();
+            cancel.is_cancelled()
+        },
+    )
+    .and_then(|()| std::io::Write::flush(&mut writer).map_err(Into::into));
     if let Err(e) = result {
         drop(writer);
-        let _ = std::fs::remove_file(output);
+        let _ = std::fs::remove_file(&temp_path);
+        if cancel.is_cancelled() {
+            return Ok(PackReport {
+                entries: entries.len(),
+                changed,
+                cancelled: true,
+            });
+        }
         return Err(at(output, &e));
     }
+    writer.get_ref().sync_all().map_err(|e| {
+        let _ = std::fs::remove_file(&temp_path);
+        at(&temp_path, &e)
+    })?;
+    drop(writer);
+    // hard_link is an atomic create-new publication: it never replaces an existing output.
+    if let Err(e) = std::fs::hard_link(&temp_path, output) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(at(output, &e));
+    }
+    std::fs::remove_file(&temp_path).map_err(|e| at(&temp_path, &e))?;
     progress(total, total, "pack");
     Ok(PackReport {
         entries: entries.len(),
