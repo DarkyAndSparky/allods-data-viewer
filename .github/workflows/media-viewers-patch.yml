@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/media-viewers-patch
+      - work/media-wave-streaming
   workflow_dispatch:
 
 permissions:
