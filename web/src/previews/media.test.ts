@@ -23,7 +23,7 @@ describe("standalone media detection", () => {
 
   it("leaves game sound banks and unknown binary files to their existing viewers", () => {
     expect(mediaType("Interface.bsb")).toBeNull();
-    expect(mediaType("movie.ogv")).toBe("video");
+    expect(mediaType("movie.ogv")).toBeNull();
     expect(mediaType("resource.bin")).toBeNull();
   });
 });
