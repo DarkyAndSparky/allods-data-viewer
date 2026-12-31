@@ -58,6 +58,11 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
   const seq = ++ui.previewSeq;
   ui.clearError();
   ui.stopAudio();
+  ui.view.querySelectorAll<HTMLMediaElement>("audio.native-media-player, video.native-media-player").forEach((player) => {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+  });
   ui.closeViewer();
   ui.revoke();
   ui.view.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
@@ -166,6 +171,8 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
       updateHexButton();
 
       if (active) {
+        // Stop native media playback while the HEX workspace is visible.
+        content.querySelectorAll<HTMLMediaElement>("audio.native-media-player, video.native-media-player").forEach((player) => player.pause());
         // Stop GPU/video work while its preview is hidden. It is recreated when returning.
         if (p.kind === "model") ui.closeViewer();
         if (p.kind === "video") {
