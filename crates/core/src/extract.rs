@@ -133,6 +133,12 @@ mod tests {
             b"data"
         );
         assert!(!dir.path().join("a/b/c.txt.adv-part").exists());
+        assert!(
+            fs::read_dir(dir.path().join("a/b"))
+                .expect("list output")
+                .all(|item| !item.expect("entry").file_name().to_string_lossy().contains(".adv-part-")),
+            "unique temporary siblings must be removed after publication"
+        );
     }
 
     #[test]
