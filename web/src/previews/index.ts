@@ -20,6 +20,7 @@ import { wirePanZoom } from "./panzoom";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { mediaPane, mediaType } from "./media";
+import { officeType, officePane } from "./office";
 import { mountHexViewer } from "./hex";
 import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
@@ -303,6 +304,8 @@ export async function previewBody(
     case "binary": {
       const media = mediaType(path);
       if (media) return mediaPane(ui, path, media);
+      const office = officeType(path);
+      if (office) return officePane(ui, path, office);
       return h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) });
     }
     case "image":
