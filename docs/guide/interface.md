@@ -25,6 +25,10 @@ The header has no logo: the window title bar and About show it. `F11` toggles re
 | `Ctrl+O` | open a folder |
 | `Ctrl+P` | quick open: search every name |
 | `Ctrl+B` | the "Two clients" tab: browse two clients side by side, compare their files |
+| `Ctrl+Shift+F` | Find by properties: filter files by kind, name, size, texture dimensions and model vertex count |
+| `Ctrl+Shift+P` | command palette: search actions and their shortcuts, then run the selected action |
+| `Ctrl+Shift+M` | Process memory: inspect a running process without writing to it |
+| `Ctrl+Shift+V` | Composite ships: assemble a vessel from its equipment and paint choices |
 | `[` `]` | previous / next file in the folder |
 | `M` | mute / unmute |
 | `Ctrl` + wheel on a picture | zoom around the pointer; drag to move |
@@ -72,6 +76,15 @@ The `⧉` button in the path row copies the path on screen.
 - **Search** remembers the last 15 searches and highlights the match in the names.
 - **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel, kept while you page through pictures), a channel view (all, colour only, R, G, B, alpha),
   a background (checkerboard, dark, light) and **Reset all**.
+- **HEX** opens the full Binary Workbench, not a compressed side panel: paged byte view, text/regex search, checksums, marks, structure templates, bitmap view, compare and editing a separate copy. See [HEX-VIEWER.md](../HEX-VIEWER.md).
+
+## Special workspaces
+
+- **Ships** appears for clients that contain vessels. Choose a ship from the filtered list; the 3D scene keeps its working height. Controls include pause, loop, textures on/off, reset all, save as OBJ and copy to the work folder.
+- **Composite ships** (`Ctrl+Shift+V`) is a workspace in the main area, not a floating window. Select a vessel, toggle equipment grouped by class, use **Only this** to swap one class, choose paint jobs, inspect parts and attachment slots, and adjust the shared scene controls. The 3D pane supports wireframe, Z up, flat shading, camera views, reset, snapshots and glTF export. Animation is off by default so the assembled ship stays together; bones and effects have separate switches.
+- **Process memory** (`Ctrl+Shift+M`) lists processes and exposes Modules, Regions, Threads, Stack, Strings, Hex and Dump. It reads process memory only; it does not inject, write, suspend or debug the target. Dumps go to the work folder.
+- **Find by properties** (`Ctrl+Shift+F`) searches by file kind, name, size, texture width/height and model vertex limits. A result opens in the Viewer.
+- **Command palette** (`Ctrl+Shift+P`) searches available actions and shortcuts; Enter runs the selected action.
 
 ## Tools
 
