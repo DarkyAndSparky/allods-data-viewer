@@ -55,7 +55,7 @@ fn check_no_symlinks(base: &Path, target: &Path) -> Result<()> {
 /// Extracts one entry under `out_dir`.
 ///
 /// The file is written to a uniquely-created sibling temporary file and renamed afterwards,
-/// so concurrent runs cannot collide on a predictable `.adv-part` name.
+/// so concurrent runs cannot collide on a predictable `.adv-part` name. With overwrite disabled, publication uses an atomic hard link that refuses to replace an existing target; overwrite mode uses rename.
 ///
 /// # Errors
 ///
