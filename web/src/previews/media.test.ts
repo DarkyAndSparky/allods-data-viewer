@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mediaMime, mediaType } from "./media";
+import { decodedAudioPeaks, mediaMime, mediaType } from "./media";
 
 describe("standalone media detection", () => {
   it.each([
@@ -25,5 +25,25 @@ describe("standalone media detection", () => {
     expect(mediaType("Interface.bsb")).toBeNull();
     expect(mediaType("movie.ogv")).toBeNull();
     expect(mediaType("resource.bin")).toBeNull();
+  });
+});
+
+describe("decodedAudioPeaks", () => {
+  it("extracts min/max peaks from decoded samples", () => {
+    expect(decodedAudioPeaks([new Float32Array([0, 0.5, -0.75, 0.25])], 4, 2)).toEqual([
+      [0, 0.5],
+      [-0.75, 0.25],
+    ]);
+  });
+
+  it("mixes channels and caps buckets to the decoded frame count", () => {
+    expect(decodedAudioPeaks([
+      new Float32Array([0.2, 0.1]),
+      new Float32Array([-0.4, 0.8]),
+    ], 2, 20)).toEqual([[-0.4, 0.2], [0.1, 0.8]]);
+  });
+
+  it("returns no peaks for empty input", () => {
+    expect(decodedAudioPeaks([], 0, 100)).toEqual([]);
   });
 });
