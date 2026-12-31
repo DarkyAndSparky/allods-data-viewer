@@ -999,13 +999,9 @@ async fn office_preview(
 ) -> Result<OfficePreviewDto, AppError> {
     let session = state.session(side.as_deref())?;
     blocking(move || {
-        let bytes = session.read(&path).map_err(AppError::from)?;
-        if bytes.len() > adv_core::office::MAX_OFFICE_INPUT_BYTES {
-            return Err(AppError {
-                code: "failed",
-                detail: format!("{path}: Office file exceeds the 128 MiB in-app reader limit"),
-            });
-        }
+        let bytes = session
+            .read_bounded(&path, adv_core::office::MAX_OFFICE_INPUT_BYTES as u64)
+            .map_err(AppError::from)?;
         let parsed = adv_core::office::parse(&bytes).map_err(|error| AppError {
             code: "failed",
             detail: error.to_string(),
