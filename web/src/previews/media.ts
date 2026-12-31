@@ -38,7 +38,12 @@ export function mediaMime(path: string, type: MediaType): string {
 }
 
 /** Plays an ordinary media file with the codecs available in the embedded WebView2/Chromium. */
-export async function mediaPane(ui: Ui, path: string, type: MediaType): Promise<HTMLElement> {
+export async function mediaPane(
+  ui: Ui,
+  path: string,
+  type: MediaType,
+  isCurrent: () => boolean = () => true,
+): Promise<HTMLElement> {
   const box = h("div", { class: "native-media-pane fill" });
   const note = h("p", { class: "muted compact" });
   const player = h(type, { class: "native-media-player" }) as HTMLMediaElement;
@@ -54,6 +59,10 @@ export async function mediaPane(ui: Ui, path: string, type: MediaType): Promise<
 
   try {
     const bytes = await ui.api.media(path);
+    if (!isCurrent()) {
+      player.remove();
+      return box;
+    }
     const mime = mediaMime(path, type);
     const url = ui.blobUrl(bytes, mime);
     player.src = url;

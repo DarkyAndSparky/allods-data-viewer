@@ -38,6 +38,7 @@ type Filter = "all" | "differs" | "here" | "other" | "same";
 const FILTER_KEYS: Record<Filter, Key> = { all: "clientsFilterAll", differs: "clientsFilterDiffers", here: "clientsFilterHere", other: "clientsFilterOther", same: "clientsFilterSame" };
 const filters: Record<Side, Filter> = { a: "all", b: "all" };
 const lists: Record<Side, Item[]> = { a: [], b: [] };
+const menuCloseListeners = new WeakMap<HTMLElement, (event: MouseEvent) => void>();
 
 const STATE_KEY = "clients.state";
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -148,6 +149,10 @@ export function clientsPane(ui: Ui): HTMLElement {
 
   const column = (side: Side, api: Api | null): Column => {
     const st = where[side];
+    let navigationSeq = 0;
+    let searchSeq = 0;
+    let previewSeq = 0;
+    let rootSeq = 0;
     const input = h("input", { class: "path", attrs: { type: "text", placeholder: ui.tr("paneBPath"), "aria-label": ui.tr("paneBPath"), spellcheck: "false" } }) as HTMLInputElement;
     const up = h("button", { class: "btn", text: ui.tr("paneBUp"), attrs: { type: "button" } }) as HTMLButtonElement;
     const title = h("span", { class: "clients-title", text: side === "a" ? ui.tr("clientsA") : ui.tr("clientsB") });
@@ -240,7 +245,12 @@ export function clientsPane(ui: Ui): HTMLElement {
     redraw[side] = draw;
     const showDir = async (path: string): Promise<void> => {
       if (!api) return;
-      lists[side] = await api.listDir(path);
+      const request = ++navigationSeq;
+      const root = st.root;
+      previewSeq++;
+      const items = await api.listDir(path);
+      if (request !== navigationSeq || root !== st.root) return;
+      lists[side] = items;
       st.dir = path;
       rememberState();
       syncUp();
@@ -250,6 +260,7 @@ export function clientsPane(ui: Ui): HTMLElement {
     };
     const goDir = async (path: string, propagate: boolean): Promise<void> => {
       await showDir(path);
+      if (st.dir !== path) return;
       if (propagate && sync) void other(side)?.openDir(path).catch(() => undefined);
     };
     const markChosen = (): void => {
@@ -260,16 +271,20 @@ export function clientsPane(ui: Ui): HTMLElement {
       }
     };
     const choose = async (path: string, propagate: boolean): Promise<void> => {
+      const request = ++previewSeq;
+      const root = st.root;
       st.chosen = path;
       rememberState();
       markChosen();
       syncUp();
       peek.replaceChildren(h("div", { class: "muted", text: baseName(path) }));
       if (propagate && sync) void other(side)?.goto(path, false).catch(() => undefined);
-      await peekFile(ui, api, path, peek, () => st.chosen === path);
+      await peekFile(ui, api, path, peek, () => request === previewSeq && root === st.root && st.chosen === path);
     };
     const goto = async (path: string, propagate: boolean): Promise<void> => {
-      await showDir(parentOf(path));
+      const parent = parentOf(path);
+      await showDir(parent);
+      if (st.dir !== parent) return;
       await choose(path, propagate);
     };
     // Up from the file view goes to the hierarchy with the file marked; from a folder it marks the folder just left.
@@ -286,7 +301,13 @@ export function clientsPane(ui: Ui): HTMLElement {
     const openRoot = (): void => {
       const p = input.value.trim();
       if (p === "" || !api) return;
+      const request = ++rootSeq;
+      navigationSeq++;
+      searchSeq++;
+      previewSeq++;
+      markSeq++;
       api.openPath(p).then((r) => {
+        if (request !== rootSeq) return;
         Object.assign(st, { root: r, dir: "", chosen: "" });
         rememberState();
         peek.replaceChildren();
@@ -340,6 +361,7 @@ export function clientsPane(ui: Ui): HTMLElement {
     const q = h("input", { class: "search", attrs: { type: "search", placeholder: ui.tr("clientsSearchOne"), "aria-label": ui.tr("clientsSearchOne") } }) as HTMLInputElement;
     const here2 = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
     const stopSearch = (): void => {
+      searchSeq++;
       searching = false;
       results.hidden = true;
       setView(views[side]);
@@ -348,7 +370,11 @@ export function clientsPane(ui: Ui): HTMLElement {
       const text = q.value.trim();
       if (text === "") return stopSearch();
       if (!api) return;
-      api.search(text, here2.checked && st.dir !== "" ? st.dir : undefined, limit).then((hits) => {
+      const request = ++searchSeq;
+      const root = st.root;
+      const scope = here2.checked && st.dir !== "" ? st.dir : undefined;
+      api.search(text, scope, limit).then((hits) => {
+        if (request !== searchSeq || root !== st.root || text !== q.value.trim() || (scope !== undefined && scope !== st.dir)) return;
         searching = true;
         const close = h("button", { class: "btn icon", text: "\u2715", attrs: { type: "button", title: ui.tr("clientsCloseSearch"), "aria-label": ui.tr("clientsCloseSearch") } });
         close.addEventListener("click", () => {
@@ -374,7 +400,9 @@ export function clientsPane(ui: Ui): HTMLElement {
           }, (n) => tf(ui.lang, "moreRows", { n })),
         );
         setView("tree");
-      }, fail);
+      }, (error) => {
+        if (request === searchSeq) fail(error);
+      });
     };
     q.addEventListener("keydown", (e) => e.key === "Enter" && runSearch());
 
@@ -456,8 +484,17 @@ export function clientsPane(ui: Ui): HTMLElement {
     menu(ui.tr("clientsOptions"), h("label", {}, syncBox, ui.tr("clientsSync")), h("label", {}, markBox, ui.tr("clientsMark"))),
     stats,
   );
-  ui.host.addEventListener("click", (e) => {
-    for (const d of bar.querySelectorAll("details[open]")) if (!d.contains(e.target as Node)) d.removeAttribute("open");
-  });
+  let closeMenus = menuCloseListeners.get(ui.host);
+  if (!closeMenus) {
+    closeMenus = (event: MouseEvent): void => {
+      const currentBar = ui.host.querySelector(".clients-bar");
+      if (!currentBar) return;
+      for (const d of currentBar.querySelectorAll("details[open]")) {
+        if (!d.contains(event.target as Node)) d.removeAttribute("open");
+      }
+    };
+    menuCloseListeners.set(ui.host, closeMenus);
+    ui.host.addEventListener("click", closeMenus);
+  }
   return h("div", { class: "clients", attrs: { hidden: "" } }, bar, tools.panel, h("div", { class: "clients-cols" }, colA.el, colB.el));
 }

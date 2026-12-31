@@ -19,6 +19,7 @@ import { copyPath } from "./shortcuts";
 import { iconBtn, panelState, setPanelKind, setPanels, syncPanels } from "./layout";
 import { KIND_KEYS } from "./search";
 import { save } from "./state";
+import { disposePreviewResources } from "./previews/lifecycle";
 
 /** Clickable path: the data root and every folder of `path` (`withLast` includes the last part). */
 export function crumbs(ui: Ui, path: string, withLast: boolean): HTMLElement {
@@ -108,6 +109,7 @@ export async function showFolder(ui: Ui, path: string, record = true, focus = ""
   ui.selected = "";
   ui.previewSeq++;
   ui.clearError();
+  disposePreviewResources(ui.view);
   ui.stopAudio();
   ui.closeViewer();
   ui.revoke();

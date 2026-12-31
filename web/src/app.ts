@@ -18,6 +18,7 @@ import { loadRoot, onTreeKey } from "./tree";
 import { applyZoom, rememberPath, reopenLast, wireShortcuts } from "./shortcuts";
 import { onViewKey, revoke, showFolder } from "./folder";
 import { selectPreview } from "./previews";
+import { disposePreviewResources } from "./previews/lifecycle";
 import { playStream } from "./previews/audio";
 import { toolsPane } from "./tools";
 import type { Ui } from "./ctx";
@@ -115,6 +116,7 @@ export class App implements Ui {
     this.sessionGen++;
     this.searchSeq++;
     this.previewSeq++;
+    disposePreviewResources(this.view);
     this.stopAudio();
     this.closeViewer();
     this.rootLabel = "";
@@ -154,6 +156,7 @@ export class App implements Ui {
   /** Clears the selected file: no highlight, no preview, back to the hint. */
   deselect(): void {
     this.previewSeq++;
+    disposePreviewResources(this.view);
     this.stopAudio();
     this.closeViewer();
     this.selected = "";
@@ -170,6 +173,7 @@ export class App implements Ui {
     window.clearTimeout(this.searchTimer);
     this.searchSeq++;
     this.previewSeq++;
+    disposePreviewResources(this.view);
     this.stopAudio();
     this.closeViewer();
     this.dockAudio.pause();
@@ -294,6 +298,7 @@ export class App implements Ui {
 
   /** Builds the window. */
   private render(): void {
+    disposePreviewResources(this.view);
     const { lang } = this;
     document.documentElement.lang = lang;
     document.title = "Allods Data Viewer";
