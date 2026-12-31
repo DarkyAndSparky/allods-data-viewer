@@ -25,3 +25,6 @@ ODT, ODS and ODP retain the previous basic WebView reader. It extracts simple te
 - Original documents are read-only and are never overwritten.
 - Any future conversion/export must create a separate output file chosen by the user; it must not replace or rewrite the original.
 - Macros, scripts and external content are not executed.
+
+
+The structured Markdown returned by the Rust parser is rendered into safe DOM elements (headings, paragraphs, lists, tables and code blocks; source text is never inserted as HTML). To avoid creating an unbounded DOM tree, the web preview renders at most the first 8 MiB of Markdown text and shows a truncation notice when the parser output is larger.

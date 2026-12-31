@@ -11,6 +11,7 @@ type PdfTask = ReturnType<typeof pdfjs.getDocument>;
 let activeTask: PdfTask | null = null;
 let activeRender: { cancel: () => void } | null = null;
 let generation = 0;
+const MAX_PAGE_PIXELS = 32 * 1024 * 1024;
 
 export function pdfType(path: string): boolean {
   return /\.pdf$/i.test(path);
@@ -65,6 +66,8 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
       const item = await pdf.getPage(page);
       if (token !== renderToken || current !== generation) return;
       const viewport = item.getViewport({ scale });
+      const pixels = viewport.width * viewport.height;
+      if (!Number.isFinite(pixels) || pixels > MAX_PAGE_PIXELS) throw new Error(ui.tr("pdfPageTooLarge"));
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -108,7 +111,7 @@ export async function pdfPane(ui: Ui, path: string): Promise<HTMLElement> {
           const p = await pdf.getPage(i);
           const content = await p.getTextContent();
           const text = content.items.map((x) => "str" in x ? x.str : "").join(" ");
-          characters += text.length;
+          characters += text.length * 2;
           if (characters > 16 * 1024 * 1024) {
             status.textContent = ui.tr("pdfSearchTooLarge");
             return;

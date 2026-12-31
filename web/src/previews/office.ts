@@ -169,10 +169,12 @@ function button(label: string, click: () => void, title?: string): HTMLButtonEle
 }
 
 /** Render the parser's Markdown as safe DOM nodes; source text is never assigned to innerHTML. */
-function markdownView(source: string): HTMLElement {
+function markdownView(source: string, ui: Ui): HTMLElement {
   const root = el("article", "office-document");
+  const maxChars = 8 * 1024 * 1024;
+  const truncated = source.length > maxChars;
   const fence = String.fromCharCode(96).repeat(3);
-  const lines = source.replace(/\r/g, "").split("\n");
+  const lines = source.slice(0, maxChars).replace(/\r/g, "").split("\n");
   const inline = (target: HTMLElement, value: string): void => {
     const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
     let offset = 0;
@@ -268,6 +270,7 @@ function markdownView(source: string): HTMLElement {
     inline(p, paragraph.join(" "));
     root.append(p);
   }
+  if (truncated) root.append(el("p", "muted", ui.tr("officeRenderTruncated")));
   return root;
 }
 export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promise<HTMLElement> {
@@ -285,7 +288,7 @@ export async function officePane(ui: Ui, path: string, kind: OfficeKind): Promis
         " · " + parsed.sections + " section(s)",
       ].join(""));
       const content = parsed.markdown
-        ? markdownView(parsed.markdown)
+        ? markdownView(parsed.markdown, ui)
         : el("article", "office-document", parsed.text || ui.tr("officeNoContent"));
       content.setAttribute("aria-label", parsed.format_name + " content");
       stage.replaceChildren(heading, meta, content);

@@ -305,6 +305,8 @@ export const en = {
   pdfFound: "Found on page {{page}}",
   pdfNoMatch: "No matching text found.",
   pdfSearchTooLarge: "Text index exceeds the 16 MiB search limit.",
+  pdfPageTooLarge: "This page is too large to render safely at the selected zoom level.",
+  officeRenderTruncated: "The document is very large; the preview is limited to its first 8 MiB of text.",
   pdfCouldNotOpen: "Could not open this PDF.",
   officeUnavailable: "Desktop file service is unavailable.",
   officeNoContent: "No readable content was found.",
