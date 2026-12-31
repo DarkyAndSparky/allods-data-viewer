@@ -159,7 +159,7 @@ fn validate_zlib_spool(
                 }
                 crc.update(&buffer[..n]);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return Ok(None),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput | std::io::ErrorKind::UnexpectedEof) => return Ok(None),
             Err(e) => return Err(map_io(e)),
         }
     }
@@ -568,6 +568,29 @@ mod tests {
         let (data, layer) = pak.read(&e, Layer::Decoded).expect("read");
         assert_eq!(data, payload);
         assert_eq!(layer, Layer::Raw);
+    }
+
+    #[test]
+    fn read_to_streams_raw_and_decoded_layers() {
+        let expanded = vec![0x4A; 96 * 1024];
+        let wrapped = zlib(&expanded);
+        let mut pak = open(make_zip(&[
+            ("plain.bin", b"plain payload", false),
+            ("wrapped.bin", &wrapped, false),
+        ]));
+        let entries = pak.entries().to_vec();
+
+        let mut plain = Vec::new();
+        assert_eq!(pak.read_to(&entries[0], Layer::Raw, &mut plain).expect("raw"), Layer::Raw);
+        assert_eq!(plain, b"plain payload");
+
+        let mut raw = Vec::new();
+        assert_eq!(pak.read_to(&entries[1], Layer::Raw, &mut raw).expect("wrapped raw"), Layer::Raw);
+        assert_eq!(raw, wrapped);
+
+        let mut decoded = Vec::new();
+        assert_eq!(pak.read_to(&entries[1], Layer::Decoded, &mut decoded).expect("decoded"), Layer::Decoded);
+        assert_eq!(decoded, expanded);
     }
 
     #[test]
