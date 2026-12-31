@@ -24,6 +24,8 @@ sha2 = "0.11.3"
 md-5 = "0.11.0"
 # Regular expressions over bytes for HEX search (MIT OR Apache-2.0; regex 1.13.2 published 2026-11-18, already in the lock file through Tauri)
 regex = "1.13.2"
+# Native Office reader: modern OOXML and legacy binary DOC/XLS/PPT.
+undoc = { version = "=0.40.0", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
 zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2"] }
 clap = { version = "4", features = ["derive"] }
 adv-cli = { path = "crates/cli", version = "0.1.160" }
