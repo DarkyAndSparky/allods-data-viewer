@@ -461,6 +461,14 @@ pub fn pack_from_manifest(
         let _ = std::fs::remove_file(&temp_path);
         return Err(at(&temp_path, &e));
     }
+    if cancel.is_cancelled() {
+        let _ = std::fs::remove_file(&temp_path);
+        return Ok(PackReport {
+            entries: entries.len(),
+            changed,
+            cancelled: true,
+        });
+    }
     // hard_link is an atomic create-new publication: it never replaces an existing output.
     if let Err(e) = std::fs::hard_link(&temp_path, output) {
         let _ = std::fs::remove_file(&temp_path);
