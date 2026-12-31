@@ -293,8 +293,11 @@ export async function previewBody(
       if (p.truncated) box.prepend(h("p", { class: "muted", text: ui.tr("textTruncated") }));
       return box;
     }
-    case "binary":
+    case "binary": {
+      const media = mediaType(path);
+      if (media) return mediaPane(ui, path, media);
       return h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) });
+    }
     case "image":
       return imagePane(ui, path, p);
     case "model":
