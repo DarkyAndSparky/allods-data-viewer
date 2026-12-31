@@ -10,6 +10,7 @@ Documents are English. Frozen history and a few translations are exceptions, lis
 | [adr/README.md](adr/README.md) | decision log (the ADR files are in the same folder) | decisions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | crates, stack, core rules | design |
 | [BACKLOG.md](BACKLOG.md) | ideas not in a sprint yet (CLI, game-tooling features) | plan |
+| [office-preview.md](office-preview.md), [pdf-preview.md](pdf-preview.md), [standalone-media.md](standalone-media.md) | PDF and Office document previews; standalone audio/video playback and their limits | reference |
 | [HEX-VIEWER.md](HEX-VIEWER.md) | Binary Workbench: paging, search, checksums, marks, data templates, bitmap, compare, editing a copy; bounded reads and the rules for HEX work | reference |
 | [CLI.md](CLI.md) | the `adv` command line: every command, input, output, flags, exit codes | reference |
 | [guide/](guide/) | [install.md](guide/install.md) (install and build), [interface.md](guide/interface.md) (the window), [verify-a-build.md](guide/verify-a-build.md) (checks on your machine), [samples.md](guide/samples.md) (which samples are needed) | how-to |

@@ -192,8 +192,7 @@ export class ModelViewer {
     const az = (o.lightAzimuth * Math.PI) / 180;
     const el = (o.lightElevation * Math.PI) / 180;
     this.sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(3);
-    this.lightMark?.removeFromParent();
-    this.lightMark = null;
+    this.disposeLightMark();
     if (o.showLight) this.lightMark = this.makeLightMark();
     this.axes?.removeFromParent();
     this.axes?.dispose();
@@ -223,7 +222,24 @@ export class ModelViewer {
     this.controls.autoRotate = o.autoRotate;
   }
 
-  /** A small sun on the light's side of the model and a line from it to the centre. */
+  /** Releases the geometry and materials of the previous light marker. */
+  private disposeLightMark(): void {
+    if (!this.lightMark) return;
+    this.lightMark.traverse((object) => {
+      const resource = object as ThreeMesh;
+      resource.geometry?.dispose();
+      const materials = Array.isArray(resource.material)
+        ? resource.material
+        : resource.material
+          ? [resource.material]
+          : [];
+      for (const material of materials) material.dispose();
+    });
+    this.lightMark.removeFromParent();
+    this.lightMark = null;
+  }
+
+  /** A small sun on the light's side of the model and a line to the centre. */
   private makeLightMark(): Group {
     const dir = this.sun.position.clone().normalize().multiplyScalar(this.radius * 2.2);
     const g = new Group();
@@ -276,8 +292,18 @@ export class ModelViewer {
 
   /** Flat shading shows the faces; smooth shading (the default) hides them. */
   setFlat(on: boolean): void {
-    this.material.flatShading = on;
-    this.material.needsUpdate = true;
+    const apply = (material: { flatShading?: boolean; needsUpdate?: boolean }): void => {
+      if (material.flatShading === undefined) return;
+      material.flatShading = on;
+      material.needsUpdate = true;
+    };
+    apply(this.material);
+    this.animated?.traverse((object) => {
+      const value = (object as ThreeMesh).material;
+      for (const material of Array.isArray(value) ? value : value ? [value] : []) {
+        apply(material as { flatShading?: boolean; needsUpdate?: boolean });
+      }
+    });
   }
 
   /** Looks at the model from one side, keeping the current distance. The Z-up switch is respected by the pivot. */
@@ -491,12 +517,7 @@ export class ModelViewer {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.stopAnimation();
-    this.lightMark?.traverse((o) => {
-      const mesh = o as ThreeMesh;
-      mesh.geometry?.dispose();
-      const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-      for (const material of list) material.dispose();
-    });
+    this.disposeLightMark();
     this.compassScene.traverse((o) => {
       const mesh = o as ThreeMesh;
       mesh.geometry?.dispose();

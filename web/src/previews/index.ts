@@ -20,6 +20,8 @@ import { wirePanZoom } from "./panzoom";
 import { audioPane } from "./audio";
 import { videoPane } from "./video";
 import { mediaPane, mediaType } from "./media";
+import { officeType, officePane } from "./office";
+import { pdfType, pdfPane } from "./pdf";
 import { mountHexViewer } from "./hex";
 import { textBlock } from "./textfind";
 import { scenePanel } from "./scene";
@@ -28,6 +30,7 @@ import { KIND_KEYS } from "../search";
 import { previewFacts } from "../infofacts";
 import type { Ui } from "../ctx";
 import { inWorkDir } from "../workdir";
+import { disposePreviewResources } from "./lifecycle";
 
 /** The preview kind in the terms of the census kinds, for the info panel label. */
 function previewKind(kind: string): string {
@@ -58,11 +61,7 @@ export async function selectPreview(ui: Ui, path: string, textureIndex?: number,
   const seq = ++ui.previewSeq;
   ui.clearError();
   ui.stopAudio();
-  ui.view.querySelectorAll<HTMLMediaElement>("audio.native-media-player, video.native-media-player").forEach((player) => {
-    player.pause();
-    player.removeAttribute("src");
-    player.load();
-  });
+  disposePreviewResources(ui.view);
   ui.closeViewer();
   ui.revoke();
   ui.view.replaceChildren(h("p", { class: "muted", text: ui.tr("loading") }));
@@ -301,8 +300,11 @@ export async function previewBody(
       return box;
     }
     case "binary": {
+      if (pdfType(path)) return pdfPane(ui, path);
       const media = mediaType(path);
-      if (media) return mediaPane(ui, path, media);
+      if (media) return mediaPane(ui, path, media, isCurrent);
+      const office = officeType(path);
+      if (office) return officePane(ui, path, office, isCurrent);
       return h("p", { class: "muted", text: tf(ui.lang, "binaryInfo", { size: formatBytes(p.len, ui.lang) }) });
     }
     case "image":

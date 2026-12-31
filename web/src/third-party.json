@@ -19,6 +19,16 @@
       "en": "Calling native dialogs from the interface"
     },
     {
+      "name": "pdfjs-dist",
+      "version": "6.5.438",
+      "license": "Apache-2.0",
+      "url": "https://github.com/mozilla/pdf.js",
+      "kind": "npm",
+      "ru": "Локальный просмотр PDF: страницы, масштабирование и поиск текста",
+      "en": "Local PDF preview: pages, zoom and text search",
+      "purpose": "Local PDF preview: page rendering, zoom and text search."
+    },
+    {
       "name": "i18next",
       "version": "27.2.17",
       "license": "MIT",
@@ -197,6 +207,16 @@
       "url": "https://gitlab.xiph.org/xiph/opus/-/tree/d922fe1c",
       "ru": "Декодер CELT (звук FSB5, режим 12): порт на Rust, crates/core/src/celt",
       "en": "CELT decoder (FSB5 sound, mode 12): Rust port, crates/core/src/celt"
+    },
+    {
+      "name": "undoc",
+      "version": "0.40.0",
+      "license": "MIT",
+      "url": "https://github.com/iyulab/undoc",
+      "kind": "rust",
+      "ru": "Нативный разбор DOC/DOCX, XLS/XLSX, PPT/PPTX на Rust, включая старые бинарные форматы и кодировки Windows",
+      "en": "Native Rust parsing of DOC/DOCX, XLS/XLSX and PPT/PPTX, including legacy binary formats and Windows code pages",
+      "purpose": "Native Rust parser for modern and legacy Microsoft Office documents."
     }
   ]
 }

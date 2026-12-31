@@ -2,7 +2,7 @@
 
 Release dates and licences checked against the registries, and a decision for every library. The licence and date table that is generated from the real manifests is [THIRD-PARTY.md](THIRD-PARTY.md); this file is the decision log (why a package is in, out or waiting).
 
-Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (the publication date of the latest stable version, and the licence). Of the 29 Rust packages and 8 npm packages checked, six Rust packages did not pass the rule "released in the current year" (below, with what replaces them). Versions can go out of date: check again before adding to a manifest. Translated from Russian on 2026-12-06; where the project has moved on since the check, the row says so (the versions in the "Version" column are those of the check, not the current ones).
+Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against the registries on 2026-12-31. Current manifest and lockfile versions are recorded below where they have changed; transitive packages are generated in THIRD-PARTY.md. Versions can go out of date: check again before adding or upgrading a dependency.
 
 ## Rule and process
 
@@ -18,31 +18,35 @@ Date and source of the check: 2026-11-09, the APIs of crates.io and npmjs.com (t
 
 | Package | Version (at the check) | Released | Licence | What for | Decision |
 | --- | --- | --- | --- | --- | --- |
-| `zip` | 9.5.0 | 2026-11-09 | MIT | reading and writing ZIP, that is `.pak` | **in the project** (0.1.1, `default-features = false`, `deflate-flate2`); writing is track R of the roadmap |
+| `zip` | 9.10.1 | 2026-12-28 | MIT | reading and writing ZIP, that is `.pak` | **in the project** (0.1.1, `default-features = false`, `deflate-flate2`); writing is track R of the roadmap |
 | `theora-rs` | 0.1.0 | 2026-10-08 | MPL-2.0 | Theora decoder in pure Rust (a port of libtheora 1.2.0), no dependencies; approved by the owner 2026-11-21; pinned `=0.1.0`; checked on `Intro.ogv` | **in the project** (0.1.63) |
-| `rusty_mp3` | 1.1.0 (now `=1.7.1`, 2026-12-22) | 2026-11-19 | Apache-2.0 | MP3 encoder in pure Rust (sound export), no dependencies, rust 1.85; approved by the owner 2026-11-21 | **in the project** (0.1.62) |
+| `rusty_mp3` | 1.8.1 (exact pin, 2026-12-31) | 2026-12-31 | Apache-2.0 | MP3 encoder in pure Rust (sound export), no dependencies, rust 1.85; approved by the owner 2026-11-21 | **in the project** (0.1.62) |
 | `lzma-rust2` | 0.25.0 (now 0.27.0, 2026-12-20) | 2026-11-01 | Apache-2.0 | XZ and LZMA decompression, `default-features = false`, `std`, `xz`, `optimization` | **in the project** (0.1.73) |
 | `sevenz-rust2` | 0.25.0 (now 0.30.0, 2026-12-22) | 2026-11-06 | Apache-2.0 | reading `.7z`, `default-features = false` (no AES, bzip2, ppmd) | **in the project** (0.1.73) |
-| `flate2` | 1.1.11 | 2026-11-06 | MIT OR Apache-2.0 | the zlib layer and deflate | **in the project** (0.1.1) |
+| `flate2` | 1.2.0 | 2026-12-27 | MIT OR Apache-2.0 | the zlib layer and deflate | **in the project** (0.1.1) |
 | `crc32fast` | 1.5.5 | see crates.io | MIT OR Apache-2.0 | CRC32 | planned (M1) |
 | `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG writing | planned (M2); in practice PNG is written by our own code |
 | `sha2` | 0.11.3 | 2026-11-30 | MIT OR Apache-2.0 | SHA-256 for `adv hex sum` and `adv diff --sums` | **in the project** |
 | `md-5` | 0.11.0 | 2026-03-27 | MIT OR Apache-2.0 | MD5 for `adv hex sum` | **in the project** |
 | `windows-sys` | 0.101.0 | 2026-11-30 | MIT OR Apache-2.0 | system calls of `adv proc` (read a process: tool-help snapshots, `VirtualQueryEx`, `ReadProcessMemory`), Windows targets only, in the crate `adv-proc` and nowhere else; features `Win32_Foundation`, `Win32_System_Diagnostics_Debug`, `Win32_System_Diagnostics_ToolHelp`, `Win32_System_Memory`, `Win32_System_Threading`, `Wdk_System_Threading`; approved by the owner 2026-12-28 (the older 0.61.2 is from 2025 and fails the rule) | **in the project** (0.1.153) |
 | `regex` | 1.13.2 | 2026-11-18 | MIT OR Apache-2.0 | regular expressions over bytes for HEX search (already in the lock file through Tauri) | **in the project** |
-| `clap` | 4.6.7 | 2026-09-14 | MIT OR Apache-2.0 | argument parsing | already in the project |
-| `serde` | 1.0.229 | 2026-07-18 | MIT OR Apache-2.0 | serialisation | approved, not needed yet |
-| `serde_json` | 1.0.154 | 2026-10-11 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
+| `undoc` | 0.40.0 | 2026-12-29 | MIT | Pure-Rust DOC/DOCX, XLS/XLSX and PPT/PPTX parsing, including legacy binary files and Windows code pages; Rust 1.88 MSRV; raster/FFI/refine features disabled | **in the project** (`adv-core::office`) |
+| `clap` | 4.6.10 | 2026-11-24 | MIT OR Apache-2.0 | argument parsing | **in the project** |
+| `serde` | 1.0.230 | 2026-12-08 | MIT OR Apache-2.0 | serialisation between desktop commands and the UI | **in the project** |
+| `serde_json` | 1.0.157 | 2026-12-07 | MIT OR Apache-2.0 | JSON, glTF | **in the project** (0.1.1, `loc dump --format json`; core tests since 0.1.119) |
 | `rayon` | 1.12.0 | 2026-04-14 | MIT OR Apache-2.0 | parallel export | planned (not in the project: batch export is not written yet) |
 | `indicatif` | 0.18.6 | 2026-07-01 | MIT | console progress | planned |
 | `globset` | 0.4.21 | 2026-10-27 | Unlicense OR MIT | `--glob` patterns | planned |
 | `thiserror` | 2.0.21 | 2026-09-23 | MIT OR Apache-2.0 | describing errors | optional; errors are written by hand now |
 | `symphonia-bundle-mp3` and `symphonia-core` | 0.6.1 | 2026-08-13 | MPL-2.0 | MP3 decoder in pure Rust (music inside FSB4 to WAV); only these two crates, not the umbrella `symphonia`; dependencies: `lazy_static`, `log`; rust 1.85; approved by the owner 2026-11-28; pinned `=0.6.1` (pre-1.0); compared with `mpg123` on real music | **in the project** (0.1.89) |
 | `symphonia` | 0.6.1 | 2026-08-13 | MPL-2.0 | decoding Vorbis | the rest of `symphonia` (Vorbis) is not used: our own Vorbis decoder is in the project (0.1.13) |
-| `tauri` | 2.12.5 | 2026-10-21 | Apache-2.0 OR MIT | the application shell | **in the project** (0.1.3) |
-| `tauri-build` | 2.7.4 | 2026-10-21 | Apache-2.0 OR MIT | building the shell | **in the project** |
+| `tauri` | 2.13.1 | 2026-12-12 | Apache-2.0 OR MIT | the application shell | **in the project** (0.1.3) |
+| `tauri-build` | 2.8.1 | 2026-12-12 | Apache-2.0 OR MIT | building the shell | **in the project** |
+| `tauri-plugin-dialog` | 2.9.0 | 2026-12-12 | Apache-2.0 OR MIT | native file and folder dialogs | **in the project** |
 
 ## Rust: for development only
+
+Direct runtime versions are taken from the workspace manifests and Cargo.lock. In particular, the Rust core now uses `undoc` 0.40.0 for Microsoft Office parsing; the desktop shell uses `serde` 1.0.230 and `tauri-plugin-dialog` 2.9.0.
 
 | Package | Version | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
@@ -73,18 +77,21 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 
 | Package | Version (at the check) | Released | Licence | What for |
 | --- | --- | --- | --- | --- |
-| `vite` | 8.3.6 | 2026-11-05 | MIT | building the interface (in the project) |
-| `vitest` | 5.1.0 | 2026-11-02 | MIT | interface tests (in the project) |
-| `typescript` | 7.0.2 | 2026-07-08 | Apache-2.0 | types (in the project) |
+| `vite` | 8.4.6 | 2026-12-25 | MIT | building the interface (in the project) |
+| `vitest` | 5.1.2 | — | MIT | interface tests (in the project) |
+| `typescript` | 7.1.2 | — | Apache-2.0 | types (in the project) |
 | `jsdom` | 31.3.0 | not recorded here (check the registry) | MIT | DOM for the interface tests that start with `// @vitest-environment jsdom` | **in the project** (development only) |
 | `playwright` | 1.66.1 | not recorded here (check the registry) | Apache-2.0 | browser screenshots of the interface for the owner's checks (development only) | **in the project** (development only) |
 | `three` | 0.188.0 | 2026-12-21 | MIT | the 3D view (in the project) |
 | `@types/three` | 0.188.0 | 2026-12-21 | MIT | types for Three.js (in the project) |
-| `@tauri-apps/api` | 2.12.4 | 2026-10-14 | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
-| `@tauri-apps/cli` | 2.12.4 | 2026-10-21 | Apache-2.0 OR MIT | building the application (in the project) |
-| `i18next` | | | MIT | translations of the interface (in the project) |
-| `@tauri-apps/plugin-dialog` | | | Apache-2.0 OR MIT | the file dialog (in the project) |
+| `@tauri-apps/api` | 2.13.0 | — | Apache-2.0 OR MIT | calling the core from the interface (in the project) |
+| `@tauri-apps/cli` | 2.13.1 | — | Apache-2.0 OR MIT | building the application (in the project) |
+| `i18next` | 27.2.17 | — | MIT | translations of the interface (in the project) |
+| `@tauri-apps/plugin-dialog` | 2.9.0 | — | Apache-2.0 OR MIT | the file dialog (in the project) |
+| `pdfjs-dist` | 6.5.438 | 2026-11-01 | Apache-2.0 | local PDF rendering, page navigation and text search (in the project) |
 | `@playwright/test` | 1.65.0 | 2026-11-05 | Apache-2.0 | screen checks by snapshots (not in the project yet) |
+
+The npm preview dependencies include `pdfjs-dist` 6.5.438 (PDF rendering); Vite is 8.4.6, Vitest 5.1.2, TypeScript 7.1.2, Three.js and `@types/three` 0.188.0, Playwright 1.66.1, and jsdom 31.3.0.
 
 ## External programs (not build dependencies)
 
@@ -97,7 +104,7 @@ If the owner decides that `walkdir`, `hound` or another rejected package is need
 
 ## What is not checked
 
-- The version of Node was not compared with the official page; `engines` and `.nvmrc` ask for 26 or newer.
-- Rust 1.100 is pinned in `rust-toolchain.toml` (since 0.1.84); the checks pass on 1.100.0 on Linux (checked 2026-12-06: `fmt`, `clippy -D warnings`, `cargo test`), and the Windows build has been confirmed by the maintainer (0.1.93).
+- CI uses Node 26; the 2026-12-31 CI run resolved Node 26.15.x. `engines` and `.nvmrc` ask for 26 or newer.
+- Rust 1.101.0 is pinned in `rust-toolchain.toml` (2026-12-31); CI checks both Linux and Windows.
 - Licences were read from registry metadata; the texts of the licences were not opened.
 - The versions of GitHub Actions in `ci.yml` are `actions/checkout@v7` and `actions/setup-node@v7` (read from the file, 2026-12-06); they were not compared with the registry.

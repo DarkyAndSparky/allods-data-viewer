@@ -47,6 +47,15 @@
   (`adv-core::pak::read`). Every entry of those paks follows this rule, so a whole-pak
   check of the affected paks is clean again.
 
+## Bounded streaming and extraction
+
+- `PakArchive::read_to` streams the ZIP entry through a temporary disk spool; it does not allocate a `Vec` proportional to the entry size. The spool is removed automatically when the operation ends.
+- `Layer::Decoded` validates a candidate inner zlib stream in a bounded first pass, then streams its decoded bytes in a second pass. If a candidate stream is malformed, the original ZIP-layer bytes are returned as plain data, matching `read` semantics.
+- The legacy stored-zlib CRC exception is preserved: raw bytes are spooled through the raw ZIP reader, the inner zlib stream is validated against the directory CRC, and only then are raw or decoded bytes emitted.
+- The ZIP-layer size is bounded by `max_entry_size`; inner zlib output is bounded by `max_inflated_size`. The inner expansion ratio is also checked against `max_ratio` for outputs above `ratio_floor`. This closes the second-layer compression-ratio gap.
+- `extract_entry` writes through `read_to` into an exclusively-created temporary sibling file and renames it after successful validation. The temporary name includes a process ID and monotonic sequence and is created with `create_new`; concurrent extractions cannot reuse a predictable `.adv-part` path.
+- Packing checks cancellation while copying archive spans and between 64 KiB input chunks when recompressing replacements. The output is first built in a unique sibling temporary file and published with an atomic create-new hard link; cancellation or failure removes the temporary output and never leaves a partial final archive.
+
 ## Samples seen
 
 | Archive | Entries |

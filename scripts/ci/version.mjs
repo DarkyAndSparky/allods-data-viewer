@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
-const LOCK_PACKAGES = ['adv-cli', 'adv-core', 'adv-desktop', 'adv-session'];
+const LOCK_PACKAGES = ['adv-cli', 'adv-core', 'adv-desktop', 'adv-proc', 'adv-session'];
 
 /** Every place that holds the version, as [file, read(text) -> string[], write(text, v) -> text]. */
 export const targets = [

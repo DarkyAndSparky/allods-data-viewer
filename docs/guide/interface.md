@@ -25,6 +25,10 @@ The header has no logo: the window title bar and About show it. `F11` toggles re
 | `Ctrl+O` | open a folder |
 | `Ctrl+P` | quick open: search every name |
 | `Ctrl+B` | the "Two clients" tab: browse two clients side by side, compare their files |
+| `Ctrl+Shift+F` | Find by properties: filter files by kind, name, size, texture dimensions and model vertex count |
+| `Ctrl+Shift+P` | command palette: search actions and their shortcuts, then run the selected action |
+| `Ctrl+Shift+M` | Process memory: inspect a running process without writing to it |
+| `Ctrl+Shift+V` | Composite ships: assemble a vessel from its equipment and paint choices |
 | `[` `]` | previous / next file in the folder |
 | `M` | mute / unmute |
 | `Ctrl` + wheel on a picture | zoom around the pointer; drag to move |
@@ -66,10 +70,21 @@ The `⧉` button in the path row copies the path on screen.
 - **Models** also have "View from" (front, back, left, right, top, bottom), flat shading and the size of the model.
 - **Bookmarks**: the star marks the current place, the list next to it jumps to a bookmark (up to 50). Right-click on an
   entry: open, copy path, bookmark. In a folder, **Save all files...** writes the files of that folder to a chosen folder (the button asks for a second click to confirm, because files with the same names are replaced).
-- **Sound and video**: `Space` plays and pauses; the volume is remembered.
+- **Sound and video**: game sound banks keep their dedicated stream player; ordinary audio files use the embedded WebView audio controls. Ordinary video files use the embedded video controls; codec/container support depends on the installed WebView runtime. The volume is remembered. The standalone media reader has a 256 MiB input limit; see [standalone-media.md](../standalone-media.md).
+- **PDF files** open in the document preview: Previous/Next, page number, zoom out/in (0.5× to 3×), and text search. Search scans the document's page text and jumps to the next page containing the phrase. The preview does not edit or annotate PDFs; see [pdf-preview.md](../pdf-preview.md).
+- **Office files** open in the document preview: DOC/DOCX, XLS/XLSX and PPT/PPTX. The Rust reader extracts structured text/Markdown and metadata; it does not reproduce exact Microsoft Office page layout, recalculate formulas or render embedded resources inline. ODT/ODS/ODP keep the basic reader; see [office-preview.md](../office-preview.md).
 - **Search** remembers the last 15 searches and highlights the match in the names.
 - **Pictures** have a size choice (for textures whose size is guessed), zoom (also `Ctrl` + wheel, kept while you page through pictures), a channel view (all, colour only, R, G, B, alpha),
   a background (checkerboard, dark, light) and **Reset all**.
+- **HEX** opens the full, read-only Binary Workbench, not a compressed side panel: paged byte view, text/regex search, checksums, marks, structure hints, bitmap view and a first-4-KiB binary comparison. It does not edit or patch the source. See [HEX-VIEWER.md](../HEX-VIEWER.md).
+
+## Special workspaces
+
+- **Ships** appears for clients that contain vessels. Choose a ship from the filtered list; the 3D scene keeps its working height. Controls include pause, loop, textures on/off, reset all, save as OBJ and copy to the work folder.
+- **Composite ships** (`Ctrl+Shift+V`) is a workspace in the main area, not a floating window. Select a vessel, toggle equipment grouped by class, use **Only this** to swap one class, choose paint jobs, inspect parts and attachment slots, and adjust the shared scene controls. The 3D pane supports wireframe, Z up, flat shading, camera views, reset, snapshots and glTF export. Animation is off by default so the assembled ship stays together; bones and effects have separate switches.
+- **Process memory** (`Ctrl+Shift+M`) lists processes and exposes Modules, Regions, Threads, Stack, Strings, Hex and Dump. It reads process memory only; it does not inject, write, suspend or debug the target. Dumps go to the work folder.
+- **Find by properties** (`Ctrl+Shift+F`) searches by file kind, name, size, texture width/height and model vertex limits. A result opens in the Viewer.
+- **Command palette** (`Ctrl+Shift+P`) searches available actions and shortcuts; Enter runs the selected action.
 
 ## Tools
 

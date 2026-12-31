@@ -319,7 +319,7 @@ fn read_defs_045(d: &[u8], strings: &[String]) -> Vec<crate::fev1::SoundDef> {
         if index > 1_000_000 || length > 10_000_000 {
             continue;
         }
-        let head = entry.checked_sub(12).and_then(&header);
+        let head = entry.checked_sub(12).and_then(header);
         match head {
             Some((name, mode)) if cursor != Some(entry) && defs.len() < MAX_DEFS_045 => {
                 defs.push(SoundDef {

@@ -4,7 +4,7 @@ use crate::error::{Error, Result};
 use crate::limits::Limits;
 use crate::vpath::VPath;
 use flate2::read::ZlibDecoder;
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use zip::{CompressionMethod, ZipArchive};
 
 /// Compression method of an entry at the ZIP layer.
@@ -121,6 +121,83 @@ fn crc32_slice(d: &[u8]) -> u32 {
     let mut c = flate2::Crc::new();
     c.update(d);
     c.sum()
+}
+
+fn check_inner_ratio(output: u64, input: u64, limits: &Limits, path: &VPath) -> Result<()> {
+    if output > limits.ratio_floor && output / input.max(1) > limits.max_ratio {
+        return Err(Error::limit(format!(
+            "{}: inner zlib ratio exceeds {}:1 ({} output bytes from {} input bytes)",
+            path, limits.max_ratio, output, input
+        )));
+    }
+    Ok(())
+}
+
+/// Validates a zlib spool without retaining its output in memory.
+fn validate_zlib_spool(
+    spool: &mut std::fs::File,
+    cap: u64,
+    raw_size: u64,
+    limits: &Limits,
+    path: &VPath,
+) -> Result<Option<(u64, u32)>> {
+    spool.seek(SeekFrom::Start(0))?;
+    let mut decoder = ZlibDecoder::new(spool);
+    let mut buffer = [0u8; 64 * 1024];
+    let mut size = 0u64;
+    let mut crc = flate2::Crc::new();
+
+    loop {
+        match decoder.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => {
+                size = size.saturating_add(n as u64);
+                if size > cap {
+                    return Err(Error::limit(format!(
+                        "{} inflates beyond {cap} bytes",
+                        path
+                    )));
+                }
+                crc.update(&buffer[..n]);
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::InvalidData
+                        | std::io::ErrorKind::InvalidInput
+                        | std::io::ErrorKind::UnexpectedEof
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(e) => return Err(map_io(e)),
+        }
+    }
+
+    check_inner_ratio(size, raw_size, limits, path)?;
+    Ok(Some((size, crc.sum())))
+}
+
+/// Decodes a previously validated zlib spool to the caller's writer in bounded chunks.
+fn decode_zlib_spool(spool: &mut std::fs::File, out: &mut impl Write, cap: u64) -> Result<u64> {
+    spool.seek(SeekFrom::Start(0))?;
+    let mut decoder = ZlibDecoder::new(spool);
+    let mut buffer = [0u8; 64 * 1024];
+    let mut size = 0u64;
+
+    loop {
+        let n = decoder.read(&mut buffer).map_err(map_io)?;
+        if n == 0 {
+            break;
+        }
+        size = size.saturating_add(n as u64);
+        if size > cap {
+            return Err(Error::limit(format!("zlib output exceeds {cap} bytes")));
+        }
+        out.write_all(&buffer[..n])?;
+    }
+
+    Ok(size)
 }
 
 impl<R: Read + Seek> PakArchive<R> {
@@ -305,6 +382,12 @@ impl<R: Read + Seek> PakArchive<R> {
                         && out.len() as u64 <= infl_cap
                         && crc32_slice(&out) == entry.crc32
                     {
+                        check_inner_ratio(
+                            out.len() as u64,
+                            raw.len() as u64,
+                            &self.limits,
+                            &entry.path,
+                        )?;
                         // The stored bytes are what the archive holds; hand them back for a
                         // raw read and the inflated content for a decoded one.
                         return if layer == Layer::Raw {
@@ -337,21 +420,138 @@ impl<R: Read + Seek> PakArchive<R> {
                         entry.path
                     )));
                 }
+                check_inner_ratio(
+                    out.len() as u64,
+                    raw.len() as u64,
+                    &self.limits,
+                    &entry.path,
+                )?;
                 return Ok((out, Layer::Decoded));
             }
         }
         Ok((raw, Layer::Raw))
     }
 
-    /// Reads an entry and writes it to `out`.
+    /// Streams an entry to `out` through a temporary disk spool.
+    ///
+    /// The spool keeps ZIP CRC validation and the legacy stored-zlib CRC fallback intact
+    /// without holding the whole entry or inflated payload in memory. A valid inner zlib
+    /// stream is validated once, then decoded in a second bounded pass before it is written.
     ///
     /// # Errors
     ///
-    /// Same as [`PakArchive::read`], plus write errors.
+    /// Same as [`PakArchive::read`], plus write errors and temporary-file errors.
     pub fn read_to(&mut self, entry: &Entry, layer: Layer, out: &mut impl Write) -> Result<Layer> {
-        let (data, used) = self.read(entry, layer)?;
-        out.write_all(&data)?;
-        Ok(used)
+        let raw_cap = self.limits.max_entry_size;
+        if entry.size > raw_cap {
+            return Err(Error::limit(format!(
+                "{} exceeds {raw_cap} bytes",
+                entry.path
+            )));
+        }
+
+        let mut spool = tempfile::tempfile()?;
+        let zip_result = match self.zip.by_index(entry.index) {
+            Ok(mut file) => {
+                let copied =
+                    std::io::copy(&mut (&mut file).take(raw_cap.saturating_add(1)), &mut spool);
+                match copied {
+                    Ok(n) if n <= raw_cap => Ok(n),
+                    Ok(_) => Err(Error::limit(format!(
+                        "{} exceeds {raw_cap} bytes",
+                        entry.path
+                    ))),
+                    Err(e) if is_crc_io(&e) => Err(Error::crc(e.to_string())),
+                    Err(e) => Err(map_io(e)),
+                }
+            }
+            Err(e) if is_zip_crc_error(&e) => Err(Error::crc(e.to_string())),
+            Err(e) => Err(map_zip(e)),
+        };
+
+        let legacy_crc = match zip_result {
+            Ok(_) => false,
+            Err(Error::Crc(_)) if entry.method == Method::Stored => {
+                spool.seek(SeekFrom::Start(0))?;
+                let mut head = [0u8; 2];
+                if spool.read_exact(&mut head).is_err() || !looks_like_zlib(&head) {
+                    return Err(Error::crc(format!("{}: ZIP checksum mismatch", entry.path)));
+                }
+
+                spool = tempfile::tempfile()?;
+                let mut raw = self.zip.by_index_raw(entry.index).map_err(map_zip)?;
+                let copied =
+                    std::io::copy(&mut (&mut raw).take(raw_cap.saturating_add(1)), &mut spool)?;
+                if copied > raw_cap {
+                    return Err(Error::limit(format!(
+                        "{} exceeds {raw_cap} bytes",
+                        entry.path
+                    )));
+                }
+                true
+            }
+            Err(error) => return Err(error),
+        };
+
+        let raw_size = spool.seek(SeekFrom::End(0))?;
+        spool.seek(SeekFrom::Start(0))?;
+        let mut head = [0u8; 2];
+        let has_zlib_header = spool.read_exact(&mut head).is_ok() && looks_like_zlib(&head);
+        spool.seek(SeekFrom::Start(0))?;
+
+        if legacy_crc && !has_zlib_header {
+            return Err(Error::crc(format!(
+                "{}: invalid legacy zlib payload",
+                entry.path
+            )));
+        }
+
+        if has_zlib_header && (layer == Layer::Decoded || legacy_crc) {
+            let inflated_cap = self.limits.max_inflated_size;
+            let validation = validate_zlib_spool(
+                &mut spool,
+                inflated_cap,
+                raw_size,
+                &self.limits,
+                &entry.path,
+            )?;
+            let Some((inflated_size, crc)) = validation else {
+                if legacy_crc {
+                    return Err(Error::crc(format!(
+                        "{}: legacy zlib payload is invalid",
+                        entry.path
+                    )));
+                }
+                spool.seek(SeekFrom::Start(0))?;
+                std::io::copy(&mut spool, out)?;
+                return Ok(Layer::Raw);
+            };
+
+            if legacy_crc && crc != entry.crc32 {
+                return Err(Error::crc(format!(
+                    "{}: legacy zlib CRC does not match",
+                    entry.path
+                )));
+            }
+            if layer == Layer::Raw {
+                spool.seek(SeekFrom::Start(0))?;
+                std::io::copy(&mut spool, out)?;
+                return Ok(Layer::Raw);
+            }
+
+            let copied = decode_zlib_spool(&mut spool, out, inflated_cap)?;
+            if copied != inflated_size {
+                return Err(Error::format(format!(
+                    "{}: zlib stream changed between validation and output",
+                    entry.path
+                )));
+            }
+            return Ok(Layer::Decoded);
+        }
+
+        spool.seek(SeekFrom::Start(0))?;
+        std::io::copy(&mut spool, out)?;
+        Ok(Layer::Raw)
     }
 }
 
@@ -416,6 +616,41 @@ mod tests {
     }
 
     #[test]
+    fn read_to_streams_raw_and_decoded_layers() {
+        let expanded = vec![0x4A; 96 * 1024];
+        let wrapped = zlib(&expanded);
+        let mut pak = open(make_zip(&[
+            ("plain.bin", b"plain payload", false),
+            ("wrapped.bin", &wrapped, false),
+        ]));
+        let entries = pak.entries().to_vec();
+
+        let mut plain = Vec::new();
+        assert_eq!(
+            pak.read_to(&entries[0], Layer::Raw, &mut plain)
+                .expect("raw"),
+            Layer::Raw
+        );
+        assert_eq!(plain, b"plain payload");
+
+        let mut raw = Vec::new();
+        assert_eq!(
+            pak.read_to(&entries[1], Layer::Raw, &mut raw)
+                .expect("wrapped raw"),
+            Layer::Raw
+        );
+        assert_eq!(raw, wrapped);
+
+        let mut decoded = Vec::new();
+        assert_eq!(
+            pak.read_to(&entries[1], Layer::Decoded, &mut decoded)
+                .expect("decoded"),
+            Layer::Decoded
+        );
+        assert_eq!(decoded, expanded);
+    }
+
+    #[test]
     fn bounded_read_rejects_an_entry_above_the_callers_limit() {
         let payload = vec![0x5a; 4096];
         let mut pak = open(make_zip(&[("large.bin", &payload, false)]));
@@ -456,6 +691,36 @@ mod tests {
         let (raw, l) = pak.read(&e, Layer::Raw).expect("raw");
         assert!(looks_like_zlib(&raw));
         assert_eq!(l, Layer::Raw);
+    }
+
+    #[test]
+    fn nested_zlib_ratio_limit_is_enforced() {
+        let expanded = vec![0x31; 64 * 1024];
+        let wrapped = zlib(&expanded);
+        let limits = Limits {
+            ratio_floor: 1,
+            max_ratio: 2,
+            ..Limits::default()
+        };
+        let mut pak = PakArchive::open(
+            Cursor::new(make_zip(&[("ratio.bin", &wrapped, false)])),
+            limits,
+        )
+        .expect("open");
+        let entry = pak.entries()[0].clone();
+        assert!(matches!(
+            pak.read(&entry, Layer::Decoded),
+            Err(Error::Limit(_))
+        ));
+        let mut streamed = Vec::new();
+        assert!(matches!(
+            pak.read_to(&entry, Layer::Decoded, &mut streamed),
+            Err(Error::Limit(_))
+        ));
+        assert!(
+            streamed.is_empty(),
+            "ratio rejection must happen before output is written"
+        );
     }
 
     #[test]
@@ -532,6 +797,20 @@ mod tests {
         let (data, layer) = pak.read(&e, Layer::Decoded).expect("decoded");
         assert_eq!(data, inner);
         assert_eq!(layer, Layer::Decoded);
+        let mut streamed_raw = Vec::new();
+        assert_eq!(
+            pak.read_to(&e, Layer::Raw, &mut streamed_raw)
+                .expect("stream raw"),
+            Layer::Raw
+        );
+        assert_eq!(streamed_raw, wrapped);
+        let mut streamed_decoded = Vec::new();
+        assert_eq!(
+            pak.read_to(&e, Layer::Decoded, &mut streamed_decoded)
+                .expect("stream decoded"),
+            Layer::Decoded
+        );
+        assert_eq!(streamed_decoded, inner);
         // A genuinely wrong CRC is still an error.
         bytes[cd + 16..cd + 20].copy_from_slice(&0xdead_beef_u32.to_le_bytes());
         let mut pak = open(bytes);

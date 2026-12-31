@@ -3,7 +3,7 @@
 # Allods Data Viewer
 
 Open source viewer, extractor and converter for the resources of the Allods Online game client:
-archives, localization, textures, audio, video and models.
+archives, localization, textures, audio, video, PDF, Office documents and models.
 
 > Early development. What works: [docs/STATUS.md](docs/STATUS.md). Plan: [docs/ROADMAP.md](docs/ROADMAP.md). What changed: [docs/CHANGELOG.md](docs/CHANGELOG.md). Supported client versions: [docs/SUPPORTED-VERSIONS.md](docs/SUPPORTED-VERSIONS.md).
 > Русская версия: [README.ru.md](README.ru.md).
@@ -32,7 +32,7 @@ archives, localization, textures, audio, video and models.
 
 Step-by-step guides for people without programming experience (Windows with PowerShell, Linux with the system packages,
 troubleshooting): [docs/guide/install.md](docs/guide/install.md) in English and
-[docs/guide/install.ru.md](docs/guide/install.ru.md) in Russian. The short version, once Rust 1.100 (pinned by
+[docs/guide/install.ru.md](docs/guide/install.ru.md) in Russian. The short version, once Rust 1.101.0 (pinned by
 `rust-toolchain.toml`), Node.js 26 or newer and, on Windows, the Microsoft C++ Build Tools (on Linux the WebKitGTK 4.1 packages) are installed:
 
 ```
@@ -44,7 +44,7 @@ The script runs `npm ci`, builds the web interface and starts the window. How to
 
 ## Develop and test
 
-Requirements: [Rust](https://rustup.rs) (stable, 1.100 or newer) and [Node.js](https://nodejs.org) 26 or newer (LTS).
+Requirements: [Rust](https://rustup.rs) (stable, 1.101.0 or newer) and [Node.js](https://nodejs.org) 26 or newer (LTS).
 On Windows Rust also needs the Microsoft C++ Build Tools.
 
 ```

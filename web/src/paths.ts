@@ -17,6 +17,7 @@ export function errorKey(
   | "errNotFound"
   | "errWrongKind"
   | "errFailed"
+  | "errBusy"
   | "errNoSession"
   | "errUnknown" {
   switch (code) {
@@ -28,6 +29,8 @@ export function errorKey(
       return "errWrongKind";
     case "failed":
       return "errFailed";
+    case "busy":
+      return "errBusy";
     case "no_session":
       return "errNoSession";
     default:

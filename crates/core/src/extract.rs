@@ -54,8 +54,10 @@ fn check_no_symlinks(base: &Path, target: &Path) -> Result<()> {
 
 /// Extracts one entry under `out_dir`.
 ///
-/// The file is written next to its target as `<name>.adv-part` and renamed afterwards,
-/// so an interrupted run never leaves a half-written file under the final name.
+/// The file is written to a uniquely-created sibling temporary file and renamed afterwards,
+/// so concurrent runs cannot collide on a predictable `.adv-part` name. With overwrite
+/// disabled, publication uses an atomic hard link that refuses to replace an existing target;
+/// overwrite mode uses rename.
 ///
 /// # Errors
 ///
@@ -71,16 +73,45 @@ pub fn extract_entry<R: Read + Seek>(
     if target.exists() && !options.overwrite {
         return Ok(Outcome::Exists(target));
     }
-    let (data, _) = pak.read(entry, options.layer)?;
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut tmp_name = target.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(".adv-part");
-    let tmp = target.with_file_name(tmp_name);
-    if let Err(e) = fs::write(&tmp, &data).and_then(|()| fs::rename(&tmp, &target)) {
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let parent = target.parent().unwrap_or(out_dir);
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let (tmp, mut file) = (0..32)
+        .find_map(|_| {
+            let seq = TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let candidate = parent.join(format!(".{name}.adv-part-{}-{seq}", std::process::id()));
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(file) => Some(Ok((candidate, file))),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(e) => Some(Err(e)),
+            }
+        })
+        .ok_or_else(|| Error::format("could not allocate a unique extraction temporary file"))??;
+    let write_result = pak
+        .read_to(entry, options.layer, &mut file)
+        .and_then(|_| file.sync_all().map_err(Into::into));
+    drop(file);
+    let publish_result = write_result.and_then(|()| {
+        if options.overwrite {
+            fs::rename(&tmp, &target).map_err(Error::from)
+        } else {
+            fs::hard_link(&tmp, &target)
+                .map(|()| {
+                    let _ = fs::remove_file(&tmp);
+                })
+                .map_err(Error::from)
+        }
+    });
+    if let Err(e) = publish_result {
         let _ = fs::remove_file(&tmp);
-        return Err(e.into());
+        return Err(e);
     }
     Ok(Outcome::Written {
         path: target,
@@ -117,6 +148,18 @@ mod tests {
             b"data"
         );
         assert!(!dir.path().join("a/b/c.txt.adv-part").exists());
+        assert!(
+            fs::read_dir(dir.path().join("a/b"))
+                .expect("list output")
+                .all(|item| {
+                    !item
+                        .expect("entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .contains(".adv-part-")
+                }),
+            "unique temporary siblings must be removed after publication"
+        );
     }
 
     #[test]

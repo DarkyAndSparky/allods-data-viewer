@@ -82,5 +82,9 @@
   "rust:symphonia-core": {
     "ru": "Общая часть декодера MP3 (symphonia)",
     "en": "Shared part of the MP3 decoder (symphonia)"
+  },
+  "npm:pdfjs-dist": {
+    "ru": "Локальный просмотр PDF: страницы, масштабирование и поиск текста",
+    "en": "Local PDF preview: pages, zoom and text search"
   }
 }

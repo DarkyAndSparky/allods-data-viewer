@@ -174,6 +174,17 @@ pub fn extract_all_archive(
         cancel.wait_while_paused();
         if cancel.is_cancelled() {
             report.cancelled = true;
+            report.not_written = directory
+                .records
+                .iter()
+                .filter(|record| {
+                    let name = String::from_utf8_lossy(&record.name);
+                    !name.ends_with('/') && !written.contains_key(name.as_ref())
+                })
+                .count();
+            drop(pak);
+            // Do not leave a partial extraction that could be mistaken for a complete one.
+            let _ = std::fs::remove_dir_all(output);
             return Ok(report);
         }
         progress(i as u32, total, e.path.as_str());
@@ -188,6 +199,21 @@ pub fn extract_all_archive(
                 .push(format!("name collision, not written: {}", p.display())),
             Err(err) => report.failed.push(format!("failed {}: {err}", e.path)),
         }
+    }
+    cancel.wait_while_paused();
+    if cancel.is_cancelled() {
+        report.cancelled = true;
+        report.not_written = directory
+            .records
+            .iter()
+            .filter(|record| {
+                let name = String::from_utf8_lossy(&record.name);
+                !name.ends_with('/') && !written.contains_key(name.as_ref())
+            })
+            .count();
+        drop(pak);
+        let _ = std::fs::remove_dir_all(output);
+        return Ok(report);
     }
     for s in pak.skipped() {
         report
@@ -275,6 +301,11 @@ pub fn verify_crc(
         };
         let list: Vec<Entry> = pak.entries().to_vec();
         for e in &list {
+            cancel.wait_while_paused();
+            if cancel.is_cancelled() {
+                report.cancelled = true;
+                return Ok(report);
+            }
             match pak.read(e, Layer::Raw) {
                 Ok(_) => report.ok += 1,
                 Err(err) => {
@@ -374,19 +405,77 @@ pub fn pack_from_manifest(
         }
     }
     let changed = replaced.len();
-    let target = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(output)
+    cancel.wait_while_paused();
+    if cancel.is_cancelled() {
+        return Ok(PackReport {
+            entries: entries.len(),
+            changed,
+            cancelled: true,
+        });
+    }
+    static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let file_name = output.file_name().unwrap_or_default().to_string_lossy();
+    let (temp_path, target) = (0..32)
+        .find_map(|_| {
+            let seq = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let candidate = parent.join(format!(
+                ".{file_name}.adv-part-{}-{seq}",
+                std::process::id()
+            ));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(file) => Some(Ok((candidate, file))),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(e) => Some(Err(e)),
+            }
+        })
+        .ok_or_else(|| at(output, &"could not allocate a unique temporary output"))?
         .map_err(|e| at(output, &e))?;
     let mut writer = std::io::BufWriter::new(target);
-    let result = adv_core::pack::pack(&mut original, &replaced, &mut writer)
-        .and_then(|()| Ok(std::io::Write::flush(&mut writer)?));
+    let result = adv_core::pack::pack_with_cancel(&mut original, &replaced, &mut writer, || {
+        cancel.wait_while_paused();
+        cancel.is_cancelled()
+    })
+    .and_then(|()| std::io::Write::flush(&mut writer).map_err(Into::into));
     if let Err(e) = result {
         drop(writer);
-        let _ = std::fs::remove_file(output);
+        let _ = std::fs::remove_file(&temp_path);
+        if cancel.is_cancelled() {
+            return Ok(PackReport {
+                entries: entries.len(),
+                changed,
+                cancelled: true,
+            });
+        }
         return Err(at(output, &e));
     }
+    let sync_result = writer.get_ref().sync_all();
+    drop(writer);
+    if let Err(e) = sync_result {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(at(&temp_path, &e));
+    }
+    if cancel.is_cancelled() {
+        let _ = std::fs::remove_file(&temp_path);
+        return Ok(PackReport {
+            entries: entries.len(),
+            changed,
+            cancelled: true,
+        });
+    }
+    // hard_link is an atomic create-new publication: it never replaces an existing output.
+    if let Err(e) = std::fs::hard_link(&temp_path, output) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(at(output, &e));
+    }
+    let _ = std::fs::remove_file(&temp_path);
     progress(total, total, "pack");
     Ok(PackReport {
         entries: entries.len(),
@@ -716,6 +805,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn cancelled_extraction_removes_partial_output_and_counts_unwritten_entries() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        let output = dir.path().join("unpacked");
+        let cancel = Cancel::new();
+        let mut progress = |done: u32, _: u32, _: &str| {
+            if done == 0 {
+                cancel.cancel();
+            }
+        };
+        let report = extract_all_archive(&pak, &output, &mut progress, &cancel).expect("run");
+        assert!(report.cancelled);
+        assert!(report.not_written > 0);
+        assert!(!output.exists(), "partial output must not remain");
+    }
+
     /// The CRC engine counts the entries of a small archive.
     #[test]
     fn verify_crc_counts_a_small_pak() {
@@ -726,6 +833,18 @@ mod tests {
         let report = verify_crc(&pak, &mut progress, &Cancel::new()).expect("run");
         assert_eq!((report.ok, report.bad), (2, 0));
     }
+    #[test]
+    fn verify_crc_observes_cancellation_between_entries() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pak = dir.path().join("t.pak");
+        make_pak(&pak);
+        let cancel = Cancel::new();
+        let mut progress = |_: u32, _: u32, _: &str| cancel.cancel();
+        let report = verify_crc(&pak, &mut progress, &cancel).expect("run");
+        assert!(report.cancelled);
+        assert_eq!(report.ok, 0);
+    }
+
     #[test]
     fn entry_names_are_completed_from_the_archive() {
         let dir = tempfile::tempdir().expect("tmp");

@@ -10,7 +10,7 @@ use adv_core::loc::LocFile;
 use adv_core::preview::{self, Options, Preview};
 use adv_core::{Layer, Limits};
 use adv_core::{db, db32};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
@@ -525,6 +525,41 @@ struct OpenPak {
     tree: Node,
 }
 
+/// Maximum number of archives retained by a session. Active operations keep their own Arc.
+const MAX_CACHED_PAKS: usize = 12;
+
+#[derive(Default)]
+struct PakCache {
+    entries: HashMap<PathBuf, Arc<Mutex<OpenPak>>>,
+    lru: VecDeque<PathBuf>,
+}
+
+impl PakCache {
+    fn get(&mut self, path: &Path) -> Option<Arc<Mutex<OpenPak>>> {
+        let open = Arc::clone(self.entries.get(path)?);
+        self.lru.retain(|entry| entry != path);
+        self.lru.push_back(path.to_path_buf());
+        Some(open)
+    }
+
+    fn insert(&mut self, path: PathBuf, open: OpenPak) -> Arc<Mutex<OpenPak>> {
+        if let Some(existing) = self.get(&path) {
+            return existing;
+        }
+        let open = Arc::new(Mutex::new(open));
+        let _ = self.entries.insert(path.clone(), Arc::clone(&open));
+        self.lru.retain(|entry| entry != &path);
+        self.lru.push_back(path);
+        while self.entries.len() > MAX_CACHED_PAKS {
+            let Some(oldest) = self.lru.pop_front() else {
+                break;
+            };
+            let _ = self.entries.remove(&oldest);
+        }
+        open
+    }
+}
+
 /// Texture width and height by lower-case resource name.
 /// Largest texture picture embedded in an exported model.
 const MAX_TEXTURE_PNG: usize = 16 * 1024 * 1024;
@@ -624,7 +659,7 @@ pub struct Session {
     /// Set when a single `.pak` was opened: only this archive is shown in the root.
     only: Option<String>,
     limits: Limits,
-    paks: Mutex<HashMap<PathBuf, OpenPak>>,
+    paks: Mutex<PakCache>,
     /// A one-entry cache avoids re-decoding a compressed archive resource on every Hex page.
     binary_cache: Mutex<Option<(String, Arc<Vec<u8>>)>>,
     /// The last parsed `.loc` file, so paging through it does not parse it again.
@@ -759,7 +794,7 @@ impl Session {
             root,
             only,
             limits: Limits::default(),
-            paks: Mutex::new(HashMap::new()),
+            paks: Mutex::new(PakCache::default()),
             binary_cache: Mutex::new(None),
             loc_cache: Mutex::new(None),
             video: Mutex::new(None),
@@ -790,16 +825,77 @@ impl Session {
         &self.root
     }
 
+    /// Refuses to overwrite source files in an opened client.
+    ///
+    /// New files are allowed. For a directory session, existing files under the opened root
+    /// are protected; for a single-archive session, the archive itself is protected.
+    /// Symlink destinations are rejected to prevent writes being redirected through a link.
+    pub fn check_output_path(&self, output: &Path) -> Result<(), SessionError> {
+        if !output.is_absolute() {
+            return Err(SessionError::BadPath(format!(
+                "{}: output path must be absolute",
+                output.display()
+            )));
+        }
+        if std::fs::symlink_metadata(output).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
+            return Err(SessionError::BadPath(format!(
+                "{}: writing through a symbolic link is not allowed",
+                output.display()
+            )));
+        }
+        let resolved = if output.exists() {
+            std::fs::canonicalize(output)
+        } else {
+            let parent = output.parent().ok_or_else(|| {
+                SessionError::BadPath(format!(
+                    "{}: output has no parent directory",
+                    output.display()
+                ))
+            })?;
+            let name = output.file_name().ok_or_else(|| {
+                SessionError::BadPath(format!("{}: output has no file name", output.display()))
+            })?;
+            std::fs::canonicalize(parent).map(|p| p.join(name))
+        }
+        .map_err(|error| SessionError::Failed(format!("{}: {error}", output.display())))?;
+        let root = std::fs::canonicalize(&self.root)
+            .map_err(|error| SessionError::Failed(format!("{}: {error}", self.root.display())))?;
+
+        let protected = if let Some(only) = &self.only {
+            let source = std::fs::canonicalize(root.join(only)).map_err(|error| {
+                SessionError::Failed(format!("{}: {error}", root.join(only).display()))
+            })?;
+            resolved == source
+        } else {
+            output.exists() && resolved.starts_with(&root)
+        };
+        if protected {
+            return Err(SessionError::BadPath(format!(
+                "{}: refusing to overwrite an existing file in an opened client; choose another destination",
+                output.display()
+            )));
+        }
+        Ok(())
+    }
+
     fn with_pak<T>(
         &self,
         file: &Path,
         f: impl FnOnce(&mut OpenPak) -> Result<T, SessionError>,
     ) -> Result<T, SessionError> {
-        let mut map = self
-            .paks
-            .lock()
-            .map_err(|_| SessionError::Failed("internal lock poisoned".into()))?;
-        if !map.contains_key(file) {
+        // Cache lookup is brief. Opening a cold archive also happens outside the global lock,
+        // and each archive has its own lock so unrelated paks can be read concurrently.
+        let cached = {
+            let mut cache = self
+                .paks
+                .lock()
+                .map_err(|_| SessionError::Failed("archive cache lock poisoned".into()))?;
+            cache.get(file)
+        };
+        let open = if let Some(open) = cached {
+            open
+        } else {
             let fh = File::open(file)
                 .map_err(|e| SessionError::Failed(format!("{}: {e}", file.display())))?;
             let name = file
@@ -809,12 +905,17 @@ impl Session {
             let pak = Archive::open(BufReader::new(fh), &name, self.limits)
                 .map_err(|e| SessionError::Failed(format!("{}: {e}", file.display())))?;
             let tree = build_tree(pak.entries());
-            map.insert(file.to_path_buf(), OpenPak { pak, tree });
-        }
-        let open = map
-            .get_mut(file)
-            .ok_or_else(|| SessionError::Failed("archive cache".into()))?;
-        f(open)
+            let opened = OpenPak { pak, tree };
+            let mut cache = self
+                .paks
+                .lock()
+                .map_err(|_| SessionError::Failed("archive cache lock poisoned".into()))?;
+            cache.insert(file.to_path_buf(), opened)
+        };
+        let mut open = open
+            .lock()
+            .map_err(|_| SessionError::Failed("archive lock poisoned".into()))?;
+        f(&mut open)
     }
 
     fn read_pak_binary_cached(
@@ -1025,6 +1126,59 @@ impl Session {
                     .ok_or_else(|| SessionError::NotFound(vpath.to_string()))?;
                 open.pak
                     .read(&entry, Layer::Decoded)
+                    .map(|(bytes, _)| bytes)
+                    .map_err(|error| SessionError::Failed(format!("{vpath}: {error}")))
+            }),
+        }
+    }
+
+    /// Reads a file only when its decoded size is within the caller's limit.
+    ///
+    /// The limit is checked against filesystem metadata or the archive entry before allocating
+    /// the decoded buffer. The same virtual-path and archive decoding rules as `read` apply.
+    pub fn read_bounded(&self, vpath: &str, max_bytes: u64) -> Result<Vec<u8>, SessionError> {
+        let cap = max_bytes
+            .min(self.limits.max_inflated_size)
+            .min(self.limits.max_entry_size);
+        match self.resolve(vpath)? {
+            Target::Fs(path) => {
+                if !path.is_file() {
+                    return Err(SessionError::WrongKind(vpath.to_string()));
+                }
+                let file =
+                    File::open(&path).map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                if file.metadata().is_ok_and(|m| m.len() > cap) {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: file exceeds the {cap} byte read limit"
+                    )));
+                }
+                let mut bytes = Vec::new();
+                file.take(cap.saturating_add(1))
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| SessionError::Failed(format!("{vpath}: {e}")))?;
+                if bytes.len() as u64 > cap {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: file exceeds the {cap} byte read limit"
+                    )));
+                }
+                Ok(bytes)
+            }
+            Target::Pak { file, inner } => self.with_pak(&file, |open| {
+                let entry = open
+                    .pak
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.path.as_str() == inner)
+                    .cloned()
+                    .ok_or_else(|| SessionError::NotFound(vpath.to_string()))?;
+                if entry.size > cap {
+                    return Err(SessionError::Failed(format!(
+                        "{vpath}: archive entry is {} bytes; read limit is {cap} bytes",
+                        entry.size
+                    )));
+                }
+                open.pak
+                    .read_bounded(&entry, Layer::Decoded, cap)
                     .map(|(bytes, _)| bytes)
                     .map_err(|error| SessionError::Failed(format!("{vpath}: {error}")))
             }),
@@ -3112,6 +3266,75 @@ mod tests {
     }
 
     #[test]
+    fn pak_cache_is_lru_bounded_and_reopens_evicted_archives() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let packs = dir.path().join("Packs");
+        std::fs::create_dir(&packs).expect("mkdir");
+        for index in 0..(MAX_CACHED_PAKS + 2) {
+            pak(
+                &packs.join(format!("{index}.pak")),
+                &[("inside.txt", b"data")],
+            );
+        }
+        let session = Session::open(dir.path()).expect("open");
+        for index in 0..(MAX_CACHED_PAKS + 2) {
+            session
+                .with_pak(&packs.join(format!("{index}.pak")), |_| Ok(()))
+                .expect("open archive");
+        }
+        assert_eq!(
+            session.paks.lock().expect("cache lock").entries.len(),
+            MAX_CACHED_PAKS
+        );
+        session
+            .with_pak(&packs.join("0.pak"), |_| Ok(()))
+            .expect("reopen evicted archive");
+        assert_eq!(
+            session.paks.lock().expect("cache lock").entries.len(),
+            MAX_CACHED_PAKS
+        );
+    }
+
+    #[test]
+    fn output_path_protection_refuses_single_open_archive() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let archive = dir.path().join("A.pak");
+        pak(&archive, &[("inside.txt", b"data")]);
+        let session = Session::open(&archive).expect("open");
+        assert!(session.check_output_path(&archive).is_err());
+        assert!(
+            session
+                .check_output_path(&dir.path().join("export.txt"))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn output_path_protection_refuses_existing_client_files() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+        let source = dir.path().join("loose.txt");
+        let outside = tempfile::tempdir().expect("outside");
+        let output = outside.path().join("export.txt");
+
+        assert!(session.check_output_path(&source).is_err());
+        assert!(session.check_output_path(&output).is_ok());
+
+        let new_file_inside = dir.path().join("new-export.txt");
+        assert!(session.check_output_path(&new_file_inside).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_path_protection_rejects_symlink_destinations() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+        let link = dir.path().join("linked-output.txt");
+        std::os::unix::fs::symlink(dir.path().join("loose.txt"), &link).expect("symlink");
+        assert!(session.check_output_path(&link).is_err());
+    }
+
+    #[test]
     fn binary_window_reads_bounded_range_from_loose_file() {
         let dir = tempfile::tempdir().expect("tmp");
         std::fs::write(
@@ -4170,6 +4393,31 @@ mod tests {
             s.preview("Packs/A.pak/x/y/z.bin", Options::default())
                 .expect("preview"),
             Preview::Binary { len: 2, .. }
+        ));
+    }
+
+    #[test]
+    fn bounded_reads_support_loose_files_and_pak_entries() {
+        let dir = data_dir();
+        let session = Session::open(dir.path()).expect("open");
+
+        assert_eq!(
+            session.read_bounded("loose.txt", 5).expect("loose"),
+            b"loose"
+        );
+        assert_eq!(
+            session
+                .read_bounded("Packs/A.pak/x/hello.txt", 2)
+                .expect("pak entry"),
+            b"hi"
+        );
+        assert!(matches!(
+            session.read_bounded("loose.txt", 4),
+            Err(SessionError::Failed(_))
+        ));
+        assert!(matches!(
+            session.read_bounded("Packs/A.pak/x/hello.txt", 1),
+            Err(SessionError::Failed(_))
         ));
     }
 

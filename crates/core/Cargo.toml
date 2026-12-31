@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+tempfile = "3.27.0"
 flate2.workspace = true
 lzma-rust2.workspace = true
 sevenz-rust2.workspace = true
@@ -19,9 +20,9 @@ theora-rs.workspace = true
 sha2.workspace = true
 md-5.workspace = true
 regex.workspace = true
+undoc.workspace = true
 
 [dev-dependencies]
-tempfile = "3.27.0"
 lzma-rust2 = { workspace = true, features = ["encoder"] }
 sevenz-rust2 = { workspace = true, features = ["compress"] }
 # Property-based round-trip tests per format (roadmap R-4), approved for this task in DEPENDENCIES.md
