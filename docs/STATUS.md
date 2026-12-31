@@ -23,7 +23,7 @@ document and not rechecked in this pass.
 | Client and server version | `game.version` `ver3`, `ver4` and `ver5`; `adv version-diff`; `client.version` (5.0); `Version.pak`; server `Version.txt`; `.rev` | header of `client.version` not understood | read only | [formats/game-version.md](formats/game-version.md), [server-version.md](formats/server-version.md) |
 | Desktop app | tree, search, PDF/Office/media previews, full HEX workbench, 3D view; Ships and Composite ships workspaces; Process memory and Find by properties; command palette; Tools tab; **Two clients** tab (two clients side by side with marks of differences, tree of differences, content check, CSV report, per-column search; 0.1.127); comparison window for two files | newest UI not visually checked on Windows; `app.ts` 499 lines (limit 500) | | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | CLI | 22 commands, all documented in [CLI.md](CLI.md); `scripts/ci/check-cli-docs.mjs` fails when `adv --help` and CLI.md disagree (checked 2026-12-23) | `adv diff` compares two clients |
-| Quality | fmt, clippy `-D warnings`; tests counted 2026-12-23: core 324 (1 ignored) + 5 sample tests, session 56, cli 38 + 3, desktop 2 (not re-run), web 176, scripts 9; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; no cancel; Actions not pinned by SHA | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
+| Quality | fmt, clippy `-D warnings`; counts below are a historical 2026-12-23 snapshot, not current totals; CodeQL, gitleaks, `cargo deny`, `cargo audit` | no fuzz; newest UI still needs a Windows visual pass; legacy Office/PDF real-file corpus needs broader validation | | [SECURITY-AND-QUALITY.md](SECURITY-AND-QUALITY.md) |
 
 ## 2. Clients
 

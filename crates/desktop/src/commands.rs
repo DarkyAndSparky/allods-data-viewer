@@ -1065,7 +1065,9 @@ async fn get_media(
     path: String,
     side: Option<String>,
 ) -> Result<Response, AppError> {
-    const MAX_MEDIA_BYTES: usize = 256 * 1024 * 1024;
+    // Keep headroom for large standalone video resources (the previous 256 MiB cap rejected
+    // valid files slightly larger than that). A bounded read still protects the WebView IPC.
+    const MAX_MEDIA_BYTES: usize = 512 * 1024 * 1024;
     let s = state.session(side.as_deref())?;
     let bytes = blocking(move || {
         s.read_bounded(&path, MAX_MEDIA_BYTES as u64)
