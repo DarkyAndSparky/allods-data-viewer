@@ -52,6 +52,8 @@ vessels of the client are listed. `--json` prints the same as a document (`schem
 the Cloud Pirates family (1.1.5, 1.1.7, 1.2.3). Which slots a device item occupies is game logic that the
 database does not state; the item class is printed instead.
 
+The `import_ship.py` written by `--export` needs Blender 5.0 or newer.
+
 `--glb FILE` writes the assembled ship as one binary glTF file: every part hangs under the bone (slot) of the part it names, the clips of all parts are merged into one animation per kind, and a weapon attached to the root is added once per mount point of the hull. `--export DIR` writes the same model as `<name>.glb` with `manifest.json` (parts, slots, textures, clips, sounds, effects, notes), `import_ship.py` (a Blender script that builds the scene from the manifest), `sounds/` (WAV) and `fx/` (the particle tracks as JSON). `--item ITEM` (repeat it) assembles only the equipment items of that name, for example one hull variant instead of all of them; `--paint STATE` (for example `Color_02`) makes the parts that have that visual state use its textures. Existing files are not replaced unless `--overwrite` is given. The same assembly is shown in the window "Composite ships" (Ctrl+Shift+V). **Exit:** 0; 1 on an error (unknown ship or item, client
 without a 32-bit database, file exists).
 

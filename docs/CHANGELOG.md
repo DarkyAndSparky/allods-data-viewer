@@ -7,6 +7,9 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.161
 
+- Ships in a narrow window: saving and snapshots are in an Export menu and the view switches in the Scene section, so the 3D scene stays on screen.
+- `import_ship.py` now supports Blender 5.0 and newer only.
+- The Blender import script no longer fails at the sound strips on Blender 5.
 - Ships: saving GLB, OBJ and the work-folder copy works again (the desktop command accepted only PNG).
 - Sounds kept in memory are forgotten when a client is opened and are separate for each client of "Two clients".
 - Extraction works on FAT32, exFAT and shares without hard links.

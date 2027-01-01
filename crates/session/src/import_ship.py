@@ -1,6 +1,6 @@
 """Bring a ship exported by `adv vessel <name> --export DIR` into Blender.
 
-Run from a terminal (Blender 4.2 to 5.x):
+Run from a terminal (Blender 5.0 or newer):
 
     blender --background --python import_ship.py -- <export folder> [<file.blend to save>]
 
@@ -29,11 +29,6 @@ def export_folder():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def strips_of(editor):
-    # Blender 4.4+ calls the collection `strips`, older versions `sequences`.
-    return getattr(editor, "strips", None) or editor.sequences
-
-
 def find_action(bpy, name):
     wanted = name.lower()
     for action in bpy.data.actions:
@@ -45,16 +40,15 @@ def find_action(bpy, name):
 def bind(armature, action):
     armature.animation_data_create()
     armature.animation_data.action = action
-    try:  # Blender 4.4+: slotted actions
-        if action.slots and armature.animation_data.action_slot is None:
-            armature.animation_data.action_slot = action.slots[0]
-    except (AttributeError, TypeError):
-        pass
+    if action.slots and armature.animation_data.action_slot is None:
+        armature.animation_data.action_slot = action.slots[0]
 
 
 def main():
     import bpy
 
+    if bpy.app.version < (5, 0, 0):
+        sys.exit("import_ship.py needs Blender 5.0 or newer")
     root = export_folder()
     with open(os.path.join(root, "manifest.json"), encoding="utf-8") as handle:
         manifest = json.load(handle)
@@ -75,7 +69,7 @@ def main():
             bind(armature, first)
 
     editor = scene.sequence_editor_create()
-    strips = strips_of(editor)
+    strips = editor.strips
     channel = 1
     count = 0
     for sound in manifest.get("sounds", []):

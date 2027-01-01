@@ -131,8 +131,31 @@ export function showShips(ui: ShipsUi): void {
   const copyShot = btn(ui.tr("copyShot"), ui.tr("copyShotTip"));
   const saveGlb = btn(ui.tr("saveGlb"));
   const bar = h("div", { class: "toolbar compact ships-bar" }, filter, shipSel, wireL, zupL, flatL, sides, reset, resetAll, shot, copyShot, saveGlb, saveObj, workCopy);
+  const sceneSwitches = h("div", { class: "ships-anim" });
+  const exportItems = h("div", { class: "ships-export-items" });
+  const exportMenu = h("details", { class: "ships-export" }, h("summary", { class: "btn", text: ui.tr("shipsExport") }), exportItems);
+  exportItems.addEventListener("click", () => { exportMenu.open = false; });
   const scene = h("div", { class: "ships-scene" },
-    h("label", {}, `${ui.tr("shipsPaint")} `, paintSel), h("label", {}, `${ui.tr("shipsAnim")} `, animSel), h("div", { class: "ships-anim" }, pause, loopL), fxL, bonesL, texL);
+    h("label", {}, `${ui.tr("shipsPaint")} `, paintSel), h("label", {}, `${ui.tr("shipsAnim")} `, animSel), h("div", { class: "ships-anim" }, pause, loopL), fxL, bonesL, texL, sceneSwitches);
+  // In a narrow window the bar keeps the ship, the view and its reset, so the 3D scene stays on screen:
+  // saving and snapshots go into the Export menu, the view switches into the Scene section.
+  const narrow = window.matchMedia?.("(max-width: 1100px)");
+  const arrange = (): void => {
+    if (narrow?.matches) {
+      sceneSwitches.append(wireL, zupL, flatL, resetAll);
+      exportItems.append(shot, copyShot, saveGlb, saveObj, workCopy);
+      bar.append(filter, shipSel, sides, reset, exportMenu);
+    } else {
+      exportMenu.remove();
+      bar.append(filter, shipSel, wireL, zupL, flatL, sides, reset, resetAll, shot, copyShot, saveGlb, saveObj, workCopy);
+    }
+  };
+  arrange();
+  const onWidth = (): void => {
+    if (!bar.isConnected) narrow?.removeEventListener("change", onWidth);
+    else arrange();
+  };
+  narrow?.addEventListener("change", onWidth);
   const center = h("div", { class: "ships-center" }, status, stage, sceneBox);
   center.hidden = true;
   const empty = h("p", { class: "muted", text: ui.tr("shipsPick") });

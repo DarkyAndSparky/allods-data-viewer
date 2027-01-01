@@ -160,6 +160,7 @@ export const uxEn = {
   exportFailedSome: "{n} streams could not be converted: {first}",
   saveCsv: "Save as CSV (.csv)…",
   filterCsv: "CSV file",
+  shipsExport: "Export",
   mediaPlay: "Play",
   mediaPause: "Pause",
   mediaSeek: "Position",

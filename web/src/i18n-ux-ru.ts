@@ -160,6 +160,7 @@ export const uxRu = {
   exportFailedSome: "Не удалось преобразовать потоков: {n}, первый: {first}",
   saveCsv: "Сохранить как CSV (.csv)…",
   filterCsv: "CSV-файл",
+  shipsExport: "Экспорт",
   mediaPlay: "Играть",
   mediaPause: "Пауза",
   mediaSeek: "Позиция",
