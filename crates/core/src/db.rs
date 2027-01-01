@@ -184,9 +184,14 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
             || x64_shifted
             || x64_size.is_some_and(|n| n > head.len().saturating_sub(24) as u64));
 
-    // In x86 files the high half of the apparent u64 size is the first directory
-    // offset, which makes the x64 candidate implausibly large for real metadata.
-    if x86_ok && !x64_ok {
+    // x86 stores a 32-bit chunk size followed by a directory whose third
+    // pair contains the struct count. In compact/synthetic files the first
+    // directory offset can be zero, making the same bytes look like a small
+    // x64 size. Prefer the x86 candidate when its struct count is plausible
+    // and the x64 struct-table positions are not.
+    let x86_struct_count = x86_structs.is_some_and(|n| (1..=5000).contains(&n));
+    let x64_struct_count = x64_structs.is_some_and(|n| (1..=5000).contains(&n));
+    if x86_ok && !x64_struct_count && !x64_shifted {
         Layout::V2_32
     } else if x64_ok {
         Layout::V2
