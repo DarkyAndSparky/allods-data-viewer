@@ -1,4 +1,4 @@
-//! Resource databases (`.bin`), layout V2 for 64-bit clients.
+//! Resource databases (`.bin`), V2 layouts for x86 and x64 clients.
 //!
 //! Only the container is read: version buffer, the metadata tables (resource names,
 //! struct names), the position of the data image and the pointer-fix table. The data
@@ -33,10 +33,14 @@ pub struct Database {
     pub files: Vec<DbFile>,
     /// Range of the data image inside the inflated payload.
     pub data: std::ops::Range<usize>,
-    /// Number of 16 byte pointer-fix entries.
+    /// Number of pointer-fix entries.
     pub fix_count: usize,
     /// Position of the first fix entry inside the payload.
     pub fixes_at: usize,
+    /// Pointer width of this V2 database (4 for x86, 8 for x64).
+    pub pointer_size: usize,
+    /// Size of one pointer-fix entry (twice the pointer width).
+    pub fix_entry_size: usize,
     /// Names of the referenced `.pak` files (chunk 6), when present.
     pub packs: Vec<String>,
 }
@@ -118,9 +122,11 @@ pub fn inflate_db(mut input: impl Read, limits: &Limits) -> Result<Vec<u8>> {
 pub enum Layout {
     /// 32-bit chunks starting at offset 0 (Cloud Pirates, client 10.0); see [`crate::db32`].
     Bits32,
-    /// 64-bit V2 layout read by [`parse_db`] (client 17.0).
+    /// 32-bit V2 layout (clients 15.0–16.x).
+    V2_32,
+    /// 64-bit V2 layout (clients 17.0+).
     V2,
-    /// Anything else, including the newer 64-bit revision of client 18.0.
+    /// Anything that does not match a known database container layout.
     Unsupported,
 }
 
@@ -132,37 +138,54 @@ pub enum Layout {
 pub fn probe_layout(raw: &[u8]) -> Layout {
     let mut head = Vec::with_capacity(48);
     if looks_like_zlib(raw) {
-        if ZlibDecoder::new(raw)
-            .take(48)
-            .read_to_end(&mut head)
-            .is_err()
-        {
+        if ZlibDecoder::new(raw).take(48).read_to_end(&mut head).is_err() {
             return Layout::Unsupported;
         }
     } else {
         head.extend_from_slice(raw.get(..48.min(raw.len())).unwrap_or_default());
     }
     let word = |at: usize| -> Option<i32> {
-        let b = head.get(at..at + 4)?;
-        Some(i32::from_le_bytes([
-            *b.first()?,
-            *b.get(1)?,
-            *b.get(2)?,
-            *b.get(3)?,
-        ]))
+        let b = head.get(at..at.checked_add(4)?)?;
+        Some(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
     if word(0) == Some(0) && word(4) == Some(8) {
         return Layout::Bits32;
     }
-    // V2: 12 version bytes, chunk id 2; the struct-name directory (pair 2) is small there.
-    // The client 18.0 revision has a 65 521-bucket table in that slot.
-    if word(12) == Some(2)
-        && let Some(structs) = word(24 + 2 * 8 + 4)
-        && (1..=5000).contains(&structs)
-    {
-        return Layout::V2;
+    if word(12) != Some(2) {
+        return Layout::Unsupported;
     }
-    Layout::Unsupported
+
+    // V2 x86: 12-byte version, then (id:u32, size:u32), then five
+    // (relative offset, count) pairs. The third pair is the struct-name table.
+    let x86_size = word(16).and_then(|n| usize::try_from(n).ok());
+    let x86_structs = word(40);
+    let x86_ok = x86_size.is_some_and(|n| n >= 40)
+        && x86_structs.is_some_and(|n| (1..=5000).contains(&n));
+
+    // V2 x64: chunk size is u64 and the metadata directory starts at 24.
+    // Revisions 1147+ moved the struct table to pair 1 and removed file names.
+    let x64_size = head.get(16..24).map(|b| {
+        let mut a = [0u8; 8];
+        a.copy_from_slice(b);
+        u64::from_le_bytes(a)
+    });
+    let x64_structs = word(44);
+    let x64_shifted = word(36).is_some_and(|n| (1..=5000).contains(&n))
+        && x64_structs == Some(65_521);
+    let x64_ok = x64_size.is_some_and(|n| n >= 40 && n <= i32::MAX as u64)
+        && (x64_structs.is_some_and(|n| (1..=5000).contains(&n)) || x64_shifted);
+
+    // In x86 files the high half of the apparent u64 size is the first directory
+    // offset, which makes the x64 candidate implausibly large for real metadata.
+    if x86_ok && !x64_ok {
+        Layout::V2_32
+    } else if x64_ok {
+        Layout::V2
+    } else if x86_ok {
+        Layout::V2_32
+    } else {
+        Layout::Unsupported
+    }
 }
 
 /// Recognises a resource database by its 12-byte version buffer, in a zlib stream or plain.
@@ -171,19 +194,25 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
 /// Returns the 12 version bytes.
 #[must_use]
 pub fn db_signature(data: &[u8]) -> Option<[u8; 12]> {
+    if !matches!(probe_layout(data), Layout::V2_32 | Layout::V2) {
+        return None;
+    }
     let mut head = [0u8; 12];
     if looks_like_zlib(data) {
         ZlibDecoder::new(data).read_exact(&mut head).ok()?;
     } else {
         head.copy_from_slice(data.get(..12)?);
     }
-    (head[1..8] == [0x02, 0x2e, 0x59, 0x73, 0x04, 0x00, 0x00]).then_some(head)
+    Some(head)
 }
 
 /// True when every entry of the table is a `struct NDb::` name.
-fn structs_are_names(meta: &[u8], (at, n): (usize, usize)) -> bool {
+fn structs_are_names(meta: &[u8], (at, n): (usize, usize), pointer_size: usize) -> bool {
+    let stride = 8 + pointer_size;
     (0..n).all(|i| {
-        let e = at + i * 16;
+        let Some(e) = i.checked_mul(stride).and_then(|v| at.checked_add(v)) else {
+            return false;
+        };
         let (Some(rel), Some(size)) = (i32_at(meta, e).ok(), i32_at(meta, e + 4).ok()) else {
             return false;
         };
@@ -201,12 +230,16 @@ fn read_tables(
     meta: &[u8],
     (files_at, files_n): (usize, usize),
     (structs_at, structs_n): (usize, usize),
+    pointer_size: usize,
     limits: &Limits,
 ) -> Result<(Vec<String>, Vec<DbFile>)> {
+    let stride = 8 + pointer_size;
     // Struct names.
     let mut structs = Vec::with_capacity(structs_n);
     for i in 0..structs_n {
-        let e = structs_at + i * 16;
+        let e = structs_at
+            .checked_add(i.checked_mul(stride).ok_or_else(|| Error::format("overflow"))?)
+            .ok_or_else(|| Error::format("overflow"))?;
         let rel = i32_at(meta, e)?;
         let size =
             usize::try_from(i32_at(meta, e + 4)?).map_err(|_| Error::format("bad name size"))?;
@@ -241,14 +274,15 @@ fn read_tables(
             if files.len() as u64 >= limits.max_entries {
                 return Err(Error::limit("too many resources"));
             }
-            let rec = recs + r * 16;
+            let rec = recs
+                .checked_add(r.checked_mul(stride).ok_or_else(|| Error::format("overflow"))?)
+                .ok_or_else(|| Error::format("overflow"))?;
             let rel = i32_at(meta, rec)?;
             let size = usize::try_from(i32_at(meta, rec + 4)?)
                 .ok()
                 .filter(|s| *s >= 9)
                 .ok_or_else(|| Error::format("bad name block size"))?;
-            let db_id =
-                u64::try_from(i64_at(meta, rec + 8)?).map_err(|_| Error::format("bad db id"))?;
+            let db_id = pointer_at(meta, rec + 8, pointer_size)?;
             let blk = target(rec, rel)?;
             let stored = i32_at(meta, blk + 4)? as u32;
             let name_at = blk + 8;
@@ -274,14 +308,44 @@ fn read_tables(
     Ok((structs, files))
 }
 
-/// Parses an inflated V2 x64 database.
+/// Parses an inflated V2 x86 or x64 database.
 ///
 /// # Errors
 ///
 /// [`Error::Format`] for anything that does not follow the layout, [`Error::Limit`] for
 /// absurd counts.
 pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
-    if d.len() < 12 + 12 {
+    let pointer_size = match probe_layout(d) {
+        Layout::V2_32 => 4,
+        Layout::V2 => 8,
+        _ => return Err(Error::format("not a supported V2 resource database")),
+    };
+    parse_db_with_pointer_size(d, pointer_size, limits)
+}
+
+/// Reads a pointer-sized unsigned value from a V2 metadata/chunk field.
+fn pointer_at(d: &[u8], pos: usize, pointer_size: usize) -> Result<u64> {
+    match pointer_size {
+        4 => {
+            let b = d.get(pos..pos.checked_add(4).ok_or_else(|| Error::format("offset overflow"))?)
+                .ok_or_else(|| Error::format(format!("read past end at {pos}")))?;
+            Ok(u64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
+        }
+        8 => u64::try_from(i64_at(d, pos)?).map_err(|_| Error::format("negative pointer-sized value")),
+        _ => Err(Error::format("invalid V2 pointer width")),
+    }
+}
+
+/// Parses an inflated V2 database using the architecture's pointer width.
+///
+/// x86 uses 32-bit chunk sizes, DbIds and fix entries; x64 uses 64-bit values.
+/// The 12-byte version buffer is deliberately opaque: it is not a stable version signature.
+fn parse_db_with_pointer_size(
+    d: &[u8],
+    pointer_size: usize,
+    limits: &Limits,
+) -> Result<Database> {
+    if !matches!(pointer_size, 4 | 8) || d.len() < 12 + 4 + pointer_size {
         return Err(Error::format("database too short"));
     }
     let mut version = [0u8; 12];
@@ -289,17 +353,18 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
 
     // Chunk 2: metadata.
     if i32_at(d, 12)? != 2 {
-        return Err(Error::format(
-            "first chunk is not the metadata chunk (id 2)",
-        ));
+        return Err(Error::format("first chunk is not the metadata chunk (id 2)"));
     }
-    let meta_size =
-        usize::try_from(i64_at(d, 16)?).map_err(|_| Error::format("bad metadata size"))?;
-    let blob = 24usize;
+    let meta_size = usize::try_from(pointer_at(d, 16, pointer_size)?)
+        .map_err(|_| Error::format("bad metadata size"))?;
+    let blob = 12 + 4 + pointer_size;
     let blob_end = blob
         .checked_add(meta_size)
         .filter(|e| *e <= d.len())
         .ok_or_else(|| Error::format("metadata chunk runs past end"))?;
+    if meta_size < 5 * 8 {
+        return Err(Error::format("metadata directory is truncated"));
+    }
     let meta = &d[..blob_end];
 
     let dir = |i: usize| -> Result<(usize, usize)> {
@@ -308,17 +373,16 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
         let n = count(i32_at(meta, field + 4)?, "table", limits)?;
         Ok((target(field, rel)?, n))
     };
-    // Builds up to 1139 keep the resource names in table 1 and the struct names in table 2.
-    // Build 1148 has the struct names in table 1 and no name table at all.
+    // V2 revisions through 17.0 keep names in pair 1 and structs in pair 2.
+    // Revision 1147+ moved the struct table to pair 1 and removed the file-name table.
     let (one, two) = (dir(1)?, dir(2)?);
-    let (structs, mut files) = match read_tables(meta, one, two, limits) {
+    let (structs, mut files) = match read_tables(meta, one, two, pointer_size, limits) {
         Ok(t) => t,
-        Err(first) => match read_tables(meta, (0, 0), one, limits) {
-            // Only believed when every entry really is a struct name.
+        Err(first) => match read_tables(meta, (0, 0), one, pointer_size, limits) {
             Ok(t)
                 if !t.0.is_empty()
                     && t.0.iter().all(|n| !n.starts_with("struct "))
-                    && structs_are_names(meta, one) =>
+                    && structs_are_names(meta, one, pointer_size) =>
             {
                 t
             }
@@ -332,24 +396,32 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
     if i32_at(d, pos)? != 3 {
         return Err(Error::format("chunk 3 (data) expected after metadata"));
     }
-    let data_size =
-        usize::try_from(i64_at(d, pos + 4)?).map_err(|_| Error::format("bad data size"))?;
-    let data_start = pos + 12;
+    let data_size = usize::try_from(pointer_at(d, pos + 4, pointer_size)?)
+        .map_err(|_| Error::format("bad data size"))?;
+    let data_start = pos
+        .checked_add(4 + pointer_size)
+        .ok_or_else(|| Error::format("offset overflow"))?;
     let data_end = data_start
         .checked_add(data_size)
         .filter(|e| *e <= d.len())
         .ok_or_else(|| Error::format("data chunk runs past end"))?;
     pos = data_end;
 
-    // Chunk 4: pointer fixes, `size` counts 16 byte entries.
+    // Chunk 4: size is the number of pointer-fix entries, not the byte count.
     if i32_at(d, pos)? != 4 {
         return Err(Error::format("chunk 4 (fixes) expected after data"));
     }
-    let fix_count =
-        usize::try_from(i64_at(d, pos + 4)?).map_err(|_| Error::format("bad fix count"))?;
-    let fixes_at = pos + 12;
+    let fix_count = usize::try_from(pointer_at(d, pos + 4, pointer_size)?)
+        .map_err(|_| Error::format("bad fix count"))?;
+    if fix_count as u64 > limits.max_fixes {
+        return Err(Error::limit("V2 fix count exceeds the limit"));
+    }
+    let fix_entry_size = pointer_size * 2;
+    let fixes_at = pos
+        .checked_add(4 + pointer_size)
+        .ok_or_else(|| Error::format("offset overflow"))?;
     pos = fix_count
-        .checked_mul(16)
+        .checked_mul(fix_entry_size)
         .and_then(|n| n.checked_add(fixes_at))
         .filter(|e| *e <= d.len())
         .ok_or_else(|| Error::format("fixes chunk runs past end"))?;
@@ -360,41 +432,48 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
         if i32_at(d, pos)? != 5 {
             return Err(Error::format("chunk 5 expected after fixes"));
         }
-        let n = usize::try_from(i64_at(d, pos + 4)?).map_err(|_| Error::format("bad count"))?;
+        let n = usize::try_from(pointer_at(d, pos + 4, pointer_size)?)
+            .map_err(|_| Error::format("bad pak-ref count"))?;
+        if n as u64 > limits.max_entries {
+            return Err(Error::limit("pak-ref count exceeds the limit"));
+        }
         pos = n
-            .checked_mul(8)
-            .and_then(|b| b.checked_add(pos + 12))
+            .checked_mul(pointer_size)
+            .and_then(|b| b.checked_add(pos + 4 + pointer_size))
             .filter(|e| *e <= d.len())
             .ok_or_else(|| Error::format("pak refs run past end"))?;
         if pos < d.len() {
             if i32_at(d, pos)? != 6 {
                 return Err(Error::format("chunk 6 expected after chunk 5"));
             }
-            let n = count(
-                i32::try_from(i64_at(d, pos + 4)?).map_err(|_| Error::format("bad pack count"))?,
-                "pack",
-                limits,
-            )?;
-            pos += 12;
+            let n = usize::try_from(pointer_at(d, pos + 4, pointer_size)?)
+                .map_err(|_| Error::format("bad pack count"))?;
+            if n as u64 > limits.max_entries {
+                return Err(Error::limit("pack count exceeds the limit"));
+            }
+            pos = pos
+                .checked_add(4 + pointer_size)
+                .ok_or_else(|| Error::format("offset overflow"))?;
             for _ in 0..n {
-                let len =
-                    usize::try_from(i64_at(d, pos)?).map_err(|_| Error::format("bad pack name"))?;
-                let raw = d
-                    .get(
-                        pos + 8
-                            ..pos
-                                .checked_add(8 + len)
-                                .ok_or_else(|| Error::format("overflow"))?,
-                    )
+                let len = usize::try_from(pointer_at(d, pos, pointer_size)?)
+                    .map_err(|_| Error::format("bad pack name length"))?;
+                if !len.is_multiple_of(2) {
+                    return Err(Error::format("pack name has an odd UTF-16 byte length"));
+                }
+                let start = pos
+                    .checked_add(pointer_size)
+                    .ok_or_else(|| Error::format("offset overflow"))?;
+                let end = start
+                    .checked_add(len)
+                    .filter(|e| *e <= d.len())
                     .ok_or_else(|| Error::format("pack name runs past end"))?;
+                let raw = &d[start..end];
                 let units: Vec<u16> = raw
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|c| u16::from_le_bytes(*c))
+                    .chunks_exact(2)
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
                     .collect();
                 packs.push(String::from_utf16_lossy(&units));
-                pos += 8 + len;
+                pos = end;
             }
         }
     }
@@ -406,6 +485,8 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
         data: data_start..data_end,
         fix_count,
         fixes_at,
+        pointer_size,
+        fix_entry_size,
         packs,
     })
 }
@@ -413,20 +494,26 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
 impl Database {
     /// Struct type name of each object whose pointer-fix entry carries a type tag.
     ///
-    /// A tag is a fix of kind 0 with the "external" bit set whose address is the
-    /// object's database id and whose value is an index into [`Database::structs`].
+    /// A Type or Generic fix (low bits 2 or 3) whose address is the object's
+    /// database id and whose value is an index into [`Database::structs`].
     #[must_use]
     pub fn type_tags<'a>(&'a self, payload: &[u8]) -> std::collections::HashMap<u64, &'a str> {
         let mut out = std::collections::HashMap::new();
         for i in 0..self.fix_count {
-            let at = self.fixes_at + i * 16;
-            let (Ok(data), Ok(value)) = (i64_at(payload, at), i64_at(payload, at + 8)) else {
+            let Some(at) = i.checked_mul(self.fix_entry_size).and_then(|n| self.fixes_at.checked_add(n)) else {
                 break;
             };
-            if data & 7 != 4 {
+            let (Ok(data), Ok(value)) = (
+                pointer_at(payload, at, self.pointer_size),
+                pointer_at(payload, at + self.pointer_size, self.pointer_size),
+            ) else {
+                break;
+            };
+            // Type and Generic fixes carry the struct-table index in their value word.
+            if !matches!(data & 3, 2 | 3) {
                 continue;
             }
-            let addr = ((data >> 3) as u64).wrapping_mul(8);
+            let addr = (data >> 3).wrapping_mul(self.pointer_size as u64);
             if let Some(s) = usize::try_from(value)
                 .ok()
                 .and_then(|v| self.structs.get(v))
@@ -472,6 +559,10 @@ impl Database {
     /// Read the texture record at `db_id`; `None` if it does not fit in the data image.
     #[must_use]
     pub fn texture_record(&self, payload: &[u8], db_id: u64) -> Option<TextureRecord> {
+        // The 160-byte Texture object layout is verified for V2 x64 only.
+        if self.pointer_size != 8 {
+            return None;
+        }
         let base = self.data.start.checked_add(usize::try_from(db_id).ok()?)?;
         let obj = payload.get(base..base.checked_add(160)?)?;
         let w = |o: usize| u32::from_le_bytes([obj[o], obj[o + 1], obj[o + 2], obj[o + 3]]);
@@ -497,6 +588,86 @@ pub(crate) mod testutil {
 
     fn put32(v: &mut [u8], at: usize, x: i32) {
         v[at..at + 4].copy_from_slice(&x.to_le_bytes());
+    }
+
+    /// Builds a compact V2 x86 database with one named resource, a type fix and pack names.
+    pub fn build_x86(
+        files: &[(&str, u32)],
+        structs: &[&str],
+        data_len: usize,
+        tags: &[(u32, u32)],
+    ) -> Vec<u8> {
+        fn pad4(v: &mut Vec<u8>) {
+            while !v.len().is_multiple_of(4) { v.push(0); }
+        }
+        let mut m = vec![0u8; 40]; // five directory pairs
+        let buckets = 3usize;
+        let barr = m.len();
+        m.resize(barr + buckets * 8, 0);
+        for b in 0..buckets {
+            let mine: Vec<_> = files.iter()
+                .filter(|(name, _)| adler32(name.as_bytes()) as usize % buckets == b)
+                .collect();
+            if mine.is_empty() { continue; }
+            pad4(&mut m);
+            let recs = m.len();
+            m.resize(recs + mine.len() * 12, 0);
+            for (i, (name, id)) in mine.iter().enumerate() {
+                pad4(&mut m);
+                let blk = m.len();
+                m.extend_from_slice(&1i32.to_le_bytes());
+                m.extend_from_slice(&adler32(name.as_bytes()).to_le_bytes());
+                m.extend_from_slice(name.as_bytes());
+                m.push(0);
+                let rec = recs + i * 12;
+                put32(&mut m, rec, (blk - rec) as i32);
+                put32(&mut m, rec + 4, name.len() as i32 + 9);
+                put32(&mut m, rec + 8, *id as i32);
+            }
+            put32(&mut m, barr + b * 8, (recs - (barr + b * 8)) as i32);
+            put32(&mut m, barr + b * 8 + 4, mine.len() as i32);
+        }
+        pad4(&mut m);
+        let sarr = m.len();
+        m.resize(sarr + structs.len() * 12, 0);
+        for (i, name) in structs.iter().enumerate() {
+            let full = format!("struct NDb::{name}");
+            let at = m.len();
+            m.extend_from_slice(full.as_bytes());
+            m.push(0);
+            let e = sarr + i * 12;
+            put32(&mut m, e, (at - e) as i32);
+            put32(&mut m, e + 4, full.len() as i32 + 1);
+        }
+        pad4(&mut m);
+        put32(&mut m, 8, (barr - 8) as i32);
+        put32(&mut m, 12, buckets as i32);
+        put32(&mut m, 16, (sarr - 16) as i32);
+        put32(&mut m, 20, structs.len() as i32);
+
+        let mut out = vec![0xAC, 0xF9, 0x5E, 0xCB, 0x52, 0x1B, 0x5F, 0x0B, 0xE8, 0x51, 0x92, 0xE4];
+        out.extend_from_slice(&2i32.to_le_bytes());
+        out.extend_from_slice(&(m.len() as i32).to_le_bytes());
+        out.extend_from_slice(&m);
+        out.extend_from_slice(&3i32.to_le_bytes());
+        out.extend_from_slice(&(data_len as i32).to_le_bytes());
+        out.resize(out.len() + data_len, 0);
+        out.extend_from_slice(&4i32.to_le_bytes());
+        out.extend_from_slice(&(tags.len() as i32).to_le_bytes());
+        for (offset, index) in tags {
+            out.extend_from_slice(&(((offset / 4) << 3) | 2).to_le_bytes());
+            out.extend_from_slice(&index.to_le_bytes());
+        }
+        out.extend_from_slice(&5i32.to_le_bytes());
+        out.extend_from_slice(&2i32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&4u32.to_le_bytes());
+        let pack: Vec<u16> = "BaseLocrus.pak".encode_utf16().collect();
+        out.extend_from_slice(&6i32.to_le_bytes());
+        out.extend_from_slice(&1i32.to_le_bytes());
+        out.extend_from_slice(&((pack.len() * 2) as i32).to_le_bytes());
+        for unit in pack { out.extend_from_slice(&unit.to_le_bytes()); }
+        out
     }
 
     /// Builds a small V2 x64 database: `files` as (name, db id), `structs` names, a data
@@ -610,7 +781,33 @@ mod tests {
         );
         assert_eq!(db.data.len(), 256);
         assert_eq!(db.fix_count, 2);
+        assert_eq!(db.pointer_size, 8);
+        assert_eq!(db.fix_entry_size, 16);
+        let tags = db.type_tags(&d);
+        assert_eq!(tags.get(&0), Some(&"Texture"));
+        assert_eq!(tags.get(&64), Some(&"MapResource"));
         assert!(db.packs.is_empty());
+    }
+
+    #[test]
+    fn parses_v2_x86_database_and_pointer_sized_fix_entries() {
+        let d = testutil::build_x86(
+            &[("Maps/Test/MapResource.xdb", 8)],
+            &["MapResource"],
+            64,
+            &[(8, 0)],
+        );
+        assert_eq!(probe_layout(&d), Layout::V2_32);
+        let db = parse_db(&d, &Limits::default()).expect("parse x86 V2");
+        assert_eq!(db.pointer_size, 4);
+        assert_eq!(db.fix_entry_size, 8);
+        assert_eq!(db.files[0].name, "Maps/Test/MapResource.xdb");
+        assert_eq!(db.files[0].db_id, 8);
+        assert_eq!(db.structs, ["MapResource"]);
+        assert_eq!(db.data.len(), 64);
+        assert_eq!(db.fix_count, 1);
+        assert_eq!(db.type_tags(&d).get(&8), Some(&"MapResource"));
+        assert_eq!(db.packs, ["BaseLocrus.pak"]);
     }
 
     #[test]
@@ -622,6 +819,7 @@ mod tests {
         d[32..36].copy_from_slice(&(rel + 8).to_le_bytes());
         d[36..40].copy_from_slice(&2i32.to_le_bytes());
         d[40..48].fill(0);
+        d[44..48].copy_from_slice(&65_521i32.to_le_bytes());
         let db = parse_db(&d, &Limits::default()).expect("parse");
         assert_eq!(db.structs, ["Texture", "Geometry"]);
         assert!(db.files.is_empty());
@@ -653,11 +851,10 @@ mod tests {
 
     #[test]
     fn signature_is_found_plain_and_in_zlib() {
-        let mut v = vec![0xCC, 2, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4];
-        v.extend([0u8; 20]);
+        let v = testutil::build(&[], &["Texture"], 8, &[]);
         assert_eq!(db_signature(&v).map(|h| h[0]), Some(0xCC));
         let z = crate::pak::testutil::zlib(&v);
-        assert_eq!(db_signature(&z).map(|h| h[8]), Some(1));
+        assert_eq!(db_signature(&z).map(|h| h[8]), Some(0x9F));
         assert!(db_signature(b"hello world, not a database").is_none());
         assert!(db_signature(&[]).is_none());
     }
@@ -682,6 +879,8 @@ mod tests {
             data: base..payload.len(),
             fix_count: 0,
             fixes_at: 0,
+            pointer_size: 8,
+            fix_entry_size: 16,
             packs: vec![],
         };
         let r = db.texture_record(&payload, 0).expect("record");
@@ -694,12 +893,19 @@ mod tests {
         let mut b32 = vec![0u8; 48];
         b32[4] = 8;
         assert_eq!(probe_layout(&b32), Layout::Bits32);
-        let mut v2 = vec![0u8; 48];
+        let mut v2 = vec![0u8; 64];
         v2[12] = 2;
+        v2[16..24].copy_from_slice(&56i64.to_le_bytes());
         v2[44..48].copy_from_slice(&1498i32.to_le_bytes());
         assert_eq!(probe_layout(&v2), Layout::V2);
         v2[44..48].copy_from_slice(&65521i32.to_le_bytes());
-        assert_eq!(probe_layout(&v2), Layout::Unsupported);
+        v2[36..40].copy_from_slice(&1506i32.to_le_bytes());
+        assert_eq!(probe_layout(&v2), Layout::V2);
+        let mut v2x86 = vec![0u8; 64];
+        v2x86[12..16].copy_from_slice(&2i32.to_le_bytes());
+        v2x86[16..20].copy_from_slice(&44i32.to_le_bytes());
+        v2x86[40..44].copy_from_slice(&1487i32.to_le_bytes());
+        assert_eq!(probe_layout(&v2x86), Layout::V2_32);
         assert_eq!(probe_layout(&[1, 2, 3]), Layout::Unsupported);
         assert_eq!(probe_layout(&[]), Layout::Unsupported);
     }

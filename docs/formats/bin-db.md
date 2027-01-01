@@ -10,25 +10,25 @@ image** of the game's C++ objects plus tables that relocate pointers and name th
 
 ## Two generations
 
-The record layout comes in two generations. Client executables became 64-bit at 15.0, and the
-database layout switched with them; sound and `.pak` containers do **not** follow this split
-(see [fsb4.md](fsb4.md), [vorbis-fsb.md](vorbis-fsb.md), [pak.md](pak.md)).
+V2 was introduced at 15.0, but **15.x and 16.x clients exist in both x86 and x64 builds**.
+The x86 layout is transitional; 17.0+ clients use x64. Sound and `.pak` containers do **not**
+follow this split (see [fsb4.md](fsb4.md), [vorbis-fsb.md](vorbis-fsb.md), [pak.md](pak.md)).
 
-| Aspect | Bits32 (clients 1.0–11, Warp, Cloud Pirates, server 7.0) | V2 (clients 15.0–18.0) |
-|---|---|---|
-| Header | chunk 0 = 8-byte **version id** (hash of the struct definitions; registry in `adv-core::version`) | bare **12-byte version buffer** (three u32) before the first chunk |
-| Version discriminator | 8-byte id → per-build registry → record family | revision word (bytes 4..8 of the buffer): 1139 (17.0), 1147/1148 (18.0) |
-| Chunk header | `u32 id`, `u32 size` | `u32 id`, `u64 size` |
-| Chunk set | 0 hash, 1 TxtFiles, 2 metadata, 3 data image, 4 fixes, then pak refs/pak names | no TxtFiles; metadata, data, fixes, optional chunk 5 |
-| Metadata directory | `(rel, count)` pairs from body offset **0**: pair 0 = resource name table, pair 1 = struct names | pairs from body offset **24**: five pairs (id indexes; see V2 section) |
-| Resource names | every root object named (12-byte records `rel, size, db_id`) | revision ≤1139 names 4 081 resources; revision 1147+ names **none** |
-| Fixes | 8-byte entries; chunk `size` **counts entries**, not bytes | 16-byte entries (build 1148: 8.18 million) |
-| Reader | `crates/core/src/db32.rs` | `crates/core/src/db.rs` |
+| Aspect | Bits32 (clients 1.0–11, Warp, Cloud Pirates, server 7.0) | V2 x86 (15.x–16.x) | V2 x64 (17.0+) |
+|---|---|---|---|
+| Header | chunk 0 = 8-byte **version id** (hash of struct definitions) | bare 12-byte version buffer, then chunk 2 | bare 12-byte version buffer, then chunk 2 |
+| Version discriminator | 8-byte id → per-build registry → record family | opaque version bytes; detect structurally | opaque version bytes; detect structurally |
+| Chunk header | `u32 id`, `u32 size` | `u32 id`, `u32 size` | `u32 id`, `u64 size` |
+| Metadata directory | pairs at metadata body offset 0 | five pairs at absolute offset 20 | five pairs at absolute offset 24 |
+| Resource names | pair 0; 12-byte records `rel, size, db_id` | pair 1; pointer-sized records (12 bytes) | pair 1; pointer-sized records (16 bytes) |
+| Fixes | 8-byte entries; chunk `size` counts entries | 8-byte entries; address scale ×4 | 16-byte entries; address scale ×8 |
+| Reader | `crates/core/src/db32.rs` | `crates/core/src/db.rs` | `crates/core/src/db.rs` |
 
-`probe_layout` (first 48 inflated bytes) picks the reader; an unsupported V2 revision is skipped
-without inflating. `adv db info` prints a summary for both layouts; `adv db find <data/Packs>`
-locates the pak that carries `pack.bin`. Per-build inventory (which pak, size, resources, version
-id): [client-versions.md](client-versions.md).
+`probe_layout` checks the chunk framing and plausible metadata directory rather than requiring a
+known 12-byte version hash. This matters because the version buffer changes between client builds.
+`adv db find <data/Packs>` locates the pak that carries `pack.bin`; unknown V2 version buffers
+remain discoverable and are labelled `unknown` until a matching build is added to the registry.
+Per-build inventory (which pak, size, resources, version id): [client-versions.md](client-versions.md).
 
 ## Bits32 layout (clients 1.0–11)
 
@@ -98,18 +98,29 @@ words **draft** (in Cloud Pirates, +84 decides DXT1 vs DXT5 where the type word 
 
 ## V2 layout (clients 15.0+)
 
-The inflated payload starts with a 12-byte version buffer (three u32). In the checked samples it
-is `0x592E02CC, 0x473, 0x2689119F` (17.0-generation files; revision word 1139) and
-`0xA9DD6B8B, 0x47C, 0x851028A6` (18.0 build 1148). The third u32 `0x2689119F` equals the magic
-of the current `.loc` layout 2 (see [loc.md](loc.md)) — a database and its localization files
-share the serialization revision. The per-file magic of the small 18.0 language packs is
-`0xC98CCA86`.
+The inflated payload starts with a 12-byte version buffer (three u32), but those bytes are **not a
+stable magic**: they differ between client builds. Do not use a fixed byte pattern to decide
+whether a file is V2. The first chunk is id 2 at offset 12; its size field is 32-bit for x86 and
+64-bit for x64. The metadata body starts at absolute payload offset 20 (x86) or 24 (x64).
 
-Chunks: `u32 id`, `u64 size`, body. No TxtFiles chunk. The 18.0 master `pack.bin`: 72.9 MB
-deflated, 78 MB zlib stream, 723 MB inflated; metadata body 23 981 472 bytes; 1 507 struct
-names; 313 referenced paks; 8.18 million fixes (16-byte entries).
+Verified real client samples supplied for this audit:
 
-Metadata directory: five `(rel, count)` pairs starting at body offset 24. The MIT project
+| Client build | Architecture | Inflated size |
+|---|---:|---:|
+| 15.0.3.23 | x86 | 342,558,580 bytes |
+| 15.0.3.23 | x64 | 594,555,604 bytes |
+| 16.0.1.78.2 | x86 | 365,336,294 bytes |
+| 16.0.1.78.2 | x64 | 634,309,242 bytes |
+
+Chunks: x86 uses `u32 id`, `u32 size`; x64 uses `u32 id`, `u64 size`. No TxtFiles chunk.
+The 18.0 master `pack.bin`: 72.9 MB deflated, 78 MB zlib stream, 723 MB inflated;
+metadata body 23 981 472 bytes; 1 507 struct names; 313 referenced paks; 8.18 million fixes
+(16-byte entries).
+
+Metadata directory: five `(rel, count)` pairs at the start of the metadata body (absolute offset
+20 for x86, 24 for x64). After the pairs, x86 stores a 32-bit `resourceSystemVersion`; x64 stores
+a 64-bit Data-chunk pointer followed by a 64-bit `resourceSystemVersion`. The table entries are
+aligned to 4 bytes in x86 and 8 bytes in x64. The MIT project
 AllodsOnlineEditorTools (`doc/bin-format.md`) documents the semantics for revisions that keep
 names: pair 0 ObjId→DbId (65 521 buckets, 9-byte keys `(1, objId, pad)`), pair 1 DbId→file name
 (4 081 buckets; each block is delimiter 1, adler32 of the name, the name, a pad byte; bucket =
@@ -122,6 +133,19 @@ names but no objId; every other object has an objId and no name.
 `(rel, size = 8, id)` entries whose 8-byte targets are keys `(u32 1, u32 serial id)` with
 ascending serial values; pairs 2/3 = 16-byte entries of two offsets inside the data image.
 `adv-core::db` reads this layout with empty names.
+
+For V2 x86, each metadata table record is 12 bytes and DbId/ResId values are 32-bit. Fixes
+are 8-byte entries: the packed address uses a 4-byte scale (`(data >> 3) * 4`). Chunk 5
+reference counts/values and chunk 6 pack counts/name lengths are 32-bit. PakFileRefs values
+encode their offsets as `stored * 4 - 12` in x86; x64 uses `stored * 8 - 24`. The current ADV
+reader skips the PakFileRefs values after validating their bounded length; it exposes the pack
+names from chunk 6. The x86 Texture object
+layout has not yet been verified, so ADV intentionally does not apply the x64 160-byte Texture
+field offsets to x86 records.
+
+For V2 x64, metadata table records are 16 bytes and DbId/ResId values are 64-bit. Fixes are
+16-byte entries with an 8-byte address scale. Chunk 5 reference counts/values and chunk 6 pack
+counts/name lengths are 64-bit.
 
 17.0 (`BaseLocall_x64.pak/Bin/pack.bin`, 71.4 MB deflated / 75.8 MB zlib): pair 0 keys
 `(u32 1, u32 id, 0)` with serial ids (a key lives in bucket `id mod 65 521`); pair 1 = 4 081

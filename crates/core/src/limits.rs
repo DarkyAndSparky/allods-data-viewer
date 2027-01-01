@@ -24,7 +24,7 @@ pub struct Limits {
     pub max_ratio: u64,
     /// Entries up to this size are exempt from the ratio check.
     pub ratio_floor: u64,
-    /// Maximum number of pointer-fix entries in one pack database (8 bytes each).
+    /// Maximum number of pointer-fix entries in one pack database (8 bytes in Bits32/V2 x86, 16 in V2 x64).
     pub max_fixes: u64,
 }
 

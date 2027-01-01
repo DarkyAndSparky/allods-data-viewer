@@ -3,7 +3,7 @@
 
 /** The commands of `adv` (the headings of docs/CLI.md), used for completion and help. */
 export const ADV_COMMANDS = [
-  "anim", "audio export", "audio list", "audio scan", "audio wave", "batch", "bev", "blobs", "db geometry", "db grep", "db summary", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
+  "anim", "audio export", "audio list", "audio scan", "audio wave", "batch", "bev", "blobs", "census", "db geometry", "db grep", "db summary", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
   "doctor", "export-all", "extract", "extract-all", "fx info", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "proc dump", "proc list", "proc modules", "proc read", "proc regions", "proc stack", "proc strings", "proc threads",
   "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "vessel", "watch", "work",
@@ -41,6 +41,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   diff: { usage: "diff <A> <B> [--paths] [--limit N] [--per-archive]", examples: ['diff "C:\\old\\data\\Packs" "C:\\new\\data\\Packs" --per-archive'] },
   "batch": { usage: "batch <plan.json> [--keep-going] [--dry-run]", examples: ["batch plan.json --dry-run", "batch plan.json --keep-going"] },
   "bind-coverage": { usage: "bind-coverage <client-folder> [--samples <N>]", examples: ['bind-coverage "C:\\Games\\Allods" --samples 20'] },
+  census: { usage: "census <FOLDER> [--json]", examples: ['census "C:\\Games\\Allods"'] },
   "dump-record": { usage: "dump-record <pack.bin> <name-substring> [--bytes <N>]", examples: ["dump-record pack.bin Wolf --bytes 64"] },
   doctor: { usage: "doctor [PATH] [--manifest FILE] [--json]", examples: ['doctor "C:\\Games\\Allods"'] },
   extract: { usage: "extract <PAK> -o <DIR> [--filter PATTERN] [--raw] [--overwrite] [--flat]", examples: ['extract T.pak -o out --filter "*.txt"', "extract T.pak -o out --overwrite"] },
