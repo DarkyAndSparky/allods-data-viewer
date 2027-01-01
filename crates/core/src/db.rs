@@ -942,6 +942,39 @@ mod tests {
     }
 
     #[test]
+    fn detects_architecture_from_real_client_v2_headers() {
+        let samples = [
+            (
+                "ACF95ECB521B5F0BE85192E402000000E4C20D012C000000F1FF0000A448C000F10F0000D04CC100BD050000FC4DC200",
+                Layout::V2_32,
+            ),
+            (
+                "30DC552D6D16BA41E85192E40200000050D586010000000030000000F1FF000050B6FD00F10F000030C7FE00BD050000",
+                Layout::V2,
+            ),
+            (
+                "0CAD95515E84FAF9417A306802000000D0D619012C000000F1FF0000443CC900F10F00007C42CA00CF0500000847CB00",
+                Layout::V2_32,
+            ),
+            (
+                "30A13B367BA316D7417A306802000000A00099010000000030000000F1FF0000D0A50901F10F0000F0B80A01CF050000",
+                Layout::V2,
+            ),
+        ];
+        for (hex, expected) in samples {
+            let bytes: Vec<u8> = hex
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| {
+                    let text = std::str::from_utf8(pair).expect("ASCII hex");
+                    u8::from_str_radix(text, 16).expect("valid hex byte")
+                })
+                .collect();
+            assert_eq!(probe_layout(&bytes), expected, "{hex}");
+        }
+    }
+
+    #[test]
     fn texture_sizes_are_keyed_by_lower_case_name() {
         let mut payload = vec![0u8; 400];
         payload[136..140].copy_from_slice(&256u32.to_le_bytes());
