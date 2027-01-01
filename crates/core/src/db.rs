@@ -138,7 +138,11 @@ pub enum Layout {
 pub fn probe_layout(raw: &[u8]) -> Layout {
     let mut head = Vec::with_capacity(48);
     if looks_like_zlib(raw) {
-        if ZlibDecoder::new(raw).take(48).read_to_end(&mut head).is_err() {
+        if ZlibDecoder::new(raw)
+            .take(48)
+            .read_to_end(&mut head)
+            .is_err()
+        {
             return Layout::Unsupported;
         }
     } else {
@@ -159,8 +163,8 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
     // (relative offset, count) pairs. The third pair is the struct-name table.
     let x86_size = word(16).and_then(|n| usize::try_from(n).ok());
     let x86_structs = word(40);
-    let x86_ok = x86_size.is_some_and(|n| n >= 40)
-        && x86_structs.is_some_and(|n| (1..=5000).contains(&n));
+    let x86_ok =
+        x86_size.is_some_and(|n| n >= 40) && x86_structs.is_some_and(|n| (1..=5000).contains(&n));
 
     // V2 x64: chunk size is u64 and the metadata directory starts at 24.
     // Revisions 1147+ moved the struct table to pair 1 and removed file names.
@@ -170,8 +174,8 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
         u64::from_le_bytes(a)
     });
     let x64_structs = word(44);
-    let x64_shifted = word(36).is_some_and(|n| (1..=5000).contains(&n))
-        && x64_structs == Some(65_521);
+    let x64_shifted =
+        word(36).is_some_and(|n| (1..=5000).contains(&n)) && x64_structs == Some(65_521);
     let x64_ok = x64_size.is_some_and(|n| n >= 40 && n <= i32::MAX as u64)
         && (x64_structs.is_some_and(|n| (1..=5000).contains(&n)) || x64_shifted);
 
@@ -238,7 +242,10 @@ fn read_tables(
     let mut structs = Vec::with_capacity(structs_n);
     for i in 0..structs_n {
         let e = structs_at
-            .checked_add(i.checked_mul(stride).ok_or_else(|| Error::format("overflow"))?)
+            .checked_add(
+                i.checked_mul(stride)
+                    .ok_or_else(|| Error::format("overflow"))?,
+            )
             .ok_or_else(|| Error::format("overflow"))?;
         let rel = i32_at(meta, e)?;
         let size =
@@ -275,7 +282,10 @@ fn read_tables(
                 return Err(Error::limit("too many resources"));
             }
             let rec = recs
-                .checked_add(r.checked_mul(stride).ok_or_else(|| Error::format("overflow"))?)
+                .checked_add(
+                    r.checked_mul(stride)
+                        .ok_or_else(|| Error::format("overflow"))?,
+                )
                 .ok_or_else(|| Error::format("overflow"))?;
             let rel = i32_at(meta, rec)?;
             let size = usize::try_from(i32_at(meta, rec + 4)?)
@@ -327,11 +337,17 @@ pub fn parse_db(d: &[u8], limits: &Limits) -> Result<Database> {
 fn pointer_at(d: &[u8], pos: usize, pointer_size: usize) -> Result<u64> {
     match pointer_size {
         4 => {
-            let b = d.get(pos..pos.checked_add(4).ok_or_else(|| Error::format("offset overflow"))?)
+            let b = d
+                .get(
+                    pos..pos
+                        .checked_add(4)
+                        .ok_or_else(|| Error::format("offset overflow"))?,
+                )
                 .ok_or_else(|| Error::format(format!("read past end at {pos}")))?;
             Ok(u64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
         }
-        8 => u64::try_from(i64_at(d, pos)?).map_err(|_| Error::format("negative pointer-sized value")),
+        8 => u64::try_from(i64_at(d, pos)?)
+            .map_err(|_| Error::format("negative pointer-sized value")),
         _ => Err(Error::format("invalid V2 pointer width")),
     }
 }
@@ -340,11 +356,7 @@ fn pointer_at(d: &[u8], pos: usize, pointer_size: usize) -> Result<u64> {
 ///
 /// x86 uses 32-bit chunk sizes, DbIds and fix entries; x64 uses 64-bit values.
 /// The 12-byte version buffer is deliberately opaque: it is not a stable version signature.
-fn parse_db_with_pointer_size(
-    d: &[u8],
-    pointer_size: usize,
-    limits: &Limits,
-) -> Result<Database> {
+fn parse_db_with_pointer_size(d: &[u8], pointer_size: usize, limits: &Limits) -> Result<Database> {
     if !matches!(pointer_size, 4 | 8) || d.len() < 12 + 4 + pointer_size {
         return Err(Error::format("database too short"));
     }
@@ -353,7 +365,9 @@ fn parse_db_with_pointer_size(
 
     // Chunk 2: metadata.
     if i32_at(d, 12)? != 2 {
-        return Err(Error::format("first chunk is not the metadata chunk (id 2)"));
+        return Err(Error::format(
+            "first chunk is not the metadata chunk (id 2)",
+        ));
     }
     let meta_size = usize::try_from(pointer_at(d, 16, pointer_size)?)
         .map_err(|_| Error::format("bad metadata size"))?;
@@ -500,7 +514,10 @@ impl Database {
     pub fn type_tags<'a>(&'a self, payload: &[u8]) -> std::collections::HashMap<u64, &'a str> {
         let mut out = std::collections::HashMap::new();
         for i in 0..self.fix_count {
-            let Some(at) = i.checked_mul(self.fix_entry_size).and_then(|n| self.fixes_at.checked_add(n)) else {
+            let Some(at) = i
+                .checked_mul(self.fix_entry_size)
+                .and_then(|n| self.fixes_at.checked_add(n))
+            else {
                 break;
             };
             let (Ok(data), Ok(value)) = (
@@ -598,17 +615,22 @@ pub(crate) mod testutil {
         tags: &[(u32, u32)],
     ) -> Vec<u8> {
         fn pad4(v: &mut Vec<u8>) {
-            while !v.len().is_multiple_of(4) { v.push(0); }
+            while !v.len().is_multiple_of(4) {
+                v.push(0);
+            }
         }
-        let mut m = vec![0u8; 40]; // five directory pairs
+        let mut m = vec![0u8; 44]; // five directory pairs + resourceSystemVersion
         let buckets = 3usize;
         let barr = m.len();
         m.resize(barr + buckets * 8, 0);
         for b in 0..buckets {
-            let mine: Vec<_> = files.iter()
+            let mine: Vec<_> = files
+                .iter()
                 .filter(|(name, _)| adler32(name.as_bytes()) as usize % buckets == b)
                 .collect();
-            if mine.is_empty() { continue; }
+            if mine.is_empty() {
+                continue;
+            }
             pad4(&mut m);
             let recs = m.len();
             m.resize(recs + mine.len() * 12, 0);
@@ -645,7 +667,9 @@ pub(crate) mod testutil {
         put32(&mut m, 16, (sarr - 16) as i32);
         put32(&mut m, 20, structs.len() as i32);
 
-        let mut out = vec![0xAC, 0xF9, 0x5E, 0xCB, 0x52, 0x1B, 0x5F, 0x0B, 0xE8, 0x51, 0x92, 0xE4];
+        let mut out = vec![
+            0xAC, 0xF9, 0x5E, 0xCB, 0x52, 0x1B, 0x5F, 0x0B, 0xE8, 0x51, 0x92, 0xE4,
+        ];
         out.extend_from_slice(&2i32.to_le_bytes());
         out.extend_from_slice(&(m.len() as i32).to_le_bytes());
         out.extend_from_slice(&m);
@@ -666,7 +690,9 @@ pub(crate) mod testutil {
         out.extend_from_slice(&6i32.to_le_bytes());
         out.extend_from_slice(&1i32.to_le_bytes());
         out.extend_from_slice(&((pack.len() * 2) as i32).to_le_bytes());
-        for unit in pack { out.extend_from_slice(&unit.to_le_bytes()); }
+        for unit in pack {
+            out.extend_from_slice(&unit.to_le_bytes());
+        }
         out
     }
 
