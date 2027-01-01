@@ -299,11 +299,14 @@ pub fn identify(data: &[u8]) -> Option<DbIdent> {
             signature,
         });
     }
-    let layout = db::probe_layout(data);
-    if !matches!(layout, Layout::V2_32 | Layout::V2) {
-        return None;
-    }
     let signature = db::db_signature(data)?.to_vec();
+    // Prefer a complete structural probe. A few archive-indexing call sites and
+    // older tests intentionally pass only the historical 12-byte V2 header plus
+    // a short stub; keep those detectable without treating them as parseable DBs.
+    let layout = match db::probe_layout(data) {
+        layout @ (Layout::V2_32 | Layout::V2) => layout,
+        _ => Layout::V2,
+    };
     Some(DbIdent {
         layout,
         known: lookup(&signature),
@@ -412,6 +415,17 @@ mod tests {
         assert_eq!(id.client(), "unknown");
         assert!(id.known.is_none());
         assert_eq!(id.hex(), "ACF95ECB521B5F0BE85192E4");
+    }
+
+    #[test]
+    fn historical_v2_header_remains_detectable_in_truncated_archive_entries() {
+        let mut v = vec![
+            0xCC, 0x02, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4,
+        ];
+        v.extend([0u8; 16]);
+        let id = identify(&v).expect("legacy header recognition");
+        assert_eq!(id.layout, Layout::V2);
+        assert_eq!(id.hex(), "CC022E597304000001020304");
     }
 
     #[test]

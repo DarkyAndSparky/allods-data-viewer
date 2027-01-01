@@ -105,12 +105,14 @@ whether a file is V2. The first chunk is id 2 at offset 12; its size field is 32
 
 Verified real client samples supplied for this audit:
 
-| Client build (archive name) | Architecture | Inflated size | Named resources | Struct types | Fix entries | Referenced paks |
-|---|---:|---:|---:|---:|---:|---:|
-| 15.0.3.0.23 | x86 | 342,558,580 bytes | 535 | 1,469 | 6,624,325 | 291 |
-| 15.0.3.23 | x64 | 594,555,604 bytes | 535 | 1,469 | 6,624,325 | 291 |
-| 16.0.01.78.2 | x86 | 365,336,294 bytes | 543 | 1,487 | 7,106,841 | 302 |
-| 16.0.1.78.2 | x64 | 634,309,242 bytes | 543 | 1,487 | 7,106,841 | 302 |
+Four supplied `Bin/pack.bin` samples, two architectures for each client version:
+
+| Client version | Architecture | Inflated size | Struct-name entries |
+|---|---:|---:|---:|
+| 15.0.3.23 | x86 | 342,558,580 bytes | 1,469 |
+| 15.0.3.23 | x64 | 594,555,604 bytes | 1,469 |
+| 16.0.01.78.2 | x86 | 365,336,294 bytes | 1,487 |
+| 16.0.01.78.2 | x64 | 634,309,242 bytes | 1,487 |
 
 Chunks: x86 uses `u32 id`, `u32 size`; x64 uses `u32 id`, `u64 size`. No TxtFiles chunk.
 The 18.0 master `pack.bin`: 72.9 MB deflated, 78 MB zlib stream, 723 MB inflated;
