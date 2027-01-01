@@ -150,18 +150,30 @@ try {
         $i++
         $from = $db.FullName.Substring($temp.Length + 1) -replace '^\d+[\\/]', ''
         $info = Invoke-Adv "db-$i-info.txt" @("db", "info", $db.FullName)
-        $entry = [ordered]@{ From = $from; Size = ""; Resources = ""; Id = ""; Bits = ""; Structs = $null; Textures = $null }
+        $entry = [ordered]@{ From = $from; Size = ""; Resources = ""; Id = ""; Bits = ""; Layout = ""; Structs = $null; Textures = $null }
         if ($info) {
             if ($info -match 'Inflated size:\s*(\d+)') { $entry.Size = $Matches[1] }
             if ($info -match 'Named resources:\s*(\d+)') { $entry.Resources = $Matches[1] }
-            if ($info -match 'Layout: 32-bit; version id (\S+);') { $entry.Id = $Matches[1]; $entry.Bits = "32" }
-            elseif ($info -match 'Version buffer:\s*(\S+)') { $entry.Id = $Matches[1]; $entry.Bits = "64" }
+            if ($info -match 'Layout: 32-bit; version id (\S+);') {
+                $entry.Id = $Matches[1]; $entry.Bits = "32"; $entry.Layout = "Bits32"
+            }
+            elseif ($info -match 'Layout: V2 (x86|x64)') {
+                $entry.Layout = "V2"
+                $entry.Bits = if ($Matches[1] -eq "x86") { "32" } else { "64" }
+                if ($info -match 'Version buffer:\s*(\S+)') { $entry.Id = $Matches[1] }
+            }
+            elseif ($info -match 'Version buffer:\s*(\S+)') {
+                # Compatibility with older ADV builds whose V2 info did not print its architecture.
+                $entry.Id = $Matches[1]; $entry.Bits = "64"; $entry.Layout = "V2"
+            }
         }
-        if ($entry.Bits -eq "64") {
+        if ($entry.Layout -eq "V2") {
             $entry.Structs = ConvertFrom-AdvJson (Invoke-Adv "db-$i-summary.json" @("db", "summary", $db.FullName, "--json"))
-            $entry.Textures = ConvertFrom-AdvJson (Invoke-Adv "db-$i-textures.json" @("db", "textures", $db.FullName, "--json"))
+            if ($entry.Bits -eq "64") {
+                $entry.Textures = ConvertFrom-AdvJson (Invoke-Adv "db-$i-textures.json" @("db", "textures", $db.FullName, "--json"))
+            }
         }
-        elseif ($entry.Bits -eq "32") {
+        elseif ($entry.Layout -eq "Bits32") {
             Invoke-Adv "db-$i-sound.txt" @("db", "sound", $db.FullName) | Out-Null
         }
         $databases += [pscustomobject]$entry
@@ -169,7 +181,7 @@ try {
 
     # 5. Model-texture binding coverage (32-bit databases only)
     $coverage = $null
-    if (-not $SkipCoverage -and ($databases | Where-Object { $_.Bits -eq "32" })) {
+    if (-not $SkipCoverage -and ($databases | Where-Object { $_.Layout -eq "Bits32" })) {
         $coverage = Invoke-Adv "bind-coverage.txt" @("bind-coverage", $root)
     }
 }
@@ -266,7 +278,7 @@ foreach ($d in $databases) {
         $r.Add("")
         continue
     }
-    $r.Add("$($d.Bits)-bit; inflated $($d.Size) bytes; named resources $($d.Resources); version id ``$($d.Id)``")
+    $r.Add("$($d.Layout) / $($d.Bits)-bit; inflated $($d.Size) bytes; named resources $($d.Resources); version id ``$($d.Id)``")
     $r.Add("")
     if ($d.Structs -and $d.Structs.structs) {
         $r.Add("| Struct type | Resources |")

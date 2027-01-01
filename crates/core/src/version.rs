@@ -1,8 +1,8 @@
 //! Registry of known resource-database versions.
 //!
-//! Every `Bin/pack.bin` starts with a version signature: 8 bytes in the 32-bit layout (chunk 0),
-//! a 12 byte buffer in the 64-bit layout. The signature is a hash of the struct definitions, not a
-//! release number, so a new client build usually brings a new one. This table maps the signatures
+//! Every `Bin/pack.bin` starts with a version signature: 8 bytes in the old Bits32 layout
+//! (chunk 0), or a 12-byte opaque buffer in V2 (x86 and x64). The V2 buffer changes between
+//! client builds and is not a stable signature. This table maps known buffers
 //! we know to the client they belong to and to the record layout family the readers use.
 //!
 //! Where a row comes from is stored with it (`source`). Rows copied from the MIT project
@@ -40,7 +40,7 @@ pub enum Family {
 /// One known signature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KnownVersion {
-    /// The signature bytes: 8 for [`Layout::Bits32`], 12 for [`Layout::V2`].
+    /// The signature bytes: 8 for [`Layout::Bits32`], 12 for either V2 architecture.
     pub signature: &'static [u8],
     /// Container layout of the database.
     pub layout: Layout,
@@ -282,12 +282,11 @@ fn head(data: &[u8]) -> Option<[u8; 20]> {
     Some(out)
 }
 
-/// Recognises a resource database and reads its signature without inflating the whole file.
+/// Recognises a resource database and reads its version bytes without inflating the whole file.
 ///
-/// The 32-bit layout is told by its first chunk: id 0, size 8, then the signature, then a chunk
-/// with id 1. The 64-bit layout is recognised by [`db::db_signature`]. Returns `None` for
-/// anything else, including the 18.0 revision of the 64-bit layout (its signature is not told
-/// from other data by that check).
+/// V1 is identified by its chunk-0 header. V2 is identified structurally by the metadata chunk
+/// and its pointer-width-specific directory; the 12-byte version buffer itself is opaque and may
+/// change between client builds.
 #[must_use]
 pub fn identify(data: &[u8]) -> Option<DbIdent> {
     let h = head(data)?;
@@ -301,8 +300,15 @@ pub fn identify(data: &[u8]) -> Option<DbIdent> {
         });
     }
     let signature = db::db_signature(data)?.to_vec();
+    // Prefer a complete structural probe. A few archive-indexing call sites and
+    // older tests intentionally pass only the historical 12-byte V2 header plus
+    // a short stub; keep those detectable without treating them as parseable DBs.
+    let layout = match db::probe_layout(data) {
+        layout @ (Layout::V2_32 | Layout::V2) => layout,
+        _ => Layout::V2,
+    };
     Some(DbIdent {
-        layout: Layout::V2,
+        layout,
         known: lookup(&signature),
         signature,
     })
@@ -391,10 +397,33 @@ mod tests {
         let mut v = vec![
             0xC4, 0x02, 0x2E, 0x59, 0x73, 4, 0, 0, 0x44, 0x1E, 0x2B, 0x41,
         ];
-        v.extend([0u8; 16]);
+        v.extend(2i32.to_le_bytes());
+        v.extend(56i64.to_le_bytes());
+        let mut meta = vec![0u8; 56];
+        meta[44..48].copy_from_slice(&1498i32.to_le_bytes());
+        v.extend(meta);
         let id = identify(&v).expect("identified");
         assert_eq!(id.layout, Layout::V2);
         assert_eq!(id.client(), "Allods Online 17.0.01.55");
+    }
+
+    #[test]
+    fn unknown_v2_x86_version_buffer_is_still_identified() {
+        let v = crate::db::testutil::build_x86(&[], &["Texture"], 8, &[]);
+        let id = identify(&v).expect("structural V2 detection");
+        assert_eq!(id.layout, Layout::V2_32);
+        assert_eq!(id.client(), "unknown");
+        assert!(id.known.is_none());
+        assert_eq!(id.hex(), "ACF95ECB521B5F0BE85192E4");
+    }
+
+    #[test]
+    fn historical_v2_header_remains_detectable_in_truncated_archive_entries() {
+        let mut v = vec![0xCC, 0x02, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4];
+        v.extend([0u8; 16]);
+        let id = identify(&v).expect("legacy header recognition");
+        assert_eq!(id.layout, Layout::V2);
+        assert_eq!(id.hex(), "CC022E597304000001020304");
     }
 
     #[test]

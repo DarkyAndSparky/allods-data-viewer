@@ -479,7 +479,7 @@ All take a database file (`pack.bin` and similar, a zlib stream); `adv db find` 
 
 | Command | What it prints |
 |---|---|
-| `adv db info <FILE>` | the version, the struct types (`Struct types (N):` and one per line) and sizes |
+| `adv db info <FILE>` | the container layout (Bits32, V2 x86 or V2 x64), version bytes, struct types (`Struct types (N):` and one per line) and sizes |
 | `adv db packs <FILE>` | the `.pak` files the database refers to, one per line |
 | `adv db find <PATHS...> [-o DIR]` | for every database found by signature in the given paks or in the `.pak` files directly inside the given folders (**not** subfolders; unlike `verify` and `search`): `pak<TAB>entry<TAB>size<TAB>signature (hex)<TAB>client` on stdout, `N database(s) in M pak file(s)` and warnings (`cannot open ...`) on stderr; `-o` also copies them, one subfolder per pak. The client is `unknown` when the signature is not in the registry |
 | `adv db textures <FILE> [--filter P] [--json]` | the `Texture` objects: type, size, mips |

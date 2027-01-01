@@ -90,6 +90,8 @@ mod tests {
             data: 0..len,
             fix_count: 0,
             fixes_at: 0,
+            pointer_size: 8,
+            fix_entry_size: 16,
             packs: vec![],
         }
     }

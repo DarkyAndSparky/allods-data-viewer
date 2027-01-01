@@ -3144,6 +3144,11 @@ missing samples:",
             }
             let (payload, db) = load_db(&file)?;
             let hex: String = db.version.iter().map(|b| format!("{b:02X}")).collect();
+            say!(
+                out,
+                "Layout: V2 {}",
+                if db.pointer_size == 4 { "x86" } else { "x64" }
+            );
             say!(out, "Version buffer: {hex}");
             say!(out, "Inflated size: {} bytes", payload.len());
             say!(out, "Named resources: {}", db.files.len());

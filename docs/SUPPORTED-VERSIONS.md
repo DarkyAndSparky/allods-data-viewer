@@ -21,7 +21,7 @@ that table is the version map; this page tracks what the *viewer supports*.
 | 1.1.00.41 | client 1.1, `Bin.pak` holds `Bin/pack.bin` and 78 `Bin/Maps_*.bin` | 32-bit, same container as 7.0; signature `2419FD3C1B6C738A`; texture records, sound records and model elements (texture per element) read |
 | 1.1.02.0 | older clients (the Python exporter targets it) | not read by this project yet |
 | 11.0.12 | Steam depot, `BaseLoceng_eu.pak` | unknown |
-| 15.0 | x64 database | 64-bit (`V2`), see `docs/formats/bin-db.md` |
+| 15.0–16.x | Allods 15.0.3.23 and 16.0.1.78.2 | V2 x86 and x64; see `docs/formats/bin-db.md` |
 | 18.0 (builds 1139, 1147, 1148) | current client | 64-bit (`V2`); from 1147 the struct table moved to slot 1 and there is no name table |
 | Warp | separate game on the engine | no `.xdb`, not tested |
 
@@ -45,8 +45,10 @@ the p0pmann fork of EditorTools ([REFERENCES.md](REFERENCES.md)) has struct layo
 | 1.0.04.22 | `049273DAC63E9749` | `Bin.pak` (stored inflated) | no |
 | 1.1.04.28 | `386140C62DB5CE23` | `Bin.pak` (stored inflated) | no |
 | 2.0 | `9CB2D0F2D5BE0A54` | `BaseLoceng.pak` | no |
+| 15.0.3.23 x86 | `ACF95ECB521B5F0BE85192E4` | supplied client archive | no |
 | 15.0.3.23 x64 | `30DC552D6D16BA41E85192E4` | `BaseLocrus_x64.pak` | no |
-| 15.0.3.23 x86 | `ACF95ECB521B5F0BE85192E4` | `BaseLocrus_x86.pak` | no |
+| 16.0.01.78.2 x86 | `0CAD95515E84FAF9417A3068` | supplied client archive | no |
+| 16.0.01.78.2 x64 | `30A13B367BA316D7417A3068` | supplied client archive | no |
 | 17.0 (17.0.01.85) | `CC022E5973040000C60FA437` | `BaseLocall_x64.pak` | no (the fork has 17.0.01.49, another id) |
 | 18.0.0.17 | `070142AC7E0400008F3A5B83` | `BaseLocall.pak` | no |
 | Warp (2020-02-19) | `C03B7B092F31F705` | `BaseLocWarprus.pak` | no |
@@ -93,7 +95,7 @@ Notes:
 | Texture decode (DXT1/3/5, RGBA, ...) | verified | unknown | unknown | verified | `hi` siblings supported |
 | Geometry `.bin` to glTF / OBJ | verified | unknown | unknown | verified | 18.0 uses 40-byte bones and uniform bone scale |
 | Skeleton and animation clips | verified | unknown | unknown | verified | player in the model view; non-uniform bone scale not handled |
-| Resource database read (`pack.bin`) | verified | unknown | partial | partial | 18.0: framing and struct names only, no resource names |
+| Resource database read (`pack.bin`) | verified | unknown | partial | partial | 15/16: V2 x86/x64 framing, named-resource and struct tables; 18.0: framing and struct names only, no resource names |
 | Model to texture binding | draft | unknown | unknown | no | 7.0 from the Fixes table; 18.0 has no id to name table in `pack.bin` |
 | Material textures (mask, reflection, contour) | draft | unknown | unknown | no | decoded for 7.0, not shown in the viewer |
 | Sound `.bsb` (FSB4) / `.bev` | unknown | unknown | unknown | verified | some FSB4 codecs need samples |
