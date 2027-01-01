@@ -483,8 +483,10 @@ fn parse_db_with_pointer_size(d: &[u8], pointer_size: usize, limits: &Limits) ->
                     .ok_or_else(|| Error::format("pack name runs past end"))?;
                 let raw = &d[start..end];
                 let units: Vec<u16> = raw
-                    .chunks_exact(2)
-                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c))
                     .collect();
                 packs.push(String::from_utf16_lossy(&units));
                 pos = end;
@@ -961,6 +963,8 @@ mod tests {
             data: 0..payload.len(),
             fix_count: 0,
             fixes_at: 0,
+            pointer_size: 8,
+            fix_entry_size: 16,
             packs: vec![],
         };
         let sizes = db.texture_sizes(&payload);
