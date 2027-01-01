@@ -164,9 +164,10 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
     let x86_size = word(16).and_then(|n| usize::try_from(n).ok());
     let x86_structs = word(40);
     let x86_size_ok = x86_size.is_some_and(|n| n >= 40);
-    let x86_ok = x86_size_ok
-        && (x86_structs.is_some_and(|n| (1..=5000).contains(&n))
-            || x86_size.is_some_and(|n| n > head.len().saturating_sub(20)));
+    // The x86 struct-name count is at absolute offset 40. Do not fall
+    // back to the low 32 bits of the chunk size: a valid x64 header has the
+    // same low word and would otherwise be misclassified as x86.
+    let x86_ok = x86_size_ok && x86_structs.is_some_and(|n| (1..=5000).contains(&n));
 
     // V2 x64: chunk size is u64 and the metadata directory starts at 24.
     // Revisions 1147+ moved the struct table to pair 1 and removed file names.
