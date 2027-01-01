@@ -189,7 +189,6 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
     // directory offset can be zero, making the same bytes look like a small
     // x64 size. Prefer the x86 candidate when its struct count is plausible
     // and the x64 struct-table positions are not.
-    let x86_struct_count = x86_structs.is_some_and(|n| (1..=5000).contains(&n));
     let x64_struct_count = x64_structs.is_some_and(|n| (1..=5000).contains(&n));
     if x86_ok && !x64_struct_count && !x64_shifted {
         Layout::V2_32
