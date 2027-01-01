@@ -104,24 +104,24 @@ export async function mediaPane(
   let peaks: Array<[number, number]> = [];
   if (type === "audio") {
     const controls = h("div", { class: "media-audio-controls" });
-    const play = h("button", { class: "btn", text: "Play", attrs: { type: "button" } });
+    const play = h("button", { class: "btn", text: ui.tr("mediaPlay"), attrs: { type: "button" } });
     const current = h("span", { class: "muted media-time", text: "0:00" });
     const duration = h("span", { class: "muted media-time", text: "0:00" });
     const timeline = h("div", { class: "media-timeline" });
     const wave = h("canvas", { class: "media-wave", attrs: { width: "900", height: "48", "aria-hidden": "true" } });
     const seek = h("input", {
       class: "media-seek",
-      attrs: { type: "range", min: "0", max: "1000", step: "1", value: "0", "aria-label": "Seek audio" },
+      attrs: { type: "range", min: "0", max: "1000", step: "1", value: "0", "aria-label": ui.tr("mediaSeek") },
     }) as HTMLInputElement;
     canvas = wave;
-    const toggle = h("input", { attrs: { type: "checkbox", "aria-label": "Show waveform" } });
+    const toggle = h("input", { attrs: { type: "checkbox", "aria-label": ui.tr("waveToggle") } });
     toggle.checked = saved("adv.dockWave") !== "0";
     wave.hidden = !toggle.checked;
     toggle.addEventListener("change", () => {
       save("adv.dockWave", toggle.checked ? "1" : "0");
       wave.hidden = !toggle.checked;
     });
-    const label = h("label", { class: "dock-wave-toggle" }, toggle, " Waveform");
+    const label = h("label", { class: "dock-wave-toggle" }, toggle, ` ${ui.tr("waveToggle")}`);
     timeline.append(wave, seek);
     controls.append(play, current, timeline, duration, label);
     box.append(controls);
@@ -139,7 +139,7 @@ export async function mediaPane(
       const progress = total > 0 ? Math.round((at / total) * 1000) / 10 : 0;
       seek.value = String(Math.round(progress * 10));
       timeline.style.background = "var(--control)";
-      play.textContent = player.paused ? "Play" : "Pause";
+      play.textContent = ui.tr(player.paused ? "mediaPlay" : "mediaPause");
       if (canvas) paintWave(canvas, peaks, total > 0 ? at / total : 0);
     };
     play.addEventListener("click", () => {
@@ -161,7 +161,7 @@ export async function mediaPane(
   box.append(note);
 
   if (!ui.api) {
-    note.textContent = "The desktop media backend is not available.";
+    note.textContent = ui.tr("mediaNoBackend");
     return box;
   }
 
@@ -174,11 +174,11 @@ export async function mediaPane(
     const mime = mediaMime(path, type);
     player.src = ui.blobUrl(bytes, mime);
     player.addEventListener("error", () => {
-      note.textContent = "This codec or container is not supported by the embedded WebView. Try converting the file to MP4 (H.264/AAC), WebM, MP3 or WAV.";
+      note.textContent = ui.tr("mediaCodec");
     }, { once: true });
     const supported = player.canPlayType(mime);
     if (!supported) {
-      note.textContent = "The embedded WebView does not report support for this media type. Playback may fail if its codecs are unavailable.";
+      note.textContent = ui.tr("mediaUnsure");
     } else {
       note.textContent = "";
     }
@@ -198,7 +198,7 @@ export async function mediaPane(
           paintWave(wave, peaks, player.duration > 0 ? player.currentTime / player.duration : 0);
         } catch {
           // A Web Audio failure is non-fatal: native playback remains available.
-          note.textContent = note.textContent || "Waveform is unavailable for this audio format.";
+          note.textContent = note.textContent || ui.tr("mediaNoWave");
         } finally {
           if (context) await context.close().catch(() => undefined);
         }

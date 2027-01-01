@@ -7,6 +7,13 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.161
 
+- Ships: saving GLB, OBJ and the work-folder copy works again (the desktop command accepted only PNG).
+- Sounds kept in memory are forgotten when a client is opened and are separate for each client of "Two clients".
+- Extraction works on FAT32, exFAT and shares without hard links.
+- An AVI export that fails no longer leaves a half-written file or destroys the file chosen to be replaced.
+- Ships: a build that ends after another view was opened no longer takes over the 3D pane.
+- Media and Office previews are translated; the narrow window keeps room for the preview; the ship scene lists fit the panel.
+
 - Audio waveform now remains visible across the full duration; playback position is shown as a thin cursor instead of a solid gold played-area fill.
 - PDF, Word, Excel and PowerPoint viewers support Ctrl + mouse-wheel zoom around the pointer. Office viewers also expose zoom controls and a reset-to-100% action.
 - Fixed PNG/JPG zoom: the image's base max-width constraint no longer prevents enlarging it beyond the viewport. The natural image width is used once it has loaded.

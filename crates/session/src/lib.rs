@@ -3146,10 +3146,13 @@ impl Session {
         let meta = stream.meta();
         let wav = preview::video_audio_wav(&data, &self.limits).unwrap_or_default();
         let sound = adv_core::avi::parse_wav(&wav).ok();
-        let file = std::fs::File::create(dest)
-            .map_err(|e| SessionError::Failed(format!("{}: {e}", dest.display())))?;
+        // Written next to the target and renamed at the end: a failure leaves no half-written file
+        // and does not destroy the one the user chose to replace.
+        let io = |e: std::io::Error| SessionError::Failed(format!("{}: {e}", dest.display()));
+        let parent = dest.parent().unwrap_or_else(|| Path::new("."));
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
         let mut avi = adv_core::avi::AviWriter::new(
-            std::io::BufWriter::new(file),
+            std::io::BufWriter::new(temp.as_file_mut()),
             meta,
             sound.map(|(f, _)| f),
         )
@@ -3170,7 +3173,8 @@ impl Session {
             given = end;
             frames += 1;
         }
-        avi.finish().map_err(fail)?;
+        drop(avi.finish().map_err(fail)?);
+        temp.persist(dest).map_err(|e| io(e.error))?;
         Ok(frames)
     }
 

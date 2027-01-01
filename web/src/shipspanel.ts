@@ -67,6 +67,9 @@ export function showShips(ui: ShipsUi): void {
   ui.closeViewer();
   ui.clearError();
   setPanelKind("ships");
+  // Anything else shown later raises `previewSeq`; a build that ends after that must not touch the window.
+  const shownAs = ui.previewSeq;
+  const left = (): boolean => ui.previewSeq !== shownAs;
   let viewer: ModelViewer | null = null;
   let last: ArrayBuffer | null = null;
   const btn = (text: string, tip = ""): HTMLButtonElement => h("button", { class: "btn", text, attrs: { type: "button", title: tip } });
@@ -190,7 +193,7 @@ export function showShips(ui: ShipsUi): void {
     status.textContent = ui.tr("shipsBuilding");
     try {
       const buf = await api.vesselGlb(vessel, [...chosen], paintSel.value === "" ? null : paintSel.value);
-      if (request !== assemblySeq || ship?.vessel !== vessel) return;
+      if (left() || request !== assemblySeq || ship?.vessel !== vessel) return;
       if (!viewer) {
         try {
           viewer = new ModelViewer(stage, { positions: new Float32Array(9), uvs: new Float32Array(6), indices: new Uint32Array([0, 1, 2]), bounds: [-1, -1, -1, 1, 1, 1] });
@@ -249,7 +252,7 @@ export function showShips(ui: ShipsUi): void {
       }
       const keep = animSel.value;
       await viewer.playGlb(buf, true, true);
-      if (request !== assemblySeq || ship?.vessel !== vessel) return;
+      if (left() || request !== assemblySeq || ship?.vessel !== vessel) return;
       last = buf;
       clearStageError();
       viewer.setEffects(fx.checked);
@@ -262,7 +265,7 @@ export function showShips(ui: ShipsUi): void {
       busy = false;
       syncExportButtons();
     } catch (e) {
-      if (request !== assemblySeq || ship?.vessel !== vessel) return;
+      if (left() || request !== assemblySeq || ship?.vessel !== vessel) return;
       console.error(e);
       last = null;
       busy = false;

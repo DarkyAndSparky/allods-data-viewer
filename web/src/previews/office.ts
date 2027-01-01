@@ -90,63 +90,6 @@ function txt(root: ParentNode, local: string): string { return els(root, local).
 function el(tag: string, cls = "", value?: string): HTMLElement {
   const e = document.createElement(tag); if (cls) e.className = cls; if (value !== undefined) e.textContent = value; return e;
 }
-function docx(files: Map<string, Uint8Array>): HTMLElement {
-  const body = els(parse(files, "word/document.xml"), "body")[0];
-  if (!body) throw new Error("DOCX document body is empty.");
-  const out = el("article", "office-document");
-  for (const child of Array.from(body.children)) {
-    if (child.localName === "p") {
-      const p = el("p", /heading/i.test(els(child, "pStyle")[0]?.getAttribute("val") ?? "") ? "office-heading" : "", txt(child, "t"));
-      if (p.textContent || p.className) out.append(p);
-    } else if (child.localName === "tbl") {
-      const table = el("table", "office-table");
-      for (const tr of els(child, "tr")) {
-        const row = el("tr");
-        for (const tc of Array.from(tr.children).filter((x) => x.localName === "tc")) {
-          const td = el("td"); td.textContent = els(tc, "p").map((p) => txt(p, "t")).join("\n"); row.append(td);
-        }
-        table.append(row);
-      }
-      out.append(table);
-    }
-  }
-  return out;
-}
-type Sheet = { name: string; path: string };
-function sheets(files: Map<string, Uint8Array>): Sheet[] {
-  const book = parse(files, "xl/workbook.xml"), rels = parse(files, "xl/_rels/workbook.xml.rels"), targets = new Map<string,string>();
-  for (const r of els(rels, "Relationship")) targets.set(r.getAttribute("Id") ?? "", ((r.getAttribute("Target") ?? "").startsWith("/") ? (r.getAttribute("Target") ?? "").slice(1) : (r.getAttribute("Target") ?? "")));
-  return els(book, "sheet").map((s, i) => {
-    const target = targets.get(s.getAttribute("r:id") ?? s.getAttribute("id") ?? "") ?? ("worksheets/sheet" + (i + 1) + ".xml");
-    const path = target.startsWith("xl/") ? target : "xl/" + (target.startsWith("./") ? target.slice(2) : target);
-    return { name: s.getAttribute("name") ?? ("Sheet " + (i + 1)), path };
-  }).filter((s) => files.has(s.path));
-}
-function xlsx(files: Map<string, Uint8Array>, sheet: Sheet): HTMLElement {
-  const shared = files.has("xl/sharedStrings.xml") ? els(parse(files, "xl/sharedStrings.xml"), "si").map((s) => txt(s, "t")) : [];
-  const table = el("table", "office-table office-sheet");
-  for (const source of els(parse(files, sheet.path), "row").slice(0, 1000)) {
-    const row = el("tr");
-    for (const c of Array.from(source.children).filter((x) => x.localName === "c").slice(0, 80)) {
-      const td = el("td"), type = c.getAttribute("t"), value = els(c, "v")[0]?.textContent ?? "";
-      td.textContent = type === "s" ? (shared[Number(value)] ?? "") : type === "inlineStr" ? txt(c, "t") : value;
-      td.title = c.getAttribute("r") ?? ""; row.append(td);
-    }
-    table.append(row);
-  }
-  return table;
-}
-function pptx(files: Map<string, Uint8Array>): HTMLElement[] {
-  const names = Array.from(files.keys()).filter((n) => n.startsWith("ppt/slides/") && /^slide[0-9]+[.]xml$/i.test(n.split("/").pop() ?? "")).sort((a,b) => Number(a.split("slide")[1]?.split(".")[0]) - Number(b.split("slide")[1]?.split(".")[0]));
-  return names.map((name, i) => {
-    const slide = el("section", "office-slide"); slide.append(el("small", "office-slide-number", "SLIDE " + (i + 1) + " / " + names.length));
-    for (const shape of els(parse(files, name), "sp")) {
-      const lines = els(shape, "p").map((p) => txt(p, "t")).filter(Boolean);
-      if (lines.length) slide.append(el("p", "office-slide-text", lines.join("\n")));
-    }
-    return slide;
-  });
-}
 function odf(files: Map<string, Uint8Array>, kind: OfficeKind): HTMLElement {
   const doc = parse(files, "content.xml"), out = el("article", "office-document");
   if (kind === "ods") {
@@ -289,16 +232,15 @@ export async function officePane(
   const root = el("div", "office-viewer"), toolbar = el("div", "toolbar office-toolbar"), status = el("span", "muted"), stage = el("div", "office-stage");
   const zoomLayer = el("div", "office-zoom-layer");
   let zoom = 100;
-  const zoomLabel = el("span", "muted", "100%");
   const applyZoom = (value: number): void => {
     zoom = Math.max(50, Math.min(300, value));
     zoomLayer.style.zoom = String(zoom / 100);
-    zoomLabel.textContent = `${zoom}%`;
+    zoomReset.textContent = `${zoom}%`;
   };
-  const zoomOut = button("−", () => applyZoom(nextZoom(zoom, 1)), "Zoom out");
-  const zoomIn = button("+", () => applyZoom(nextZoom(zoom, -1)), "Zoom in");
-  const zoomReset = button("100%", () => applyZoom(100), "Reset zoom");
-  toolbar.append(zoomOut, zoomIn, zoomReset, zoomLabel);
+  const zoomOut = button("−", () => applyZoom(nextZoom(zoom, 1)), ui.tr("officeZoomOut"));
+  const zoomIn = button("+", () => applyZoom(nextZoom(zoom, -1)), ui.tr("officeZoomIn"));
+  const zoomReset = button("100%", () => applyZoom(100), ui.tr("officeZoomReset"));
+  toolbar.append(zoomOut, zoomIn, zoomReset);
   stage.append(zoomLayer);
   wireCtrlWheelZoom(stage, () => zoomLayer, () => zoom, applyZoom);
   root.append(toolbar, status, stage);
@@ -312,14 +254,14 @@ export async function officePane(
       const meta = el("p", "muted", [
         parsed.format_name,
         parsed.author ? " · " + parsed.author : "",
-        " · " + parsed.sections + " section(s)",
+        " · " + tf(ui.lang, "officeSections", { n: parsed.sections }),
       ].join(""));
       const content = parsed.markdown
         ? markdownView(parsed.markdown, ui, isCurrent)
         : el("article", "office-document", parsed.text || ui.tr("officeNoContent"));
       content.setAttribute("aria-label", parsed.format_name + " content");
       zoomLayer.replaceChildren(heading, meta, content);
-      status.textContent = parsed.format.toUpperCase() + (parsed.resources ? " · " + parsed.resources + " embedded resource(s)" : "");
+      status.textContent = parsed.format.toUpperCase() + (parsed.resources ? " · " + tf(ui.lang, "officeResources", { n: parsed.resources }) : "");
       if (parsed.resources) {
         zoomLayer.append(el("p", "muted", ui.tr("officeEmbedded")));
       }
@@ -352,7 +294,7 @@ export async function officePane(
           button("←", () => { active = Math.max(0, active - 1); render(); }, ui.tr("officePreviousSlide")),
           button("→", () => { active = Math.min(slides.length - 1, active + 1); render(); }, ui.tr("officeNextSlide")),
           button(ui.tr("officeFullscreen"), () => { void stage.requestFullscreen?.(); }),
-          zoomOut, zoomIn, zoomReset, zoomLabel,
+          zoomOut, zoomIn, zoomReset,
         );
       };
       render();

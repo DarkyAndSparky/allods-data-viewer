@@ -19,6 +19,10 @@
 
 ## The window
 
+Besides the game formats the window previews PDF (`previews/pdf.ts`), Office documents (`previews/office.ts`, parsed in Rust by
+`core/src/office.rs`) and ordinary media (`previews/media.ts`); `previews/lifecycle.ts` stops them when the view changes.
+`ramcache.ts` keeps opened sounds in memory until a client is opened. `shipspanel.ts` is the composite ships workspace.
+
 The web UI (vanilla TypeScript, no framework) builds three tabs: **Viewer** ("Обзор" in Russian) — the file tree, search,
 previews of every kind, the sound dock and the status bar —, **Tools** ("Инструменты"), the workbench, and **Two clients** ("Два клиента"), in three
 sections: Archives (Unpack a `.pak`, Verify CRCs, Pack, Verify round trip; each panel is badged "read-only" or "writes

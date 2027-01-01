@@ -1824,3 +1824,17 @@ audio.native-media-player { width: min(100%, 720px); }
 .image-grid-tool .grid-in { width: 3.2rem; }
 .image-grid-tool .muted { font-size: .8rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* A narrow window (the minimum is 800px): the tree and the info panel give room to the preview. */
+@media (max-width: 1100px) {
+  main.split { --side-cap: 30vw; grid-template-columns: min(var(--side-w, 360px), var(--side-cap)) 6px minmax(0, 1fr); }
+  .view-split { grid-template-columns: minmax(0, 1fr) min(var(--info-w, 280px), 24vw); }
+  .info-handle { right: calc(min(var(--info-w, 280px), 24vw) - 9px); }
+}
+.ships-scene label, .ships-scene select { max-width: 100%; min-width: 0; }
+.ships-scene select { width: 100%; }
+/* Settings, language and the rest of the header stay reachable in a narrow window. */
+@media (max-width: 1100px) {
+  .topbar { flex-wrap: wrap; row-gap: 0.35rem; column-gap: 0.4rem; padding: 0.35rem 0.5rem; }
+}
+.ships-anim { flex-wrap: wrap; }

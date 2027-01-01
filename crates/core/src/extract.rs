@@ -52,6 +52,34 @@ fn check_no_symlinks(base: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Moves `tmp` to `target` without ever replacing a file. A hard link does that atomically; file
+/// systems without hard links (FAT32, exFAT, some network shares) get a copy into a file that is
+/// created only when it does not exist yet.
+fn publish_new(
+    tmp: &Path,
+    target: &Path,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    match link(tmp, target) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e),
+        Err(_) => {
+            let mut from = fs::File::open(tmp)?;
+            let mut to = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(target)?;
+            if let Err(e) = std::io::copy(&mut from, &mut to).and_then(|_| to.sync_all()) {
+                drop(to);
+                let _ = fs::remove_file(target);
+                return Err(e);
+            }
+        }
+    }
+    let _ = fs::remove_file(tmp);
+    Ok(())
+}
+
 /// Extracts one entry under `out_dir`.
 ///
 /// The file is written to a uniquely-created sibling temporary file and renamed afterwards,
@@ -102,11 +130,7 @@ pub fn extract_entry<R: Read + Seek>(
         if options.overwrite {
             fs::rename(&tmp, &target).map_err(Error::from)
         } else {
-            fs::hard_link(&tmp, &target)
-                .map(|()| {
-                    let _ = fs::remove_file(&tmp);
-                })
-                .map_err(Error::from)
+            publish_new(&tmp, &target, |from, to| fs::hard_link(from, to)).map_err(Error::from)
         }
     });
     if let Err(e) = publish_result {
@@ -122,6 +146,20 @@ pub fn extract_entry<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publishing_works_without_hard_links_and_never_replaces() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let (tmp, target) = (dir.path().join("t"), dir.path().join("out"));
+        let refuse = |_: &Path, _: &Path| Err(std::io::ErrorKind::Unsupported.into());
+        fs::write(&tmp, b"new").expect("write");
+        publish_new(&tmp, &target, refuse).expect("copied");
+        assert_eq!(fs::read(&target).expect("read"), b"new");
+        assert!(!tmp.exists());
+        fs::write(&tmp, b"other").expect("write");
+        assert!(publish_new(&tmp, &target, refuse).is_err());
+        assert_eq!(fs::read(&target).expect("read"), b"new");
+    }
     use crate::limits::Limits;
     use crate::pak::testutil::{make_zip, zlib};
     use std::io::Cursor;

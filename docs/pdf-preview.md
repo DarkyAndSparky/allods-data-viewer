@@ -13,7 +13,7 @@ The preview renders one page at a time to a canvas. It is a reader, not an edito
 
 ## Limits
 
-The PDF is loaded through the same bounded desktop media IPC used by standalone media. The current limit is 256 MiB per file. Search extracts page text when first used and keeps it in memory for the lifetime of the preview; very large documents can therefore use substantial memory. Scanned pages without a text layer are not searchable.
+The PDF is loaded through the same bounded desktop media IPC used by standalone media. The current limit is 512 MiB per file. Search extracts page text when first used and keeps it in memory for the lifetime of the preview; very large documents can therefore use substantial memory. Scanned pages without a text layer are not searchable.
 
 The original PDF is read-only and is never modified. The PDF.js worker is bundled with the application and runs locally.
 

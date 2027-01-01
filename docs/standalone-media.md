@@ -24,7 +24,7 @@ error when the runtime cannot decode a file. For broad compatibility, convert
 video to MP4 with H.264 video and AAC audio, or WebM with VP8/VP9 and Opus; use
 MP3 or WAV for audio.
 
-The desktop command returns binary IPC data rather than a JSON array. The 256 MiB
+The desktop command returns binary IPC data rather than a JSON array. The 512 MiB
 limit is checked against loose-file metadata or the decoded archive-entry size
 before the buffer is allocated; a file that exceeds the limit is rejected
 without first loading its contents into memory. This keeps the preview bounded

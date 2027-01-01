@@ -1,6 +1,6 @@
 /** Typed access to the desktop app commands. Only this file knows the command names. */
 
-import { cached } from "./ramcache";
+import { cached, clearCache } from "./ramcache";
 
 export type Kind = "text" | "texture" | "model" | "animation" | "audio" | "video" | "database" | "other";
 
@@ -372,7 +372,11 @@ export function sideInvoke(invoke: Invoke, side: "a" | "b" | "c" | "d"): Invoke 
   return <T>(command: string, args?: Record<string, unknown>): Promise<T> => invoke<T>(command, { ...(args ?? {}), side });
 }
 
+/** Every api instance (and every client opened through it) has its own cache keys. */
+let cacheScope = 0;
+
 export function makeApi(invoke: Invoke) {
+  let scope = ++cacheScope;
   // One native listener for the app's whole life, routed by `tool` id. `toolsPane` is rebuilt on
   // every full render (language change, folder close…) and would otherwise call `listen()` again
   // each time, leaking a native subscription per rebuild and making every open job panel react to
@@ -381,7 +385,12 @@ export function makeApi(invoke: Invoke) {
   let progressSubscribed = false;
   return {
     raw: invoke,
-    openPath: (path: string) => invoke<string>("open_path", { path }),
+    openPath: (path: string) => {
+      clearCache();
+      // A load still in flight for the old client must not be stored under a key of the new one.
+      scope = ++cacheScope;
+      return invoke<string>("open_path", { path });
+    },
     listDir: (path: string) => invoke<Item[]>("list_dir", { path }),
     compareDir: (path: string, left = "a", right = "b") => invoke<Mark[]>("compare_dir", { path, left, right }),
     compareTree: (path: string, left = "a", right = "b") => invoke<{ entries: { path: string; kind: "added" | "removed" | "changed" }[]; truncated: boolean }>("compare_tree", { path, left, right }),
@@ -499,9 +508,9 @@ export function makeApi(invoke: Invoke) {
     modelParts: (path: string) => invoke<ModelPart[]>("get_model_parts", { path }),
     assembledGlb: (path: string, clip: string | null, assembly: Assembly) =>
       invoke<ArrayBuffer>("get_assembled_glb", { path, clip, assembly }),
-    audio: (path: string, index: number) => cached(`a:${path}:${index}`, () => invoke<ArrayBuffer>("get_audio", { path, index })),
+    audio: (path: string, index: number) => cached(`${scope}:a:${path}:${index}`, () => invoke<ArrayBuffer>("get_audio", { path, index })),
     videoOpen: (path: string) => invoke<VideoInfo>("video_open", { path }),
-    videoAudio: (path: string) => cached(`v:${path}`, () => invoke<ArrayBuffer>("video_audio", { path })),
+    videoAudio: (path: string) => cached(`${scope}:v:${path}`, () => invoke<ArrayBuffer>("video_audio", { path })),
     videoFrames: (path: string, start: number, count: number) =>
       invoke<ArrayBuffer>("video_frames", { path, start, count }),
   };

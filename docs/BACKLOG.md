@@ -21,7 +21,7 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 | Asset diff between builds: added, removed, changed, with before/after previews of textures and models | done: `adv diff`, the Tools panel and the tree of differences of the "Two clients" tab, which opens the picked file in both columns |
 | Dependency graph in the interface: who refers to this resource | open; "what it refers to" is the Links section of the info panel for models (0.1.149) |
 | Atlas and texture channel viewer: R, G, B, A separately, mip levels, atlas grid | done: channel selector (earlier), `tex convert --mip/--channel`, atlas grid (0.1.156); open: a mip-level picker in the picture view (needs a desktop command) |
-| Models: wireframe, UV unwrap, skeleton bones, highlight of the chosen animation | wireframe done earlier; `adv geom uv` since 0.1.156; open: bones overlay and UV view in the 3D pane, highlight of the clip |
+| Models: wireframe, UV unwrap, skeleton bones, highlight of the chosen animation | wireframe done earlier; `adv geom uv` since 0.1.156; bones can be shown in the 3D pane; open: UV view in the 3D pane, highlight of the clip |
 | Audio: waveform, loop points, spectrum | waveform in the dock and `adv audio wave` since 0.1.156; open: loop points (not read from the banks yet), spectrum |
 | Thumbnail cache so folder tiles open instantly | done in memory in 0.1.157 (400 small pictures per session); open: a cache on disk between sessions |
 | Command palette (Ctrl+Shift+P) with every action and its key | done in 0.1.151 |
@@ -54,6 +54,6 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 | Idea | Note |
 |---|---|
 | Complex-model viewers | the header has a Ships button (only for a client with vessels) and a Maps placeholder; to come: the map viewer, a dressing room (try on costume parts), other composite models |
-| Ships in the window | done in 0.1.159: list, equipment choice, paint job, 3D assembly; open: save the glTF from the window (use `adv vessel --glb` in the console), a view of the slots and mount points as markers, clip choice and playback |
+| Ships in the window | done in 0.1.159: list, equipment choice, paint job, 3D assembly; saving GLB and OBJ, clip choice and playback are in the window; open: a view of the slots and mount points as markers |
 | Cannons at the mount points | the hull points (`CannonLeftDown01…`) come from a class rule; the database names them only by class, the game logic is not decoded |
 | Sounds of a ship | 3 sounds of `Ship6` are not matched to a wave yet |

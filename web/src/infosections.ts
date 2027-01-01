@@ -80,7 +80,7 @@ function baseSections(path: string, kindLabel: string): InfoSection[] {
       id: "file",
       title: "infoSecFile",
       open: true,
-      build: (ui) => rows(ui, [["infoName", baseName(path)], ["infoKind", kindLabel]]),
+      build: (ui) => rows(ui, [["infoName", baseName(path)], ...(kindLabel ? [["infoKind", kindLabel] as [Key, string]] : [])]),
     },
     {
       id: "where",

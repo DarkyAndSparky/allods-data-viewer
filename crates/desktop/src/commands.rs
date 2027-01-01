@@ -2359,7 +2359,34 @@ async fn save_text(state: State<'_, AppState>, dest: String, text: String) -> Re
 /// The largest screenshot the app writes.
 const MAX_SCREENSHOT: usize = 64 * 1024 * 1024;
 
-/// Writes a PNG screenshot of the 3D view, made by the page, to a file chosen in the save dialog.
+/// A ship model with its textures is far bigger than a picture.
+const MAX_MODEL: usize = 512 * 1024 * 1024;
+
+/// What the page may write through `save_screenshot`: a PNG picture, a binary glTF or an OBJ text,
+/// each only under its own extension.
+fn check_page_file(target: &std::path::Path, data: &[u8]) -> Result<(), AppError> {
+    let ext = target
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    let fits = match ext.as_deref() {
+        Some("png") => data.len() <= MAX_SCREENSHOT && data.starts_with(b"\x89PNG\r\n\x1a\n"),
+        Some("glb") => data.len() <= MAX_MODEL && data.starts_with(b"glTF"),
+        Some("obj") => data.len() <= MAX_MODEL && std::str::from_utf8(data).is_ok(),
+        _ => false,
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(AppError {
+            code: "wrong_kind",
+            detail: "only a PNG, GLB or OBJ file of a sensible size, matching its extension, can be saved"
+                .to_string(),
+        })
+    }
+}
+
+/// Writes a file made by the page (a PNG screenshot, or a GLB or OBJ of a ship) to a file chosen in
+/// the save dialog.
 #[tauri::command]
 async fn save_screenshot(
     state: State<'_, AppState>,
@@ -2382,12 +2409,7 @@ async fn save_screenshot(
                 detail: format!("{dest}: the destination must be an absolute path"),
             });
         }
-        if data.len() > MAX_SCREENSHOT || !data.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(AppError {
-                code: "wrong_kind",
-                detail: "the screenshot is not a PNG picture of a sensible size".to_string(),
-            });
-        }
+        check_page_file(&target, &data)?;
         std::fs::write(&target, data).map_err(|e| AppError {
             code: "failed",
             detail: format!("{}: {e}", target.display()),
@@ -2498,6 +2520,18 @@ mod tests {
         );
         let none = AppState::default().session(None).err().map(|e| e.code);
         assert_eq!(none, Some("no_session"));
+    }
+
+    #[test]
+    fn page_files_must_match_their_extension() {
+        let ok =
+            |name: &str, data: &[u8]| check_page_file(std::path::Path::new(name), data).is_ok();
+        assert!(ok("a.PNG", b"\x89PNG\r\n\x1a\n"));
+        assert!(ok("a.glb", b"glTF\x02\0\0\0"));
+        assert!(ok("a.obj", b"v 0 0 0\n"));
+        assert!(!ok("a.exe", b"glTF"));
+        assert!(!ok("a.png", b"glTF"));
+        assert!(!ok("a.glb", b"v 0 0 0"));
     }
 
     #[test]
