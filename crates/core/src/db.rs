@@ -883,6 +883,9 @@ mod tests {
         assert_eq!(db_signature(&v).map(|h| h[0]), Some(0xCC));
         let z = crate::pak::testutil::zlib(&v);
         assert_eq!(db_signature(&z).map(|h| h[8]), Some(0x9F));
+        // Existing tools and archive indexes may still carry the historical V2 buffer.
+        let legacy = [0xCC, 0x02, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4];
+        assert_eq!(db_signature(&legacy).map(|h| h[0]), Some(0xCC));
         assert!(db_signature(b"hello world, not a database").is_none());
         assert!(db_signature(&[]).is_none());
     }
