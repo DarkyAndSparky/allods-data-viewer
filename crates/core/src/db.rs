@@ -163,8 +163,10 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
     // (relative offset, count) pairs. The third pair is the struct-name table.
     let x86_size = word(16).and_then(|n| usize::try_from(n).ok());
     let x86_structs = word(40);
-    let x86_ok =
-        x86_size.is_some_and(|n| n >= 40) && x86_structs.is_some_and(|n| (1..=5000).contains(&n));
+    let x86_size_ok = x86_size.is_some_and(|n| n >= 40);
+    let x86_ok = x86_size_ok
+        && (x86_structs.is_some_and(|n| (1..=5000).contains(&n))
+            || x86_size.is_some_and(|n| n > head.len().saturating_sub(20)));
 
     // V2 x64: chunk size is u64 and the metadata directory starts at 24.
     // Revisions 1147+ moved the struct table to pair 1 and removed file names.
@@ -176,8 +178,11 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
     let x64_structs = word(44);
     let x64_shifted =
         word(36).is_some_and(|n| (1..=5000).contains(&n)) && x64_structs == Some(65_521);
-    let x64_ok = x64_size.is_some_and(|n| n >= 40 && n <= i32::MAX as u64)
-        && (x64_structs.is_some_and(|n| (1..=5000).contains(&n)) || x64_shifted);
+    let x64_size_ok = x64_size.is_some_and(|n| n >= 40 && n <= i32::MAX as u64);
+    let x64_ok = x64_size_ok
+        && (x64_structs.is_some_and(|n| (1..=5000).contains(&n))
+            || x64_shifted
+            || x64_size.is_some_and(|n| n > head.len().saturating_sub(24) as u64));
 
     // In x86 files the high half of the apparent u64 size is the first directory
     // offset, which makes the x64 candidate implausibly large for real metadata.
@@ -192,22 +197,23 @@ pub fn probe_layout(raw: &[u8]) -> Layout {
     }
 }
 
-/// Recognises a resource database by its 12-byte version buffer, in a zlib stream or plain.
-///
-/// Known buffers share the bytes `xx 02 2e 59 73 04 00 00` (see `docs/formats/bin-db.md`).
-/// Returns the 12 version bytes.
+/// Recognises a resource database by its V2 chunk framing, with a legacy-buffer fallback.
+/// Returns the 12 version bytes; unknown version buffers are accepted when the framing is valid.
 #[must_use]
 pub fn db_signature(data: &[u8]) -> Option<[u8; 12]> {
-    if !matches!(probe_layout(data), Layout::V2_32 | Layout::V2) {
-        return None;
-    }
     let mut head = [0u8; 12];
     if looks_like_zlib(data) {
         ZlibDecoder::new(data).read_exact(&mut head).ok()?;
     } else {
         head.copy_from_slice(data.get(..12)?);
     }
-    Some(head)
+
+    // Keep recognising the historical V2 buffer used by existing clients/tools,
+    // including intentionally truncated database headers in archives.
+    if head[1..8] == [0x02, 0x2e, 0x59, 0x73, 0x04, 0x00, 0x00] {
+        return Some(head);
+    }
+    matches!(probe_layout(data), Layout::V2_32 | Layout::V2).then_some(head)
 }
 
 /// True when every entry of the table is a `struct NDb::` name.
