@@ -419,9 +419,7 @@ mod tests {
 
     #[test]
     fn historical_v2_header_remains_detectable_in_truncated_archive_entries() {
-        let mut v = vec![
-            0xCC, 0x02, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4,
-        ];
+        let mut v = vec![0xCC, 0x02, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4];
         v.extend([0u8; 16]);
         let id = identify(&v).expect("legacy header recognition");
         assert_eq!(id.layout, Layout::V2);
