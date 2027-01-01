@@ -7,6 +7,9 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.161
 
+- New `adv census <folder>`: files by kind and type, `game.version`, `client.version` and `Version.pak` of a client.
+- New `scripts/local/survey-client.ps1` (and `.sh`): surveys one client and writes `report.md` for the format docs.
+- `adv db` commands that need a 64-bit database now read one that is already inflated (they said "database too short").
 - Ships in a narrow window: saving and snapshots are in an Export menu and the view switches in the Scene section, so the 3D scene stays on screen.
 - `import_ship.py` now supports Blender 5.0 and newer only.
 - The Blender import script no longer fails at the sound strips on Blender 5.

@@ -34,6 +34,7 @@ Each script exists as `name.ps1` (Windows PowerShell 5.1 or 7) and `name.sh` (ba
 | `run-app` | builds the web part and starts the desktop window | `.\scripts\local\run-app.ps1` | `./scripts/local/run-app.sh` |
 | `samples-test` | runs `cargo test -p adv-core --test samples` on real packs (`ADV_SAMPLES` is set to the folder; the packs stay outside the repository) | `.\scripts\local\samples-test.ps1 -Packs "C:\...\data\Packs"` | `./scripts/local/samples-test.sh /path/to/Packs` |
 | `collect-client-info` | a client's file list and the small version files, for the notes on client versions | `.\scripts\local\collect-client-info.ps1 -Client "C:\..." -Name current` | `./scripts/local/collect-client-info.sh /path/to/client current` |
+| `survey-client` | a full survey of one client (versions, file and type counts, sound banks, databases, binding coverage) as `report.md` for the format docs; needs `adv` (`cargo build --release -p adv-cli`), may lie next to `adv.exe` | `.\scripts\local\survey-client.ps1 -Client "C:\..."` | `./scripts/local/survey-client.sh /path/to/client` |
 | `collect-samples` | a private report about the `.pak` files (entry lists, extension statistics, first bytes, small samples) and one zip; nothing is uploaded and the report must never be committed | `.\scripts\local\collect-samples.ps1 -GameDir "C:\..."` | `./scripts/local/collect-samples.sh /path/to/client` (needs `unzip`, `zip`, `od`, `awk`) |
 
 If PowerShell refuses to run scripts, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.

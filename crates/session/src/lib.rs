@@ -71,6 +71,20 @@ pub struct Census {
     pub bytes: u64,
     /// Files and bytes per kind, judged by name only (a plain `.bin` counts as `Other`).
     pub kinds: Vec<(FileKind, u64, u64)>,
+    /// Files and bytes per type: the `.(Type).bin` tag of a resource file (lower case, with
+    /// `.hi` kept apart) or the extension, sorted by name.
+    pub types: Vec<(String, u64, u64)>,
+}
+
+/// The type of a file as [`Census::types`] names it.
+fn type_tag(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    if let Some(at) = lower.rfind(".(") {
+        return lower[at..].to_string();
+    }
+    lower
+        .rsplit_once('.')
+        .map_or_else(|| "(none)".to_string(), |(_, e)| format!(".{e}"))
 }
 
 /// Content of `Profiles/game.version` in the game data folder.
@@ -1903,9 +1917,30 @@ impl Session {
     ///
     /// Fails only when the root cannot be read.
     pub fn census(&self) -> Result<Census, SessionError> {
+        self.census_skipping(&[])
+    }
+
+    /// Like [`Session::census`], leaving out everything below a folder whose name is in `skip`
+    /// (case-insensitive), for example `Mods`.
+    ///
+    /// # Errors
+    ///
+    /// Fails only when the root cannot be read.
+    pub fn census_skipping(&self, skip: &[&str]) -> Result<Census, SessionError> {
+        let mut by_type: std::collections::BTreeMap<String, (u64, u64)> = Default::default();
         let mut by_kind: HashMap<&'static str, (FileKind, u64, u64)> = HashMap::new();
         let mut total = Census::default();
-        self.walk("", 0, &mut |_, item| {
+        self.walk("", 0, &mut |path, item| {
+            let mut parts: Vec<&str> = path.split('/').collect();
+            if !item.is_dir {
+                parts.pop();
+            }
+            if parts
+                .iter()
+                .any(|p| skip.iter().any(|s| s.eq_ignore_ascii_case(p)))
+            {
+                return true;
+            }
             if item.is_pak {
                 total.paks += 1;
             }
@@ -1916,9 +1951,13 @@ impl Session {
                 let e = by_kind.entry(item.kind.name()).or_insert((item.kind, 0, 0));
                 e.1 += 1;
                 e.2 += size;
+                let t = by_type.entry(type_tag(&item.name)).or_default();
+                t.0 += 1;
+                t.1 += size;
             }
             true
         })?;
+        total.types = by_type.into_iter().map(|(k, v)| (k, v.0, v.1)).collect();
         total.kinds = FileKind::ALL
             .iter()
             .filter_map(|k| by_kind.get(k.name()).copied())
@@ -4322,6 +4361,22 @@ mod tests {
         let mut bad = version_bytes(b"AOGV", "ab");
         bad[12] = 0xff;
         assert_eq!(parse_game_version(&bad), None);
+    }
+
+    #[test]
+    fn census_counts_files_by_type_and_skips_folders() {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(dir.path().join("data/Mods")).expect("mkdir");
+        std::fs::write(dir.path().join("data/a.(Texture).bin"), b"12").expect("write");
+        std::fs::write(dir.path().join("data/a.(Texture).hi.bin"), b"123").expect("write");
+        std::fs::write(dir.path().join("data/b.txt"), b"1").expect("write");
+        std::fs::write(dir.path().join("data/Mods/c.txt"), b"1").expect("write");
+        let s = Session::open(dir.path()).expect("open");
+        let c = s.census_skipping(&["mods"]).expect("census");
+        assert_eq!(c.files, 3);
+        let names: Vec<&str> = c.types.iter().map(|t| t.0.as_str()).collect();
+        assert_eq!(names, [".(texture).bin", ".(texture).hi.bin", ".txt"]);
+        assert_eq!(s.census().expect("census").files, 4);
     }
 
     #[test]

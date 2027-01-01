@@ -368,6 +368,14 @@ decode a codec we do not have. **Output:** `Decoded N stream(s) to <DIR>` (with 
 skipped or failed stream on stderr. A target file that already exists is kept unless `--overwrite`. **Exit:** 0; 1 when a stream failed
 or the external tool is missing (`cannot run ...: install vgmstream-cli and pass --vgmstream`).
 
+### `adv census <FOLDER> [--json]`
+
+Surveys a client folder: the number of files (archive entries and plain files) and paks, files and
+bytes by kind and by type (the `.(Type).bin` tag or the extension), `Profiles/game.version` (tag,
+version, manifest totals), `Profiles/client.version` (files, paks, packed bytes) and `Version.pak`
+(GameCenter number, pak and file counts). Folders named `Mods`, `Cache` and `Logs` are left out.
+A part that cannot be read is reported inside its own object; the command still succeeds.
+
 ### `adv version-diff <A> <B>`
 Compares the file lists of two `game.version` files (for example the `Profiles/game.version` of two client versions) and
 prints the version line of each (`A: 1.1.00.41 (ver4)`), then `Added: N`, `Removed: N` and `Changed: N`, each followed by

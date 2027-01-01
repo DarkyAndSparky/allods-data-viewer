@@ -92,6 +92,15 @@ pub enum Command {
         /// File (zlib compressed or already inflated).
         file: PathBuf,
     },
+    /// Survey a client folder: files by kind and type (also inside archives), `game.version`,
+    /// `client.version` and `Version.pak`. `Mods`, `Cache` and `Logs` are left out.
+    Census {
+        /// Client folder.
+        folder: PathBuf,
+        /// Print one JSON document.
+        #[arg(long)]
+        json: bool,
+    },
     /// Compare the file lists of two `game.version` files (two client versions): files added,
     /// removed and changed.
     VersionDiff {
@@ -995,22 +1004,16 @@ fn parse_size(s: &str) -> Result<(u32, u32), String> {
 fn load_db(path: &Path) -> Result<(Vec<u8>, Database), String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let limits = Limits::default();
+    let mut raw = Vec::new();
+    file.take(limits.max_entry_size + 1)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if raw.len() as u64 > limits.max_entry_size {
+        return Err(format!("{}: database file too large", path.display()));
+    }
     // Some clients (1.0.04.22) store `pack.bin` already inflated; fall back to the raw
     // bytes when the file is not a zlib stream.
-    let payload = match inflate_db(BufReader::new(&file), &limits) {
-        Ok(raw) => raw,
-        Err(e) => {
-            let mut raw = Vec::new();
-            BufReader::new(&file)
-                .take(limits.max_entry_size + 1)
-                .read_to_end(&mut raw)
-                .map_err(|e2| format!("{}: {e2}", path.display()))?;
-            if raw.len() as u64 > limits.max_entry_size {
-                return Err(format!("{}: {e}; raw file too large", path.display()));
-            }
-            raw
-        }
-    };
+    let payload = inflate_db(raw.as_slice(), &limits).unwrap_or(raw);
     let db = parse_db(&payload, &limits).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((payload, db))
 }
@@ -1079,6 +1082,134 @@ fn scan_bank_bytes(
         }
         Err(e) => errors.push(format!("{where_}: {e}")),
     }
+}
+
+/// The first file `Profiles/<name>` (names matched ignoring case) in `folder` or up to two
+/// folders below it.
+fn profile_file(folder: &Path, name: &str, depth: usize) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    let named = |p: &Path, n: &str| {
+        p.file_name()
+            .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(n))
+    };
+    let here = dirs.iter().find(|p| named(p, "Profiles")).and_then(|p| {
+        std::fs::read_dir(p)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|f| f.is_file() && named(f, name))
+    });
+    if here.is_some() || depth >= 2 {
+        return here;
+    }
+    dirs.iter().find_map(|d| profile_file(d, name, depth + 1))
+}
+
+/// `game.version` or `client.version` of the folder, read (up to 64 MiB) and summed up; `null`
+/// when there is no such file, `{"file", "error"}` when it cannot be read.
+fn profile_json(folder: &Path, name: &str) -> serde_json::Value {
+    let Some(path) = profile_file(folder, name, 0) else {
+        return serde_json::Value::Null;
+    };
+    let limits = Limits::default();
+    let read = || -> Result<serde_json::Value, String> {
+        let len = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+        if len > 64 * 1024 * 1024 {
+            return Err("the file is too large".to_owned());
+        }
+        let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+        if name == "client.version" {
+            let v = adv_core::gamever::parse_client_version(&raw, &limits)
+                .map_err(|e| e.to_string())?;
+            let paks = v
+                .files
+                .iter()
+                .filter(|f| f.path.to_ascii_lowercase().ends_with(".pak"))
+                .count();
+            let packed: u64 = v.files.iter().map(|f| f.packed_size).sum();
+            return Ok(serde_json::json!({
+                "files": v.files.len(), "paks": paks, "packed_bytes": packed,
+            }));
+        }
+        let (tag, version) =
+            adv_core::gamever::read_version_text(&raw).map_err(|e| e.to_string())?;
+        let mut doc = serde_json::json!({ "tag": tag, "version": version });
+        match adv_core::gamever::parse(&raw, &limits) {
+            Ok(v) => {
+                let files = v.dirs.iter().flat_map(|d| &d.files);
+                doc["dirs"] = v.dirs.len().into();
+                doc["files"] = files.clone().count().into();
+                doc["bytes"] = files.map(|f| u64::from(f.size)).sum::<u64>().into();
+            }
+            Err(e) => doc["manifest_error"] = e.to_string().into(),
+        }
+        Ok(doc)
+    };
+    let mut doc = read().unwrap_or_else(|e| serde_json::json!({ "error": e }));
+    doc["file"] = path.display().to_string().into();
+    doc
+}
+
+/// `adv census`: what a client folder holds. The folder is only read.
+fn census(folder: &Path, json: bool, out: &mut dyn std::io::Write) -> Result<u8, String> {
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    let at = |e: adv_session::SessionError| format!("{}: {e}", folder.display());
+    let session = adv_session::Session::open(folder).map_err(at)?;
+    let c = session
+        .census_skipping(&["Mods", "Cache", "Logs"])
+        .map_err(at)?;
+    let version_pak = session.version_pak_info().map(|i| {
+        serde_json::json!({
+            "game_center": i.game_center, "paks": i.packs, "files": i.files,
+            "cork_stub": i.cork_stub, "recognised": adv_core::clientid::identify(i),
+        })
+    });
+    let doc = serde_json::json!({
+        "schema": 1,
+        "folder": folder.display().to_string(),
+        "files": c.files,
+        "paks": c.paks,
+        "bytes": c.bytes,
+        "kinds": c.kinds.iter().map(|(k, n, b)| serde_json::json!({
+            "kind": adv_session::query::kind_name(*k), "files": n, "bytes": b,
+        })).collect::<Vec<_>>(),
+        "types": c.types.iter().map(|(t, n, b)| serde_json::json!({
+            "type": t, "files": n, "bytes": b,
+        })).collect::<Vec<_>>(),
+        "game_version": profile_json(folder, "game.version"),
+        "client_version": profile_json(folder, "client.version"),
+        "version_pak": version_pak,
+    });
+    if json {
+        say!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+        );
+        return Ok(0);
+    }
+    say!(
+        out,
+        "Files: {} in {} paks and folders, {} bytes",
+        c.files,
+        c.paks,
+        c.bytes
+    );
+    for key in ["game_version", "client_version", "version_pak"] {
+        say!(out, "{key}: {}", doc[key]);
+    }
+    for (t, n, b) in &c.types {
+        say!(out, "{n:>9} {b:>14}  {t}");
+    }
+    Ok(0)
 }
 
 /// `adv audio scan`: counts FSB codec modes over every sound bank of a folder, reading
@@ -3259,6 +3390,7 @@ missing samples:",
             }
             Ok(0)
         }
+        Command::Census { folder, json } => census(&folder, json, out),
         Command::VersionDiff { a, b } => {
             let limits = Limits::default();
             let load = |p: &Path| -> Result<adv_core::gamever::GameVersion, String> {

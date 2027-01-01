@@ -130,6 +130,9 @@ Client 1.1.02.0 (signature `5847DB469364493C`) is recognised by signature only; 
 
 ## How to test a new client
 
+Start with `scripts/local/survey-client.ps1 -Client "<folder>"` (see `scripts/README.md`): its
+`report.md` has the passport row and the inventory of one client.
+
 1. Open the `Packs` folder of the client in the viewer and note the build (shown in the title).
 2. For each feature above try one file and write the result into the table.
 3. A failing feature gets a line in `docs/ROADMAP.md` (a work item) with the file name and the error text.

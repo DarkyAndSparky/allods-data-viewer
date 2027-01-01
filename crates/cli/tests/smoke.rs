@@ -601,6 +601,26 @@ mod audio_commands {
 mod db_commands {
     use std::process::Command;
 
+    /// A database that is already inflated must be read, not reported as "too short".
+    #[test]
+    fn info_reads_an_inflated_64_bit_database() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("pack.bin");
+        // Signature, then a metadata chunk (id 2) that is cut off: the parser must get this far.
+        let mut db = vec![0xCC, 2, 0x2E, 0x59, 0x73, 4, 0, 0, 1, 2, 3, 4];
+        db.extend(2i32.to_le_bytes());
+        db.extend(1000i64.to_le_bytes());
+        db.extend([0u8; 64]);
+        std::fs::write(&file, &db).expect("write");
+        let out = Command::new(env!("CARGO_BIN_EXE_adv"))
+            .args(["db", "summary"])
+            .arg(&file)
+            .output()
+            .expect("run");
+        let text = String::from_utf8_lossy(&out.stderr);
+        assert!(text.contains("runs past end"), "{text}");
+    }
+
     #[test]
     fn find_locates_databases_inside_paks() {
         use std::io::Write;
