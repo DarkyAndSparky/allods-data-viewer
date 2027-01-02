@@ -46,7 +46,9 @@ function Invoke-Adv([string]$File, [string[]]$Arguments) {
     $ErrorActionPreference = $old
     $isError = { $_ -is [Management.Automation.ErrorRecord] }
     $errors = @($all | Where-Object $isError | ForEach-Object { "$_" })
-    if ($errors.Count) { [IO.File]::WriteAllLines("$path.err", [string[]]$errors, $utf8) }
+    # Messages of a step that worked are notes (.log), only a failed step leaves an .err file.
+    $ext = if ($code -eq 0 -or $code -eq 2) { "log" } else { "err" }
+    if ($errors.Count) { [IO.File]::WriteAllLines("$path.$ext", [string[]]$errors, $utf8) }
     $text = (@($all | Where-Object { -not (& $isError) }) | Out-String)
     [IO.File]::WriteAllText($path, $text, $utf8)
     # Exit code 2 means a partial result, which is still worth reading.
@@ -140,41 +142,44 @@ try {
         $i++
         Invoke-Adv "db-extract-$i.txt" @("extract", $p.FullName, "--output", (Join-Path $temp "$i\$($p.BaseName)"), "--filter", "*pack.bin") | Out-Null
     }
-    $databases = @()
-    $seen = @{}
-    $i = 0
+    # The same database can come from both steps, so it is told apart by pak and entry name.
+    # Only pack.bin is read; a 32-bit client also has one small database per map, those are
+    # counted but not opened.
+    $found = @{}
     foreach ($db in @(Get-ChildItem -LiteralPath $temp -Recurse -File | Sort-Object FullName)) {
-        $hash = (Get-FileHash -LiteralPath $db.FullName -Algorithm SHA256).Hash
-        if ($seen.ContainsKey($hash)) { continue }
-        $seen[$hash] = $true
-        $i++
         $from = $db.FullName.Substring($temp.Length + 1) -replace '^\d+[\\/]', ''
-        $info = Invoke-Adv "db-$i-info.txt" @("db", "info", $db.FullName)
-        $entry = [ordered]@{ From = $from; Size = ""; Resources = ""; Id = ""; Bits = ""; Layout = ""; Structs = $null; Textures = $null }
+        $key = $from -replace '[\\/]', '_'
+        if (-not $found.ContainsKey($key)) { $found[$key] = [pscustomobject]@{ From = $from; Path = $db.FullName; Bytes = $db.Length } }
+    }
+    $main = @($found.Keys | Where-Object { $_ -match '_pack\.bin$' } | Sort-Object | ForEach-Object { $found[$_] })
+    if (-not $main.Count) { $main = @($found.Values | Sort-Object Bytes -Descending | Select-Object -First 1) }
+    $otherCount = $found.Count - $main.Count
+    $databases = @()
+    $i = 0
+    foreach ($db in $main) {
+        $i++
+        $info = Invoke-Adv "db-$i-info.txt" @("db", "info", $db.Path)
+        $entry = [ordered]@{ From = $db.From; Size = ""; Resources = ""; Id = ""; Bits = ""; Layout = ""; Client = ""; Structs = $null; Textures = $null }
         if ($info) {
             if ($info -match 'Inflated size:\s*(\d+)') { $entry.Size = $Matches[1] }
             if ($info -match 'Named resources:\s*(\d+)') { $entry.Resources = $Matches[1] }
-            if ($info -match 'Layout: 32-bit; version id (\S+);') {
-                $entry.Id = $Matches[1]; $entry.Bits = "32"; $entry.Layout = "Bits32"
+            if ($info -match 'Layout: 32-bit; version id (\S+); client: ([^\r\n]+)') {
+                $entry.Id = $Matches[1]; $entry.Client = $Matches[2].Trim(); $entry.Bits = "32"; $entry.Layout = "Bits32"
             }
             elseif ($info -match 'Layout: V2 (x86|x64)') {
                 $entry.Layout = "V2"
                 $entry.Bits = if ($Matches[1] -eq "x86") { "32" } else { "64" }
                 if ($info -match 'Version buffer:\s*(\S+)') { $entry.Id = $Matches[1] }
             }
-            elseif ($info -match 'Version buffer:\s*(\S+)') {
-                # Compatibility with older ADV builds whose V2 info did not print its architecture.
-                $entry.Id = $Matches[1]; $entry.Bits = "64"; $entry.Layout = "V2"
-            }
         }
         if ($entry.Layout -eq "V2") {
-            $entry.Structs = ConvertFrom-AdvJson (Invoke-Adv "db-$i-summary.json" @("db", "summary", $db.FullName, "--json"))
+            $entry.Structs = ConvertFrom-AdvJson (Invoke-Adv "db-$i-summary.json" @("db", "summary", $db.Path, "--json"))
             if ($entry.Bits -eq "64") {
-                $entry.Textures = ConvertFrom-AdvJson (Invoke-Adv "db-$i-textures.json" @("db", "textures", $db.FullName, "--json"))
+                $entry.Textures = ConvertFrom-AdvJson (Invoke-Adv "db-$i-textures.json" @("db", "textures", $db.Path, "--json"))
             }
         }
         elseif ($entry.Layout -eq "Bits32") {
-            Invoke-Adv "db-$i-sound.txt" @("db", "sound", $db.FullName) | Out-Null
+            Invoke-Adv "db-$i-sound.txt" @("db", "sound", $db.Path) | Out-Null
         }
         $databases += [pscustomobject]$entry
     }
@@ -214,7 +219,10 @@ $pakCell = ($databases | ForEach-Object { $_.From }) -join "; "
 $idCell = ($databases | ForEach-Object { $_.Id }) -join "; "
 $audioCell = if ($audio) { "$($audio.archives) ark / $($audio.banks) bank / $($audio.streams) stream" } else { "n/a" }
 $covCell = "n/a"
-if ($coverage -and $coverage -match 'geometries:\s*(\d+)') {
+if ($coverage -and $coverage -match 'geometries:\s*0\b') {
+    $covCell = "not resolved"
+}
+elseif ($coverage -and $coverage -match 'geometries:\s*(\d+)') {
     $geo = $Matches[1]
     if ($coverage -match 'textures resolved:\s*(\S+)\s*\(([\d.]+%)\)') { $covCell = "$geo geometries / $($Matches[2]) ($($Matches[1]))" }
 }
@@ -269,7 +277,17 @@ if ($audio) {
 
 $r.Add("## Databases")
 $r.Add("")
-if ($databases.Count -eq 0) { $r.Add("No database found by signature (see raw\db-find-*.txt).") }
+if ($databases.Count -eq 0) { $r.Add("No database found (see raw\db-find-*.txt).") }
+if ($otherCount -gt 0) {
+    $r.Add("$otherCount more database(s) (per map and the like) are listed in raw\db-find-*.txt and not opened.")
+    $r.Add("")
+}
+if ($covCell -eq "not resolved") {
+    $known = @($databases | Where-Object { $_.Client -eq "unknown client" }).Count
+    $why = if ($known) { " The database version id is not one adv knows." } else { "" }
+    $r.Add("Model-texture binding coverage is not resolved: adv found no bindings.$why")
+    $r.Add("")
+}
 foreach ($d in $databases) {
     $r.Add("### $($d.From)")
     $r.Add("")
@@ -297,6 +315,10 @@ foreach ($d in $databases) {
             }
             $r.Add("")
         }
+    }
+    elseif ($d.Bits -eq "64") {
+        $r.Add("``adv`` did not find texture records in this database.")
+        $r.Add("")
     }
     elseif ($d.Bits -eq "32") {
         $r.Add("Texture type and size tables are not available: ``adv db textures`` reads 64-bit databases only.")

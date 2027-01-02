@@ -7,6 +7,11 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.161
 
+- Version ids of 1.0.05.41, 1.0.06.36, 2.0.01.10 and 6.0.03.35 are registered. Their record families are guesses until `bind-coverage` is run on them.
+- New `adv tex import`: a `.png` or `.dds` back into `.(Texture).bin` and `.hi.bin`, with the mip levels of the original.
+- Docs: `SUPPORTED-VERSIONS.md` and `formats/client-versions.md` filled from surveys of 40 clients.
+- `survey-client`: reads only `pack.bin` (once), counts the per-map databases, and says "not resolved" instead of "100% (0/0)" coverage.
+- The console of the Tools tab knows `adv census` (completion and help).
 - New `adv census <folder>`: files by kind and type, `game.version`, `client.version` and `Version.pak` of a client.
 - New `scripts/local/survey-client.ps1` (and `.sh`): surveys one client and writes `report.md` for the format docs.
 - `adv db` commands that need a 64-bit database now read one that is already inflated (they said "database too short").

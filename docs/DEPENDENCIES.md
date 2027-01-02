@@ -25,7 +25,7 @@ Initial audit: 2026-11-09. Rechecked direct dependencies and toolchain against t
 | `sevenz-rust2` | 0.25.0 (now 0.30.0, 2026-12-22) | 2026-11-06 | Apache-2.0 | reading `.7z`, `default-features = false` (no AES, bzip2, ppmd) | **in the project** (0.1.73) |
 | `flate2` | 1.2.0 | 2026-12-27 | MIT OR Apache-2.0 | the zlib layer and deflate | **in the project** (0.1.1) |
 | `crc32fast` | 1.5.5 | see crates.io | MIT OR Apache-2.0 | CRC32 | planned (M1) |
-| `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG writing | planned (M2); in practice PNG is written by our own code |
+| `png` | 0.18.1 | 2026-02-14 | MIT OR Apache-2.0 | PNG reading for `tex import` | used in core; PNG is still written by our own code |
 | `sha2` | 0.11.3 | 2026-11-30 | MIT OR Apache-2.0 | SHA-256 for `adv hex sum` and `adv diff --sums` | **in the project** |
 | `md-5` | 0.11.0 | 2026-03-27 | MIT OR Apache-2.0 | MD5 for `adv hex sum` | **in the project** |
 | `windows-sys` | 0.101.0 | 2026-11-30 | MIT OR Apache-2.0 | system calls of `adv proc` (read a process: tool-help snapshots, `VirtualQueryEx`, `ReadProcessMemory`), Windows targets only, in the crate `adv-proc` and nowhere else; features `Win32_Foundation`, `Win32_System_Diagnostics_Debug`, `Win32_System_Diagnostics_ToolHelp`, `Win32_System_Memory`, `Win32_System_Threading`, `Wdk_System_Threading`; approved by the owner 2026-12-28 (the older 0.61.2 is from 2025 and fails the rule) | **in the project** (0.1.153) |

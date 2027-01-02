@@ -57,6 +57,34 @@ const EDITOR_TOOLS: &str = "AllodsOnlineEditorTools version table (not checked o
 /// All known signatures.
 pub const KNOWN: &[KnownVersion] = &[
     KnownVersion {
+        signature: &[0x30, 0x49, 0x5B, 0x48, 0x26, 0x81, 0x6A, 0xA1],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.0.05.41",
+        family: Family::Client11,
+        source: "client 1.0.05.41 pack.bin (survey 2027-01-01); family guessed from 1.0.04.22 and 1.1.00, not checked by bind-coverage",
+    },
+    KnownVersion {
+        signature: &[0xB8, 0x16, 0x53, 0x34, 0x74, 0xA2, 0x6B, 0x8B],
+        layout: Layout::Bits32,
+        client: "Allods Online 1.0.06.36",
+        family: Family::Client11,
+        source: "client 1.0.06.36 pack.bin (survey 2027-01-01); family guessed from 1.0.04.22 and 1.1.00, not checked by bind-coverage",
+    },
+    KnownVersion {
+        signature: &[0xE0, 0x05, 0xF5, 0x6E, 0xDD, 0x44, 0xF8, 0x7A],
+        layout: Layout::Bits32,
+        client: "Allods Online 2.0.01.10",
+        family: Family::Client30,
+        source: "client 2.0.01.10 pack.bin (survey 2027-01-01); family guessed from 2.0.4.49, not checked by bind-coverage",
+    },
+    KnownVersion {
+        signature: &[0x2C, 0x83, 0x3A, 0x62, 0xAD, 0x79, 0x71, 0xC9],
+        layout: Layout::Bits32,
+        client: "Allods Online 6.0.03.35",
+        family: Family::Client50,
+        source: "client 6.0.03.35 pack.bin (survey 2027-01-01); family guessed from 5.0.02, the least certain one, not checked by bind-coverage",
+    },
+    KnownVersion {
         signature: &[0x24, 0x19, 0xFD, 0x3C, 0x1B, 0x6C, 0x73, 0x8A],
         layout: Layout::Bits32,
         client: "Allods Online 1.1.00.41",

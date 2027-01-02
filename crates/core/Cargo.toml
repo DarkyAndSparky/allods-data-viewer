@@ -10,6 +10,8 @@ repository.workspace = true
 [dependencies]
 tempfile = "3.27.0"
 flate2.workspace = true
+# Reading `.png` for `adv tex import` (MIT OR Apache-2.0, see DEPENDENCIES.md)
+png = "0.18.1"
 lzma-rust2.workspace = true
 sevenz-rust2.workspace = true
 zip.workspace = true

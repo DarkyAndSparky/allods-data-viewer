@@ -1586,3 +1586,43 @@ fn diff_sums_lists_only_the_files_that_differ() {
     assert!(text.contains("+ new.pak"), "{text}");
     assert!(text.contains("same: 1, different: 2"), "{text}");
 }
+
+/// `tex import` rebuilds both files of a texture with the original's levels.
+#[test]
+fn tex_import_writes_the_levels_of_the_original() {
+    use adv_core::texencode::write_levels;
+    use adv_core::texture::{Level, write_png};
+    let dir = tempfile::tempdir().expect("tmp");
+    let at = |n: &str| dir.path().join(n);
+    let level = |id: i32, n: usize| Level {
+        id,
+        data: vec![0; n],
+    };
+    // 16x16 DXT1: level 0 in .hi.bin, levels 1 and 2 in .bin.
+    let small = write_levels(&[level(1, 32), level(2, 8)]).expect("bin");
+    std::fs::write(at("t.(Texture).bin"), small).expect("write");
+    let large = write_levels(&[level(0, 128)]).expect("bin");
+    std::fs::write(at("t.(Texture).hi.bin"), large).expect("write");
+    std::fs::write(at("new.png"), write_png(16, 16, &[200; 1024]).expect("png")).expect("write");
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_adv"))
+            .current_dir(dir.path())
+            .args(["tex", "import", "new.png", "--like", "t.(Texture).bin"])
+            .args(args)
+            .output()
+            .expect("run")
+    };
+    assert!(!run(&["-o", "out.bin"]).status.success(), "format unknown");
+    assert!(
+        !run(&["-o", "out.bin", "--dxt", "5"]).status.success(),
+        "wrong format"
+    );
+    assert!(!at("out.bin").exists());
+    let done = run(&["-o", "out.bin", "--dxt", "1"]);
+    assert!(done.status.success(), "{done:?}");
+    assert!(at("out.bin").is_file() && at("out.hi.bin").is_file());
+    assert!(
+        !run(&["-o", "out.bin", "--dxt", "1"]).status.success(),
+        "no overwrite"
+    );
+}

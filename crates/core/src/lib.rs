@@ -54,6 +54,7 @@ pub mod skeleton;
 pub mod soundbind;
 pub mod svg;
 pub mod tdb;
+pub mod texencode;
 pub mod texheur;
 pub mod texture;
 pub mod uvmap;

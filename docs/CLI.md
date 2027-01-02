@@ -72,6 +72,14 @@ and the diffuse texture name. Records that cannot be read are counted on standar
 Prints the `Texture` records of a 7.0 database as a JSON array. **Output:** enum fields (`pool`, `type`) are numbers;
 `binaryFile` and `binaryFile2` are pack and file indices. Other versions are rejected.
 
+### `adv tex import <IMAGE> --like <ORIGINAL.bin> -o <NEW.bin> [--dxt 1|3|5] [--overwrite]`
+
+Makes a texture `.bin` (and `.hi.bin`, when the original has one) from a `.png` or a DXT `.dds`.
+The new picture must have the original's size; the levels are the original's. The format comes from
+`--dxt`, else from the `.xdb` of the original, else from the `.dds`; a `.png` without an `.xdb` needs
+`--dxt`. A `.dds` is copied without recompression and needs all mip levels of the original; a `.png`
+is compressed and its mips are made here (lossy). The `.xdb` is not changed. Not yet tried in the game.
+
 ## Rules that hold for every command
 
 - **Reads only.** No command changes or deletes a game file. Commands that write (`extract`, `audio export`, `bev --unpack`,

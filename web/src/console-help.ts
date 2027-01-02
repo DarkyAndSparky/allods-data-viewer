@@ -6,7 +6,7 @@ export const ADV_COMMANDS = [
   "anim", "audio export", "audio list", "audio scan", "audio wave", "batch", "bev", "blobs", "census", "db geometry", "db grep", "db summary", "db texture", "db visual-item", "deps", "diff", "bind-coverage", "dump-record",
   "doctor", "export-all", "extract", "extract-all", "fx info", "fs cp", "fs ls", "fs mkdir", "fs mv", "geom glb", "geom info", "geom obj", "geom uv", "hex diff", "hex dump", "hex entropy", "hex extract", "hex carve", "hex find", "hex histogram", "hex inspect", "hex patch", "hex sigs", "hex strings", "hex sum", "hex template", "info", "list", "loc dump", "manifest check", "manifest create", "pack",
   "proc dump", "proc list", "proc modules", "proc read", "proc regions", "proc stack", "proc strings", "proc threads",
-  "query", "search", "tex convert", "tex convert-all", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "vessel", "watch", "work",
+  "query", "search", "tex convert", "tex convert-all", "tex import", "tex info", "tree", "verify", "verify-roundtrip", "version-diff", "vessel", "watch", "work",
 ] as const;
 
 /** Words the console itself answers (they are not `adv` commands). */
@@ -40,6 +40,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "db visual-item": { usage: "db visual-item <pack.bin> [--filter <wildcard>]", examples: ['db visual-item pack.bin --filter "*Sword*"'] },
   diff: { usage: "diff <A> <B> [--paths] [--limit N] [--per-archive]", examples: ['diff "C:\\old\\data\\Packs" "C:\\new\\data\\Packs" --per-archive'] },
   "batch": { usage: "batch <plan.json> [--keep-going] [--dry-run]", examples: ["batch plan.json --dry-run", "batch plan.json --keep-going"] },
+  census: { usage: "census <FOLDER> [--json]", examples: ['census "C:\\Games\\Allods"'] },
   "bind-coverage": { usage: "bind-coverage <client-folder> [--samples <N>]", examples: ['bind-coverage "C:\\Games\\Allods" --samples 20'] },
   census: { usage: "census <FOLDER> [--json]", examples: ['census "C:\\Games\\Allods"'] },
   "dump-record": { usage: "dump-record <pack.bin> <name-substring> [--bytes <N>]", examples: ["dump-record pack.bin Wolf --bytes 64"] },
@@ -91,6 +92,7 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "export-all": { usage: "export-all <folder> <path> --mode raw|png|dds|glb|obj|video|avi -o <dir>", examples: ['export-all "C:\\Games\\Allods" Packs/Creatures.p3.pak --mode glb -o D:\\out'] },
   "watch": { usage: "watch <folder> [--interval S] [--count N] [--timeout S] [--verify]", examples: ['watch "C:\\Games\\Allods\\Packs" --verify --count 1'] },
   "work": { usage: "work [show | set PATH | default PATH | clear]", examples: ["work", "work default D:\\Allods\\out", "work clear"] },
+  "tex import": { usage: "tex import <IMAGE> --like <ORIGINAL.bin> -o <NEW.bin> [--dxt 1|3|5]", examples: ['tex import new.png --like "a.(Texture).bin" -o "out\\a.(Texture).bin" --dxt 5'] },
   "tex info": { usage: "tex info <FILE>", examples: ["tex info Icon.bin"] },
   tree: { usage: "tree <PAK> [--dir DIR] [--depth N]", examples: ["tree T.pak --dir Data --depth 1"] },
   verify: { usage: "verify <PATH>", examples: ["verify T.pak"] },

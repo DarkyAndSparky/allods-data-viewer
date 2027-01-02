@@ -44,8 +44,12 @@ run() {
     shift
     echo "  adv $*"
     "$adv" "$@" >"$raw/$file" 2>"$temp/err" || code=$?
-    if [ -s "$temp/err" ]; then cp "$temp/err" "$raw/$file.err"; fi
-    if [ "$code" != 0 ] && [ "$code" != 2 ]; then problems+=("adv $* -> exit $code"); fi
+    local ext=log
+    if [ "$code" != 0 ] && [ "$code" != 2 ]; then
+        ext=err
+        problems+=("adv $* -> exit $code")
+    fi
+    if [ -s "$temp/err" ]; then cp "$temp/err" "$raw/$file.$ext"; fi
 }
 
 run adv-version.txt -V
@@ -67,16 +71,20 @@ while IFS= read -r pak; do
     base=$(basename "$pak")
     run "db-extract-$i.txt" extract "$pak" --output "$temp/db/$i/${base%.*}" --filter '*pack.bin'
 done < <(files \( -iname 'Bin*.pak' -o -iname 'BaseLoc*.pak' -o -iname 'System*.pak' \) | sort)
+# Only pack.bin is read (a 32-bit client also has one small database per map); the same one can
+# come from both steps, so it is told apart by pak and entry name.
 i=0
 has32=
-seen=
+seen="|"
 while IFS= read -r db; do
-    sum=$(cksum <"$db")
-    case "$seen" in *"|$sum|"*) continue ;; esac
-    seen="$seen|$sum|"
+    from=${db#"$temp"/db/*/}
+    key=${from//\//_}
+    case "$key" in *_pack.bin) ;; *) continue ;; esac
+    case "$seen" in *"|$key|"*) continue ;; esac
+    seen="$seen$key|"
     i=$((i + 1))
     run "db-$i-info.txt" db info "$db"
-    echo "Source: ${db#"$temp"/db/*/}" >>"$raw/db-$i-info.txt"
+    echo "Source: $from" >>"$raw/db-$i-info.txt"
     if grep -q '^Layout: 32-bit' "$raw/db-$i-info.txt"; then
         has32=1
         run "db-$i-sound.txt" db sound "$db"
