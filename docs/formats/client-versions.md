@@ -30,13 +30,13 @@ Reading the master table:
 | 1.0.03.19 | `ver3` 1.0.03.19 | `Bin.pak` | 32-bit, 80.1 MB / 114 988 | `B034DC96B621D943` "Allods Online 1.0.03" | 132/220/10743 | — | 4 020 / 99.8% |
 | 1.0.03.26.2 | `ver3` 1.0.03.26.2 | `Bin.pak` | 32-bit, 80.1 MB / 114 988 | `B034DC96B621D943` "Allods Online 1.0.03" | 132/194/9350 | — | 4 020 / 99.8% |
 | 1.0.04.22 | `ver3` 1.0.04.22 | `Bin.pak` | 32-bit, 84.0 MB / 120 286 | `049273DAC63E9749` "Allods Online 1.0.04.22" | 137/194/6718 | — | 4 163 / 99.8% |
-| 1.0.05.41 | `ver3` 1.0.05.41 | `Bin.pak` | 32-bit, 89.7 MB / 127 825 | `30495B4826816AA1` | 142/231/8754 | — | not resolved |
-| 1.0.06.36 | `ver3` 1.0.06.36 | `Bin.pak` | 32-bit, 94.6 MB / 134 717 | `B816533474A26B8B` | 144/232/8788 | — | not resolved |
+| 1.0.05.41 | `ver3` 1.0.05.41 | `Bin.pak` | 32-bit, 89.7 MB / 127 825 | `30495B4826816AA1` | 142/231/8754 | — | 4 429 / 99.8% |
+| 1.0.06.36 | `ver3` 1.0.06.36 | `Bin.pak` | 32-bit, 94.6 MB / 134 717 | `B816533474A26B8B` | 144/232/8788 | — | 4 794 / 99.8% |
 | 1.1.00.3 | `ver4` 1.1.00.3 | `Bin.pak` | 32-bit, 104.5 MB / 149 533 | `74332D63CD4AF27D` "Allods Online 1.1.00" | 146/243/8862 | — | 5 185 / 99.8% |
 | 1.1.00.41 | `ver4` 1.1.00.41 | `Bin.pak` | 32-bit, 104.6 MB / 149 706 | `2419FD3C1B6C738A` "Allods Online 1.1.00.41" | 145/238/8913 | — | 5 186 / 99.8% |
 | 1.1.02.0 | `ver4` 1.1.02.0 | `Bin.pak` | 32-bit, 109.0 MB / 155 965 | `5847DB469364493C` "Allods Online 1.1.02.0" | 160/238/7539 | — | 5 809 / 99.5% |
 | 1.1.04.28 | `ver4` 1.1.04.28 | `Bin.pak` | 32-bit, 118.8 MB / 173 075 | `386140C62DB5CE23` "Allods Online 1.1.04.28" | 208/268/7156 | — | 6 768 / 99.9% |
-| 2.0.01.10 | `ver5` 2.0.01.10 | `Bin.pak` | 32-bit, 134.6 MB / 192 382 | `E005F56EDD44F87A` | 217/277/7447 | — | not resolved |
+| 2.0.01.10 | `ver5` 2.0.01.10 | `Bin.pak` | 32-bit, 134.6 MB / 192 382 | `E005F56EDD44F87A` | 217/277/7447 | — | 7 898 / 99.9% |
 | 2.0.4.49 | `ver5` 2.0.04.49 | `BaseLoceng.pak` | 32-bit, 154.0 MB / 202 939 | `30FBAB7BFB87798C` "Allods Online 2.0.04" | 225/318/8601 | — | 9 265 / 99.7% |
 | 2.0.06.42 | `ver5` 2.0.06.42 | `BaseLoceng_eu.pak` | 32-bit, 148.9 MB / 199 806 | `9CB2D0F2D5BE0A54` "Allods Online 2.0" | 232/310/8766 | — | 9 995 / 99.7% |
 | 2.0.6.65 | `ver5` 2.0.06.65.1 | `BaseLoceng.pak` | 32-bit, 148.9 MB / 199 840 | `9CB2D0F2D5BE0A54` "Allods Online 2.0" | 232/310/8766 | — | 9 995 / 99.7% |
@@ -46,7 +46,7 @@ Reading the master table:
 | 3.0.05.36 | `ver5` 3.0.05.36 | `BaseLocger.pak` | 32-bit, 209.8 MB / 264 452 | `142C33C48A1D1EB6` "Allods Online 3.0.05" | 266/437/10949 | — | 13 349 / 99.8% |
 | 4.0.02.42 | `ver5` 4.0.02.42 | `BaseLoceng.pak` | 32-bit, 260.9 MB / 304 067 | `641AD1D48E1FD7EC` "Allods Online 4.0.02" | 1491/549/13256 | 269 | 14 754 / 99.8% |
 | 5.0.02.55 | `ver5` 5.0.02.55.4 | `BaseLoceng_eu.pak` | 32-bit, 277.9 MB / 340 071 | `6093DA9A3AD3AF36` "Allods Online 5.0.02" | 1612/772/20393 | 261 | 18 042 / 99.8% |
-| 6.0.03.35 | `ver5` 6.0.03.55.2 | `BaseLoceng_eu.pak` | 32-bit, 327.7 MB / 389 492 | `2C833A62AD7971C9` | 1924/872/21892 | 294 | not resolved |
+| 6.0.03.35 | `ver5` 6.0.03.55.2 | `BaseLoceng_eu.pak` | 32-bit, 327.7 MB / 389 492 | `2C833A62AD7971C9` | 1924/872/21892 | 294 | 21 161 / 100.0% |
 | 7.0.0.73 | `ver5` 7.0.00.73 | `BaseLoceng_eu.pak` | 32-bit, 347.4 MB / 408 937 | `7025BD5027724A6D` "Allods Online 7.0.00" | 125/396/11271 | — | 22 161 / 41.9% |
 | 7.0.0.76 | `ver5` 7.0.00.76 | `Bin.pak` | 32-bit, 322.5 MB / 397 765 | `7025BD5027724A6D` "Allods Online 7.0.00" | 1970/899/21844 | 305 | 22 178 / 100.0% |
 | SERVER 7.0 | `ver5` 7.0.00.00 | server layout | n/m | n/m | 313/1912/48523 | 8 `*.h.pak` | 25 461 / 100% |
@@ -323,9 +323,8 @@ Files on disk and entries inside archives, counted by `adv census` (`Mods`, `Cac
 
 1. **V2 bindings (15.0+)** — no element/binding reader for the 64-bit databases yet, so 15–18
    have no coverage numbers.
-2. **Builds with a guessed family** — the ids of 1.0.05.41 and 1.0.06.36 (read as 1.1),
-   2.0.01.10 (as 2.0) and 6.0.03.35 (as 5.0) are registered, but `adv bind-coverage` has not
-   been run on them since; the coverage column above is from before.
+2. **Builds to survey again** — 15.0.3.23 and 16.0.01.78.2: their x86 databases failed in
+   the first survey, before `adv` could read them.
 3. **15.0 / 16.0** — `adv db textures` finds no texture records in the x64 database, and the x86
    Texture layout is not verified.
 4. **VisualItem tag→field map** — the DB metadata struct table (chunk 2) should give the

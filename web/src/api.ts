@@ -425,6 +425,9 @@ export function makeApi(invoke: Invoke) {
     invoke<ToolReport>("tool_pack", { folder, source, output }),
   /** Runs extract-pack-compare on a copy of the archive. */
   toolRoundtrip: (path: string) => invoke<ToolReport>("tool_roundtrip", { path }),
+  /** Makes a texture .bin from a .png or .dds, with the levels of the original. */
+  toolTexImport: (image: string, like: string, dxt: number | null, output: string) =>
+    invoke<ToolReport>("tool_tex_import", { image, like, dxt, output }),
   /** Asks the running Tools operation to stop. */
   toolCancel: () => invoke<boolean>("tool_cancel", undefined),
   /** Pauses the running Tools operation at the next entry boundary. */

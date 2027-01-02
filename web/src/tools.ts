@@ -52,6 +52,7 @@ export function toolsPane(ui: Ui): HTMLElement {
     h("h2", { text: ui.tr("toolsTitle") }),
     h("p", { class: "muted", text: ui.tr("toolsNote") }),
     section("toolsSectionArchive", jobs.unpack, jobs.verify, jobs.pack, jobs.roundtrip, clientDiffPanel(ui)),
+    section("toolsSectionConvert", jobs.texImport),
     section("toolsSectionDiagnostics", doctor, errorLogPanel(ui), jobs.console),
     section("toolsSectionPlanned", h("p", { class: "muted", text: ui.tr("toolsPlannedNote") }), ...rows),
   );

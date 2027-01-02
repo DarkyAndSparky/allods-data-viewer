@@ -1990,6 +1990,37 @@ async fn tool_roundtrip(
     .await
 }
 
+/// Makes a texture `.bin` from a picture (the engine of `adv tex import`).
+#[tauri::command]
+async fn tool_tex_import(
+    state: State<'_, AppState>,
+    image: String,
+    like: String,
+    dxt: Option<u8>,
+    output: String,
+) -> Result<ToolReport, AppError> {
+    let run_guard = begin_tool(&state)?;
+    blocking(move || {
+        let _run_guard = run_guard;
+        let lines = adv_session::tools::texture_import(
+            &PathBuf::from(&image),
+            &PathBuf::from(&like),
+            dxt,
+            &PathBuf::from(&output),
+            false,
+        )
+        .map_err(|e| AppError {
+            code: "failed",
+            detail: e,
+        })?;
+        Ok(ToolReport {
+            lines,
+            cancelled: false,
+        })
+    })
+    .await
+}
+
 /// One run of the console: the captured stdout, stderr and the exit code of the `adv`
 /// arguments.
 #[derive(Debug, Serialize)]
@@ -2485,6 +2516,7 @@ pub fn run() {
             tool_verify,
             tool_pack,
             tool_roundtrip,
+            tool_tex_import,
             tool_cancel,
             tool_pause,
             tool_resume,

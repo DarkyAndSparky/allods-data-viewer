@@ -86,5 +86,17 @@
   "npm:pdfjs-dist": {
     "ru": "Локальный просмотр PDF: страницы, масштабирование и поиск текста",
     "en": "Local PDF preview: pages, zoom and text search"
+  },
+  "rust:png": {
+    "ru": "Чтение .png для импорта текстур",
+    "en": "Reading .png for texture import"
+  },
+  "rust:tempfile": {
+    "ru": "Временные файлы и папки",
+    "en": "Temporary files and folders"
+  },
+  "rust:undoc": {
+    "ru": "Чтение офисных документов (docx, xlsx, pptx) для предпросмотра",
+    "en": "Reading office documents (docx, xlsx, pptx) for the preview"
   }
 }

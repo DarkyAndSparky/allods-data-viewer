@@ -16,8 +16,8 @@ that table is the version map; this page tracks what the *viewer supports*.
 | Generation | Where it comes from | Pack database layout |
 |---|---|---|
 | 7.0 | Cloud Pirates 1.5 / 1.7, `Bin/pack.bin` | 32-bit (`Bits32`), file names present |
-| 1.0.00 – 1.0.06 | `Profiles/game.version`: `ver3` | 32-bit; bindings not resolved for 1.0.05 and 1.0.06 |
-| 2.0 – 11.0 | `ver5`; `pack.bin` mostly in `BaseLoc<lang>.pak` | 32-bit; bindings not resolved for 2.0.01 and 6.0 |
+| 1.0.00 – 1.0.06 | `Profiles/game.version`: `ver3` | 32-bit; 1.x records |
+| 2.0 – 11.0 | `ver5`; `pack.bin` mostly in `BaseLoc<lang>.pak` | 32-bit; 2.0.01 has the 1.x records |
 | 1.1.00.41 | client 1.1, `Bin.pak` holds `Bin/pack.bin` and 78 `Bin/Maps_*.bin` | 32-bit, same container as 7.0; signature `2419FD3C1B6C738A`; texture records, sound records and model elements (texture per element) read |
 | 1.1.02.0 | `ver4` (the Python exporter targets it) | 32-bit; bindings read (99.5 %) |
 | 15.0, 16.0 | flat layout, x86 and x64 databases | V2 x86 and x64; see `docs/formats/bin-db.md` |
@@ -36,13 +36,13 @@ Folder names are the maintainer's. The last column says whether the p0pmann fork
 | `C44EFE15657AACC3` | 32-bit | 1.0.2.8 | `Bin.pak` | Allods Online 1.0.02 | no |
 | `B034DC96B621D943` | 32-bit | 1.0.03.19, 1.0.03.26.2 | `Bin.pak` | Allods Online 1.0.03 | not checked |
 | `049273DAC63E9749` | 32-bit | 1.0.04.22 | `Bin.pak` | Allods Online 1.0.04.22 | no |
-| `30495B4826816AA1` | 32-bit | 1.0.05.41 | `Bin.pak` | — | not checked |
-| `B816533474A26B8B` | 32-bit | 1.0.06.36 | `Bin.pak` | — | not checked |
+| `30495B4826816AA1` | 32-bit | 1.0.05.41 | `Bin.pak` | Allods Online 1.0.05.41 | not checked |
+| `B816533474A26B8B` | 32-bit | 1.0.06.36 | `Bin.pak` | Allods Online 1.0.06.36 | not checked |
 | `74332D63CD4AF27D` | 32-bit | 1.1.00.3 | `Bin.pak` | Allods Online 1.1.00 | not checked |
 | `2419FD3C1B6C738A` | 32-bit | 1.1.00.41 | `Bin.pak` | Allods Online 1.1.00.41 | no |
 | `5847DB469364493C` | 32-bit | 1.1.02.0 | `Bin.pak` | Allods Online 1.1.02.0 | not checked |
 | `386140C62DB5CE23` | 32-bit | 1.1.04.28 | `Bin.pak` | Allods Online 1.1.04.28 | no |
-| `E005F56EDD44F87A` | 32-bit | 2.0.01.10 | `Bin.pak` | — | not checked |
+| `E005F56EDD44F87A` | 32-bit | 2.0.01.10 | `Bin.pak` | Allods Online 2.0.01.10 | not checked |
 | `30FBAB7BFB87798C` | 32-bit | 2.0.4.49 | `BaseLoc*.pak` | Allods Online 2.0.04 | not checked |
 | `9CB2D0F2D5BE0A54` | 32-bit | 2.0.06.42, 2.0.6.65 | `BaseLoc*.pak` | Allods Online 2.0 | no |
 | `2060B40B8CBE5B8D` | 32-bit | 3.0.00.39, 3.0.00.89 | `BaseLoc*.pak`, `System.0.pak` | Allods Online 3.0 | yes |
@@ -50,7 +50,7 @@ Folder names are the maintainer's. The last column says whether the p0pmann fork
 | `142C33C48A1D1EB6` | 32-bit | 3.0.05.36 | `BaseLoc*.pak` | Allods Online 3.0.05 | not checked |
 | `641AD1D48E1FD7EC` | 32-bit | 4.0.02.42 | `BaseLoc*.pak` | Allods Online 4.0.02 | yes |
 | `6093DA9A3AD3AF36` | 32-bit | 5.0.02.55 | `BaseLoc*.pak` | Allods Online 5.0.02 | no |
-| `2C833A62AD7971C9` | 32-bit | 6.0.03.35 | `BaseLoc*.pak` | — | not checked |
+| `2C833A62AD7971C9` | 32-bit | 6.0.03.35 | `BaseLoc*.pak` | Allods Online 6.0.03.35 | not checked |
 | `7025BD5027724A6D` | 32-bit | 7.0.0.73, 7.0.0.76 | `BaseLoc*.pak`, `Bin.pak` | Allods Online 7.0.00 | yes |
 | `B4E3364666AEA4F9` | 32-bit | 8.0.0.61 | `BaseLoc*.pak` | — | not checked |
 | `90C6C84E3F429D45` | 32-bit | 8.0.1.41 | `BaseLoc*.pak` | — | not checked |

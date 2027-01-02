@@ -817,6 +817,162 @@ fn read_fill(f: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
     Ok(n)
 }
 
+/// A texture `.bin` (and `.hi.bin`) with the levels of the original `like`, filled from a `.png`
+/// or `.dds` of the same size (the engine of `adv tex import`). Returns one line per file written.
+///
+/// # Errors
+///
+/// Refuses, without writing, a picture or format that does not fit the original, and existing
+/// output files unless `overwrite`.
+pub fn texture_import(
+    image: &Path,
+    like: &Path,
+    dxt: Option<u8>,
+    output: &Path,
+    overwrite: bool,
+) -> Result<Vec<String>, String> {
+    use adv_core::texencode;
+    use adv_core::texture::{Dxt, Level, level_dims, read_levels};
+    let limits = Limits::default();
+    let stem = |p: &Path| -> Result<String, String> {
+        let name = p.to_string_lossy().into_owned();
+        match name.strip_suffix(".bin") {
+            Some(s) if !s.ends_with(".hi") => Ok(s.to_owned()),
+            _ => Err(format!("{name}: give the main .bin file (not the .hi.bin)")),
+        }
+    };
+    let like_hi = PathBuf::from(format!("{}.hi.bin", stem(like)?));
+    let out_hi = PathBuf::from(format!("{}.hi.bin", stem(output)?));
+    let read = |p: &Path| -> Result<Vec<Level>, String> {
+        let f = File::open(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        read_levels(BufReader::new(f), &limits).map_err(|e| format!("{}: {e}", p.display()))
+    };
+    let mut files = vec![(output.to_owned(), read(like)?)];
+    if like_hi.is_file() {
+        files.push((out_hi, read(&like_hi)?));
+    }
+    for (path, _) in &files {
+        if !overwrite && path.symlink_metadata().is_ok() {
+            return Err(format!(
+                "{} already exists; pass --overwrite to replace it",
+                path.display()
+            ));
+        }
+    }
+
+    let size = std::fs::metadata(image)
+        .map_err(|e| format!("{}: {e}", image.display()))?
+        .len();
+    if size > limits.max_inflated_size {
+        return Err(format!("{}: the picture is too large", image.display()));
+    }
+    let bytes = std::fs::read(image).map_err(|e| format!("{}: {e}", image.display()))?;
+    let is_dds = bytes.starts_with(b"DDS ");
+    let dds = if is_dds {
+        Some(texencode::read_dds(&bytes).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    let xdb = PathBuf::from(format!("{}.xdb", stem(like)?));
+    let desc = std::fs::read_to_string(xdb)
+        .ok()
+        .and_then(|t| adv_core::xdb::TextureDesc::parse(&t).ok());
+    let format = match (dxt, &desc, &dds) {
+        (Some(1), _, _) => Dxt::Dxt1,
+        (Some(3), _, _) => Dxt::Dxt3,
+        (Some(5), _, _) => Dxt::Dxt5,
+        (Some(_), _, _) => return Err("--dxt must be 1, 3 or 5".into()),
+        (None, Some(d), _) => d.format,
+        (None, None, Some(d)) => d.format,
+        (None, None, None) => {
+            return Err("there is no .xdb next to the original: give --dxt 1, 3 or 5".into());
+        }
+    };
+    let mut picture = match &dds {
+        Some(_) => None,
+        None => Some(texencode::read_png(&bytes).map_err(|e| e.to_string())?),
+    };
+    let (w, h) = match (&dds, &picture) {
+        (Some(d), _) => (d.width, d.height),
+        (None, Some(p)) => (p.width, p.height),
+        (None, None) => return Err("no picture".into()),
+    };
+    if let Some(d) = &desc
+        && (d.width, d.height) != (w, h)
+    {
+        return Err(format!(
+            "the original is {}x{}, the new picture is {w}x{h}",
+            d.width, d.height
+        ));
+    }
+    if let Some(d) = &dds
+        && d.format != format
+    {
+        return Err(format!(
+            "the .dds is {:?} but the texture is {format:?}",
+            d.format
+        ));
+    }
+    // Every level of the original must have the size this format and picture give, so a wrong
+    // size or format is refused before anything is written.
+    for level in files.iter().flat_map(|(_, l)| l) {
+        let (lw, lh) = level_dims(w, h, level.id);
+        if level.data.len() as u64 != format.level_size(lw, lh) {
+            return Err(format!(
+                "level {} of the original has {} bytes, {format:?} at {lw}x{lh} needs {}: \
+                 wrong picture size or format",
+                level.id,
+                level.data.len(),
+                format.level_size(lw, lh)
+            ));
+        }
+    }
+
+    let last = files
+        .iter()
+        .flat_map(|(_, l)| l)
+        .map(|l| l.id)
+        .max()
+        .ok_or("the original has no levels")?;
+    let mut made = Vec::new();
+    for id in 0..=last.clamp(0, 31) {
+        let data = match (&dds, &mut picture) {
+            (Some(d), _) => d.levels.get(id as usize).cloned(),
+            (None, Some(p)) => {
+                if id > 0 {
+                    *p = texencode::half(p);
+                }
+                Some(texencode::encode_dxt(p, format).map_err(|e| e.to_string())?)
+            }
+            (None, None) => None,
+        };
+        made.push(data);
+    }
+    let mut written = Vec::new();
+    for (path, original) in &files {
+        let levels = original
+            .iter()
+            .map(|l| {
+                let data = made.get(l.id as usize).cloned().flatten().ok_or_else(|| {
+                    format!("the .dds has no mip level {}: save it with mip maps", l.id)
+                })?;
+                Ok(Level { id: l.id, data })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let bytes = texencode::write_levels(&levels).map_err(|e| e.to_string())?;
+        written.push((path, bytes, levels.len()));
+    }
+    let mut lines = Vec::new();
+    for (path, bytes, levels) in written {
+        std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        lines.push(format!(
+            "{}: {w}x{h} {format:?}, {levels} level(s)",
+            path.display()
+        ));
+    }
+    Ok(lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

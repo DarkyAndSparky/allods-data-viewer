@@ -113,6 +113,14 @@ export function markdown({ components, rustAll }) {
   return lines.join('\n');
 }
 
+/** `docs/THIRD-PARTY.md` also holds the section of `deps-table.mjs`; it is kept as it is. */
+export function withDepsSection(text, current) {
+  const kept = /<!-- generated-dependencies:start -->[\s\S]*<!-- generated-dependencies:end -->/.exec(current)?.[0];
+  return kept ? `${text}\n${kept}${current.endsWith('\n') ? '\n' : ''}` : text;
+}
+
+const current = () => (existsSync(MD_OUT) ? readFileSync(MD_OUT, 'utf8') : '');
+
 const json = (r) => `${JSON.stringify({ components: r.components }, null, 2)}\n`;
 
 function main(mode) {
@@ -123,10 +131,10 @@ function main(mode) {
   }
   if (mode === 'generate') {
     writeFileSync(JSON_OUT, json(r));
-    writeFileSync(MD_OUT, markdown(r));
+    writeFileSync(MD_OUT, withDepsSection(markdown(r), current()));
     console.log(`third-party: ${r.components.length} components, ${r.rustAll.length} Rust packages written`);
   } else if (mode === 'check') {
-    const stale = [[JSON_OUT, json(r)], [MD_OUT, markdown(r)]].filter(([f, want]) => !existsSync(f) || readFileSync(f, 'utf8') !== want);
+    const stale = [[JSON_OUT, json(r)], [MD_OUT, withDepsSection(markdown(r), current())]].filter(([f, want]) => !existsSync(f) || readFileSync(f, 'utf8') !== want);
     if (stale.length) {
       console.error(`third-party: out of date: ${stale.map(([f]) => f.slice(ROOT.length + 1)).join(', ')} (run: node scripts/ci/third-party.mjs generate)`);
       process.exit(1);

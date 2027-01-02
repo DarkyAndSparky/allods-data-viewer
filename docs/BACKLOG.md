@@ -57,3 +57,13 @@ Done: `adv manifest create/check` (0.1.135), `adv hex carve`, `adv hex template`
 | Ships in the window | done in 0.1.159: list, equipment choice, paint job, 3D assembly; saving GLB and OBJ, clip choice and playback are in the window; open: a view of the slots and mount points as markers |
 | Cannons at the mount points | the hull points (`CannonLeftDown01…`) come from a class rule; the database names them only by class, the game logic is not decoded |
 | Sounds of a ship | 3 sounds of `Ship6` are not matched to a wave yet |
+
+## F. Formats and database (2027-01-02)
+
+| Idea | Note |
+|---|---|
+| Texture import: `.png` / `.dds` back into `.(Texture).bin` | done in 0.1.161 (`adv tex import`, Tools tab); open: a check in the game |
+| V2 x86 database (15.0, 16.0) | reading done in 0.1.161; open: Texture records are not found and their x86 layout is not verified, needs a real `pack.bin` from `BaseLoc*_x86.pak` |
+| Struct descriptions of 4.0, 7.0, 14.0 from AllodsOnlineEditorTools | field names instead of guessed offsets |
+| Export to JDB/XDB and moving resources between versions | large separate feature, later |
+| Layout inference: match resources by path between two builds and propose field offsets | the reference is the lowest known build of the line (1.0, 1.1, 2.0, …) |

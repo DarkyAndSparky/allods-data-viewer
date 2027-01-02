@@ -121,6 +121,7 @@ export interface WiredTools {
   verify: HTMLElement;
   pack: HTMLElement;
   roundtrip: HTMLElement;
+  texImport: HTMLElement;
   console: HTMLElement;
 }
 
@@ -213,6 +214,34 @@ export function wiredTools(api: Api | null, tr: (key: Key) => string, onProgress
     },
     pick(rtPath, "pak"),
   );
+  const box = (key: Key, name: string): HTMLInputElement => {
+    const input = h("input", { class: "path", attrs: { type: "text", placeholder: tr(key), "aria-label": tr(key), spellcheck: "false" } });
+    input.value = saved(name) ?? "";
+    return input;
+  };
+  const texImage = box("toolTexImage", "tool.texImage");
+  const texLike = box("toolTexLike", "tool.texLike");
+  const texOut = box("toolTexOutput", "tool.texOut");
+  const texDxt = h("select", { attrs: { "aria-label": tr("toolTexFormat") } },
+    h("option", { text: tr("toolTexFormatAuto"), attrs: { value: "" } }),
+    ...[1, 3, 5].map((n) => h("option", { text: `DXT${n}`, attrs: { value: String(n) } })),
+  ) as HTMLSelectElement;
+  const texImport = jobPanel(
+    ui,
+    "toolTexImport",
+    "tex-import",
+    true,
+    async (api2) => {
+      save("tool.texImage", texImage.value);
+      save("tool.texLike", texLike.value);
+      save("tool.texOut", texOut.value);
+      return api2.toolTexImport(texImage.value.trim(), texLike.value.trim(), texDxt.value ? Number(texDxt.value) : null, texOut.value.trim());
+    },
+    pick(texImage, "image"),
+    pick(texLike, "bin"),
+    pick(texOut, "newbin"),
+    texDxt,
+  );
   const console = consolePanel(api, tr);
-  return { unpack, verify, pack, roundtrip, console };
+  return { unpack, verify, pack, roundtrip, texImport, console };
 }

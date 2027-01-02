@@ -13,4 +13,6 @@ function Step($name, [scriptblock]$cmd) {
 }
 Step "web: npm ci" { Push-Location web; npm ci; $c = $LASTEXITCODE; Pop-Location; $global:LASTEXITCODE = $c }
 Step "web: build" { Push-Location web; npm run build; $c = $LASTEXITCODE; Pop-Location; $global:LASTEXITCODE = $c }
+Step "сборка: окно и CLI" { cargo build --release -p adv-desktop -p adv-cli }
+Write-Host "CLI: $(Join-Path $root 'target\release\adv.exe')"
 Step "запуск окна" { cargo run --release -p adv-desktop }

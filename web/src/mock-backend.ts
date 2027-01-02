@@ -197,6 +197,8 @@ export function mockInvoke(): Invoke {
           lines: ["Entries: 5, not written: 0", "Entries: 5, changed: 0", "Round trip OK: 5 entries, output identical"],
           cancelled: false,
         });
+      case "tool_tex_import":
+        return Promise.resolve({ lines: ["new.(Texture).bin: 16x16 Dxt1, 2 level(s)"], cancelled: false });
       case "tool_cancel":
         return Promise.resolve(true);
       case "cli_console":

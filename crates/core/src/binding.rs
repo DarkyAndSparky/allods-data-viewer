@@ -171,17 +171,17 @@ pub fn detect_layout(
 ) -> (ElementLayout, &'static str) {
     let preferred = ElementLayout::for_family(family);
     let known = [
-        (ElementLayout::CLIENT_1_1, "1.1"),
-        (ElementLayout::CLIENT_3_0, "2.0-4.0"),
-        (ElementLayout::CLIENT_5_0, "5.0"),
-        (ElementLayout::V7_0, "7.0"),
+        (ElementLayout::CLIENT_1_1, "1.0-2.0.01"),
+        (ElementLayout::CLIENT_3_0, "2.0.4-4.0"),
+        (ElementLayout::CLIENT_5_0, "5.0-6.0"),
+        (ElementLayout::V7_0, "7.0-11.0"),
         (ElementLayout::CLOUD_PIRATES, "Cloud Pirates"),
     ];
     let mut best = known
         .iter()
         .find(|k| k.0 == preferred)
         .copied()
-        .unwrap_or((preferred, "7.0"));
+        .unwrap_or((preferred, "7.0-11.0"));
     if fixes.len() as u64 > limits.max_fixes {
         return best;
     }
@@ -700,7 +700,7 @@ mod tests {
         }
         let limits = Limits::default();
         let (layout, name) = detect_layout(Family::Other, &db, &payload, &fixes, &limits);
-        assert_eq!((layout, name), (ElementLayout::CLIENT_1_1, "1.1"));
+        assert_eq!((layout, name), (ElementLayout::CLIENT_1_1, "1.0-2.0.01"));
         // Nothing to go by: the family of the id stays.
         db.files.clear();
         let (layout, _) = detect_layout(Family::Client50, &db, &payload, &fixes, &limits);

@@ -7,6 +7,9 @@ Entries for 0.1.14 to 0.1.44 were rebuilt from the delivery messages of the proj
 
 ## 0.1.161
 
+- Tools tab: texture import (PNG/DDS → `.bin`). `run-app.ps1/.sh` build the CLI next to the window.
+- `bind-coverage` names layouts by the builds they read (`1.0-2.0.01`, …). 1.0.05, 1.0.06, 2.0.01 and 6.0 are measured; 2.0.01 uses the 1.x records.
+- `third-party.mjs` keeps the dependency tables of `deps-table.mjs` in `docs/THIRD-PARTY.md`.
 - Builds with an unknown or guessed version id: the record layout is chosen by what reads the database best. `adv bind-coverage` prints it (`record layout:`).
 - Version ids of 1.0.05.41, 1.0.06.36, 2.0.01.10 and 6.0.03.35 are registered. Their record families are guesses until `bind-coverage` is run on them.
 - New `adv tex import`: a `.png` or `.dds` back into `.(Texture).bin` and `.hi.bin`, with the mip levels of the original.
