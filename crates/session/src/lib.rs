@@ -598,6 +598,8 @@ pub struct BindCoverage {
     pub textures_missing: usize,
     /// First few missing texture names (lower-case, as the database spells them).
     pub missing_samples: Vec<String>,
+    /// Record layout the database was read with, such as `1.1`.
+    pub layout: &'static str,
 }
 
 impl BindCoverage {
@@ -684,6 +686,8 @@ pub struct Session {
     texdbs: Mutex<HashMap<String, Arc<TextureSizes>>>,
     /// Model elements and their textures from the 7.0 pack, by lower-case `…(Geometry).xdb`.
     bindings: Mutex<Option<Arc<ModelBindings>>>,
+    /// Name of the record layout `bindings` was read with.
+    binding_layout: Mutex<&'static str>,
     /// The 32-bit resource database with its pointer-fix table (object graph of the Cloud
     /// Pirates family), loaded on first use.
     object_db: std::sync::OnceLock<Option<Arc<crate::vessel::ObjectDb>>>,
@@ -815,6 +819,7 @@ impl Session {
             base_pak: std::sync::OnceLock::new(),
             texdbs: Mutex::new(HashMap::new()),
             bindings: Mutex::new(None),
+            binding_layout: Mutex::new(""),
             object_db: std::sync::OnceLock::new(),
             tex_index: std::sync::OnceLock::new(),
             entry_index: std::sync::OnceLock::new(),
@@ -2394,17 +2399,22 @@ impl Session {
         drop(raw);
         if layout == db::Layout::Bits32 {
             let db = db32::parse(&data, &self.limits).ok()?;
-            let layout = adv_core::binding::ElementLayout::for_family(
-                adv_core::version::identify(&data)
-                    .map_or(adv_core::version::Family::Other, |i| i.family()),
-            );
+            let family = adv_core::version::identify(&data)
+                .map_or(adv_core::version::Family::Other, |i| i.family());
             if entry.eq_ignore_ascii_case("Bin/pack.bin")
                 && let Ok(fx) = adv_core::fixes::parse_fixes(&data, db.data.end, &self.limits)
-                && let Ok(map) =
-                    adv_core::binding::all_geometries_with(&layout, &db, &data, &fx, &self.limits)
-                && let Ok(mut slot) = self.bindings.lock()
             {
-                *slot = Some(Arc::new(map));
+                let (layout, name) =
+                    adv_core::binding::detect_layout(family, &db, &data, &fx, &self.limits);
+                if let Ok(map) =
+                    adv_core::binding::all_geometries_with(&layout, &db, &data, &fx, &self.limits)
+                    && let Ok(mut slot) = self.bindings.lock()
+                {
+                    *slot = Some(Arc::new(map));
+                    if let Ok(mut used) = self.binding_layout.lock() {
+                        *used = name;
+                    }
+                }
             }
             return Some(db.texture_sizes(&data));
         }
@@ -2862,7 +2872,9 @@ impl Session {
         let map = self.bindings.lock().ok()?.clone()?;
         let index = self.texture_index();
         let probe = |name: &str| index.contains_key(name);
-        Some(coverage_from(&map, &probe))
+        let mut coverage = coverage_from(&map, &probe);
+        coverage.layout = self.binding_layout.lock().ok().map_or("", |l| *l);
+        Some(coverage)
     }
 
     /// Element bindings of a model from the resource database (7.0 packs only) and the part of

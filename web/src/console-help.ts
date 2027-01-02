@@ -42,7 +42,6 @@ export const ADV_USAGE: Record<(typeof ADV_COMMANDS)[number], { usage: string; e
   "batch": { usage: "batch <plan.json> [--keep-going] [--dry-run]", examples: ["batch plan.json --dry-run", "batch plan.json --keep-going"] },
   census: { usage: "census <FOLDER> [--json]", examples: ['census "C:\\Games\\Allods"'] },
   "bind-coverage": { usage: "bind-coverage <client-folder> [--samples <N>]", examples: ['bind-coverage "C:\\Games\\Allods" --samples 20'] },
-  census: { usage: "census <FOLDER> [--json]", examples: ['census "C:\\Games\\Allods"'] },
   "dump-record": { usage: "dump-record <pack.bin> <name-substring> [--bytes <N>]", examples: ["dump-record pack.bin Wolf --bytes 64"] },
   doctor: { usage: "doctor [PATH] [--manifest FILE] [--json]", examples: ['doctor "C:\\Games\\Allods"'] },
   extract: { usage: "extract <PAK> -o <DIR> [--filter PATTERN] [--raw] [--overwrite] [--flat]", examples: ['extract T.pak -o out --filter "*.txt"', "extract T.pak -o out --overwrite"] },

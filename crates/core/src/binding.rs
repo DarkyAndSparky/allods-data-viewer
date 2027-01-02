@@ -152,6 +152,78 @@ impl ElementLayout {
     }
 }
 
+/// How many `Geometry` resources [`detect_layout`] tries.
+const DETECT_SAMPLE: usize = 300;
+
+/// The record layout that reads this database best, and its name.
+///
+/// Neighbouring client builds mostly share their records but each has its own version id, so a
+/// build that is not in the registry is recognised by its data: every known layout reads a
+/// sample of the `Geometry` objects, and elements with sane ranges and a diffuse texture count.
+/// The layout of `family` stays unless another one reads clearly (more than a tenth) more.
+#[must_use]
+pub fn detect_layout(
+    family: crate::version::Family,
+    db: &Database32,
+    payload: &[u8],
+    fixes: &[PackFix],
+    limits: &Limits,
+) -> (ElementLayout, &'static str) {
+    let preferred = ElementLayout::for_family(family);
+    let known = [
+        (ElementLayout::CLIENT_1_1, "1.1"),
+        (ElementLayout::CLIENT_3_0, "2.0-4.0"),
+        (ElementLayout::CLIENT_5_0, "5.0"),
+        (ElementLayout::V7_0, "7.0"),
+        (ElementLayout::CLOUD_PIRATES, "Cloud Pirates"),
+    ];
+    let mut best = known
+        .iter()
+        .find(|k| k.0 == preferred)
+        .copied()
+        .unwrap_or((preferred, "7.0"));
+    if fixes.len() as u64 > limits.max_fixes {
+        return best;
+    }
+    let index = FixIndex::new(fixes);
+    let names: HashMap<u64, &str> = db
+        .files
+        .iter()
+        .map(|f| (f.db_id, f.name.as_str()))
+        .collect();
+    let roots: Vec<u64> = db
+        .files
+        .iter()
+        .filter(|f| f.name.ends_with("(Geometry).xdb"))
+        .map(|f| f.db_id)
+        .collect();
+    let step = (roots.len() / DETECT_SAMPLE).max(1);
+    let score = |layout: &ElementLayout| -> usize {
+        roots
+            .iter()
+            .step_by(step)
+            .filter_map(|&root| read_geometry_with(layout, db, payload, &index, &names, root).ok())
+            .flatten()
+            .filter(|e| {
+                e.index_end > e.index_begin
+                    && e.vertex_end > e.vertex_begin
+                    && e.diffuse
+                        .as_deref()
+                        .is_some_and(|d| d.ends_with("(texture).xdb"))
+            })
+            .count()
+    };
+    let own = score(&best.0);
+    let mut top = own + own / 10;
+    for candidate in known {
+        let found = score(&candidate.0);
+        if found > top {
+            (best, top) = (candidate, found);
+        }
+    }
+    best
+}
+
 /// Which elements make one look of a model that carries every variant at once: of the names
 /// `part_N` only `part_0` stays when it exists, and the `skull`, `skeleton` and `hair_special`
 /// states go when there is a `body_0`. A rule from the names, not the game's dressing data.
@@ -615,6 +687,24 @@ mod tests {
             ElementLayout::for_family(Family::CloudPirates),
             ElementLayout::CLOUD_PIRATES
         );
+    }
+
+    #[test]
+    fn layout_is_found_from_the_data_when_the_id_is_unknown() {
+        use crate::version::Family;
+        let (mut db, payload, fixes) = synthetic_client_1_1();
+        for f in &mut db.files {
+            if f.db_id == 0 {
+                f.name = "a.(Geometry).xdb".to_owned();
+            }
+        }
+        let limits = Limits::default();
+        let (layout, name) = detect_layout(Family::Other, &db, &payload, &fixes, &limits);
+        assert_eq!((layout, name), (ElementLayout::CLIENT_1_1, "1.1"));
+        // Nothing to go by: the family of the id stays.
+        db.files.clear();
+        let (layout, _) = detect_layout(Family::Client50, &db, &payload, &fixes, &limits);
+        assert_eq!(layout, ElementLayout::CLIENT_5_0);
     }
 
     /// Cloud Pirates image: Geometry at 0 (one element at 400), one 16-byte lod at 600, a Texture

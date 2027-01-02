@@ -3250,10 +3250,12 @@ pub fn run(
                     };
                     say!(
                         out,
-                        "geometries: {}
+                        "record layout: {}
+geometries: {}
 elements: {} ({} without diffuse)
 textures resolved: {}/{} ({pct:.1}%)
 missing samples:",
+                        c.layout,
                         c.geometries,
                         c.elements,
                         c.elements_no_diffuse,
